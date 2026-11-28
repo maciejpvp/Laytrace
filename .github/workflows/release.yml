@@ -42,18 +42,24 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: internal/render/frontend/package-lock.json
-      - uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+      - id: syft
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           syft-version: v1.57.2
+      - name: Add Syft to PATH
+        env:
+          SYFT_PATH: ${{ steps.syft.outputs.cmd }}
+        run: dirname "$SYFT_PATH" >> "$GITHUB_PATH"
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
           distribution: goreleaser
           version: v2.20.3
-          args: check
+          install-only: true
       - name: Build archives, packages and SBOMs
         env:
           RELEASE_KIND: ${{ steps.tag.outputs.kind }}
         run: |
+          goreleaser check
           if [[ -z $RELEASE_KIND ]]; then
             goreleaser release --snapshot --clean
           else
