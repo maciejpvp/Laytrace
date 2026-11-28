@@ -218,7 +218,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: [homebrew, aur, apt, rpm]
+        channel: [homebrew, apt, rpm]
     concurrency:
       group: laytrace-channel-${{ matrix.channel }}
       cancel-in-progress: false
@@ -236,8 +236,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHANNEL: ${{ matrix.channel }}
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-          AUR_USERNAME: ${{ vars.AUR_USERNAME }}
-          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
           REPOSITORY_GPG_KEY_B64: ${{ secrets.REPOSITORY_GPG_KEY_B64 }}
           SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
         run: bash scripts/release/publish-channel.sh "$CHANNEL" "$GITHUB_REF_NAME"

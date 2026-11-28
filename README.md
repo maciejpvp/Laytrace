@@ -53,7 +53,7 @@ To upgrade, run the install command with the newer file. The [signed DNF reposit
 
 ### Arch Linux · AUR
 
-The `laytrace-bin` AUR package is pending its first publication. Use a Linux archive in the meantime.
+The `laytrace-bin` AUR publication is paused while new account registration is unavailable. Use a Linux archive in the meantime.
 
 ### Manual installation · GitHub Releases
 

@@ -46,29 +46,19 @@ if [[ $channel == aur ]]; then
   cp scripts/release/aur-known-hosts "$work/known_hosts"
   remote=ssh://aur@aur.archlinux.org/laytrace-bin.git
   branch=master
-elif [[ $channel == homebrew ]]; then
+else
   curl --fail --silent --show-error https://api.github.com/meta |
     jq -er '.ssh_keys[] | "github.com " + .' > "$work/known_hosts"
   branch=main
-  remote=git@github.com:maciejpvp/homebrew-tap.git
-else
-  : "${PACKAGES_TOKEN:?Missing scoped token for the package Pages repository}"
-  cat > "$work/askpass" <<'ASKPASS'
-#!/bin/sh
-printf '%s\n' "$PACKAGES_TOKEN"
-ASKPASS
-  chmod 700 "$work/askpass"
-  export GIT_ASKPASS="$work/askpass" GIT_TERMINAL_PROMPT=0
-  branch=main
-  remote=https://x-access-token@github.com/maciejpvp/laytrace-packages.git
+  target=laytrace-packages
+  if [[ $channel == homebrew ]]; then target=homebrew-tap; fi
+  remote="git@github.com:maciejpvp/$target.git"
 fi
-if [[ $channel == aur || $channel == homebrew ]]; then
-  : "${DEPLOY_KEY:?Missing channel SSH deployment key}"
-  printf '%s\n' "$DEPLOY_KEY" > "$work/deploy"
-  unset DEPLOY_KEY
-  chmod 600 "$work/deploy"
-  export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -i $work/deploy"
-fi
+: "${DEPLOY_KEY:?Missing channel SSH deployment key}"
+printf '%s\n' "$DEPLOY_KEY" > "$work/deploy"
+unset DEPLOY_KEY
+chmod 600 "$work/deploy"
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts -i $work/deploy"
 git -c init.defaultBranch="$branch" clone "$remote" "$work/repo"
 git -C "$work/repo" config user.name 'Laytrace release'
 git -C "$work/repo" config user.email '98886787+maciejpvp@users.noreply.github.com'
