@@ -1,0 +1,244 @@
+name: Release and package validation
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    outputs:
+      kind: ${{ steps.tag.outputs.kind }}
+      version: ${{ steps.stage.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate production tag
+        id: tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          kind=$(bash scripts/release/tag.sh "$GITHUB_REF_NAME")
+          git merge-base --is-ancestor HEAD origin/main
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: internal/render/frontend/package-lock.json
+      - uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          syft-version: v1.57.2
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: check
+      - name: Build archives, packages and SBOMs
+        env:
+          RELEASE_KIND: ${{ steps.tag.outputs.kind }}
+        run: |
+          if [[ -z $RELEASE_KIND ]]; then
+            goreleaser release --snapshot --clean
+          else
+            goreleaser release --clean --skip=publish
+          fi
+      - name: Test and lint
+        run: |
+          npm test --prefix internal/render/frontend
+          git diff --exit-code -- internal/render/frontend/dist
+          go test ./...
+          go vet ./...
+          test -z "$(gofmt -l cmd internal | head -1)"
+          for script in scripts/release/*.sh; do bash -n "$script"; done
+      - name: Stage verified artifacts
+        id: stage
+        env:
+          RELEASE_KIND: ${{ steps.tag.outputs.kind }}
+        run: |
+          bash scripts/release/stage.sh dist release-assets
+          version=$(jq -er .version dist/metadata.json)
+          if [[ -n $RELEASE_KIND ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+            test -s dist/CHANGELOG.md
+            cp dist/CHANGELOG.md release-notes.md
+          else
+            echo "Snapshot $version" > release-notes.md
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Packaged Laytrace $version for Linux, macOS and Windows on AMD64 and ARM64." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-candidate
+          path: |
+            release-assets
+            release-notes.md
+          if-no-files-found: error
+
+  linux:
+    name: Linux packages (${{ matrix.arch }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-candidate
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        if: matrix.arch == 'amd64'
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - name: Run Linux Go tests
+        if: matrix.arch == 'amd64'
+        run: go test ./...
+      - name: Install index and signing tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm gnupg
+      - name: Verify install, upgrade and removal in clean containers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: bash scripts/release/test-linux.sh "$VERSION" "$ARCH" release-assets
+
+  desktop:
+    name: Desktop binaries (${{ matrix.runner }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, os: darwin, arch: arm64}
+          - {runner: macos-15-intel, os: darwin, arch: amd64}
+          - {runner: windows-2025, os: windows, arch: amd64}
+          - {runner: windows-11-arm, os: windows, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-candidate
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        if: matrix.os == 'windows'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify desktop installation and embedded report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TARGET_OS: ${{ matrix.os }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [[ $TARGET_OS == darwin ]]; then
+            bash scripts/release/test-brew.sh "$VERSION" "$ARCH" release-assets
+          else
+            (cd release-assets && sha256sum -c release-manifest.sha256)
+            work=$(mktemp -d)
+            unzip -q "release-assets/laytrace_${VERSION}_windows_$ARCH.zip" -d "$work"
+            go version -m "$work/laytrace.exe" | grep -F "GOARCH=$ARCH"
+            bash scripts/release/smoke.sh "$VERSION" docs/examples/image-pipeline.preview.json "$work/laytrace.exe"
+          fi
+
+  github:
+    name: Publish verified GitHub release
+    needs: [build, linux, desktop]
+    if: needs.build.outputs.kind != '' && github.repository == 'maciejpvp/Laytrace'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: laytrace-github-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-candidate
+      - run: (cd release-assets && sha256sum -c release-manifest.sha256)
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: release-assets/release-manifest.sha256
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KIND: ${{ needs.build.outputs.kind }}
+        run: bash scripts/release/github.sh "$GITHUB_REF_NAME" "$KIND" release-assets "$PWD/release-notes.md"
+
+  distribution:
+    name: Publish ${{ matrix.channel }}
+    needs: [build, github]
+    if: needs.build.outputs.kind == 'stable'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [homebrew, aur, apt, rpm]
+    concurrency:
+      group: laytrace-channel-${{ matrix.channel }}
+      cancel-in-progress: false
+    environment: release-${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - if: matrix.channel == 'apt' || matrix.channel == 'rpm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils createrepo-c rpm gnupg
+      - name: Publish and verify channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ matrix.channel }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          AUR_USERNAME: ${{ vars.AUR_USERNAME }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+          REPOSITORY_GPG_KEY_B64: ${{ secrets.REPOSITORY_GPG_KEY_B64 }}
+          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+        run: bash scripts/release/publish-channel.sh "$CHANNEL" "$GITHUB_REF_NAME"
+      - name: Install from published Pages repository
+        if: matrix.channel == 'apt' || matrix.channel == 'rpm'
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          VERSION: ${{ needs.build.outputs.version }}
+          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+        run: bash scripts/release/test-public-repo.sh "$CHANNEL" "$VERSION"

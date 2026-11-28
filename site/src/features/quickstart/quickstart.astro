@@ -9,13 +9,29 @@ const providers = [
 
 <section class="quickstart" id="quickstart" aria-labelledby="quickstart-title">
   <h2 id="quickstart-title">Quickstart</h2>
-  <h3>Install a prebuilt binary</h3>
-  <p>Use Homebrew on macOS or Linux.</p>
+  <h3>macOS and Linux · Homebrew</h3>
+  <p>Use the <a href="https://github.com/maciejpvp/homebrew-tap">Laytrace tap</a> on Apple Silicon, Intel Macs, or Linux on x86-64 and ARM64.</p>
   <CommandBlock copyLabel="Copy Homebrew install command">brew install maciejpvp/tap/laytrace</CommandBlock>
+  <p>Run <code>brew upgrade maciejpvp/tap/laytrace</code> to update or <code>brew uninstall maciejpvp/tap/laytrace</code> to remove.</p>
+
+  <h3>Ubuntu and Debian · APT</h3>
+  <p>Download the <code>.deb</code> from GitHub Releases. For ARM64, use <code>arm64</code> in the filename. The <a href="https://maciejpvp.github.io/laytrace-packages/">signed APT repository</a> is pending its first publication.</p>
+  <CommandBlock copyLabel="Copy APT install command">sudo apt install ./laytrace_*_linux_amd64.deb</CommandBlock>
+  <p>Install the newer file to upgrade. Run <code>sudo apt remove laytrace</code> to remove.</p>
+
+  <h3>Fedora · DNF</h3>
+  <p>Download the <code>.rpm</code> from GitHub Releases. For AArch64, use <code>arm64</code> in the filename. The <a href="https://maciejpvp.github.io/laytrace-packages/">signed DNF repository</a> is pending its first publication.</p>
+  <CommandBlock copyLabel="Copy DNF install command">sudo dnf install ./laytrace_*_linux_amd64.rpm</CommandBlock>
+  <p>Install the newer file to upgrade. Run <code>sudo dnf remove laytrace</code> to remove.</p>
+
+  <h3>Arch Linux · AUR</h3>
+  <p>The <code>laytrace-bin</code> AUR package is pending its first publication. Use a Linux archive in the meantime.</p>
+
+  <h3>Manual installation · GitHub Releases</h3>
+  <p>Verify the SHA-256 checksum, extract the archive for Linux, macOS, or Windows on x86-64 or ARM64, and put the executable on your <code>PATH</code>. Replace it to upgrade or delete it to uninstall.</p>
   <a class="docs-link" href="https://github.com/maciejpvp/Laytrace/releases/latest">
     Download the latest release <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
   </a>
-  <p>Install the <code>.deb</code> with <code>apt</code> on Ubuntu, Debian, or Linux Mint, or the <code>.rpm</code> with <code>dnf</code> on Fedora. Use the <code>.tar.gz</code> on Arch and other Linux distributions, or the <code>.zip</code> on Windows.</p>
 
   <h3>Preview your project</h3>
   <p>Run from your project directory to open <code>laytrace.html</code> in your browser.</p>

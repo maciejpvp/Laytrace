@@ -1,0 +1,90 @@
+version: 2
+project_name: laytrace
+
+metadata:
+  mod_timestamp: '{{ .CommitTimestamp }}'
+
+snapshot:
+  version_template: '{{ incpatch .Version }}-dev.{{ .ShortCommit }}'
+
+before:
+  hooks:
+    - npm ci --prefix internal/render/frontend
+    - npm run build --prefix internal/render/frontend
+
+builds:
+  - main: ./cmd/laytrace
+    binary: laytrace
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath, -buildvcs=false]
+    mod_timestamp: '{{ .CommitTimestamp }}'
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .FullCommit }} -X main.date={{ .CommitDate }}
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    hooks:
+      post:
+        - cmd: bash scripts/release/sign-darwin.sh "{{ .Path }}" "{{ .Target }}"
+          output: true
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files: [LICENSE, README.md]
+
+nfpms:
+  - package_name: laytrace
+    vendor: Laytrace
+    homepage: https://github.com/maciejpvp/Laytrace
+    maintainer: maciejpvp <maciejpvp@users.noreply.github.com>
+    description: Visualize Pulumi previews and AWS CDK changes
+    license: MIT
+    formats: [deb, rpm]
+    mtime: '{{ .CommitDate }}'
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/laytrace/LICENSE
+
+checksum:
+  name_template: '{{ .ProjectName }}_{{ .Version }}_checksums.txt'
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+    args: ['${artifact}', --output, 'spdx-json=${document}']
+    documents: ['${artifact}.spdx.json']
+
+  - id: viewer
+    artifacts: any
+    cmd: syft
+    args: ['file:../internal/render/frontend/package-lock.json', --output, 'spdx-json=${document}']
+    documents: [laytrace-viewer.spdx.json]
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ['^Merge ', '^docs:', '^test:']
+
+release:
+  github:
+    owner: maciejpvp
+    name: Laytrace
+  draft: true
+  prerelease: auto
+  replace_existing_artifacts: false
+
+aurs:
+  - name: laytrace-bin
+    homepage: https://github.com/maciejpvp/Laytrace
+    description: Visualize Pulumi previews and AWS CDK changes
+    maintainers: [maciejpvp]
+    license: MIT
+    git_url: ssh://aur@aur.archlinux.org/laytrace-bin.git
+    skip_upload: true
+    provides: [laytrace]
+    conflicts: [laytrace]
+    package: |
+      install -Dm755 laytrace "${pkgdir}/usr/bin/laytrace"
+      install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

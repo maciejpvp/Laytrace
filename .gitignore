@@ -1,5 +1,6 @@
 # Build output and local caches
 /bin/
+/dist/
 node_modules/
 .cache/
 __pycache__/

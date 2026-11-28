@@ -19,33 +19,47 @@ The public AWS CDK demo shows AppSync, Lambda, S3, SQS, and DynamoDB connections
 
 ## Install
 
-### Install a prebuilt binary (recommended)
+### macOS and Linux · Homebrew
 
-**macOS and Linux with Homebrew**
+The [Laytrace tap](https://github.com/maciejpvp/homebrew-tap) supports Apple Silicon, Intel Macs, and Linux on x86-64 and ARM64.
 
 ```bash
 brew install maciejpvp/tap/laytrace
+brew upgrade maciejpvp/tap/laytrace
+brew uninstall maciejpvp/tap/laytrace
 ```
 
-Run `brew upgrade maciejpvp/tap/laytrace` to update.
+### Ubuntu and Debian · APT
 
-**Ubuntu, Debian, Linux Mint, and Fedora**
-
-Download the `.deb` (Ubuntu, Debian, Linux Mint) or `.rpm` (Fedora) for your architecture from the [latest GitHub release](https://github.com/maciejpvp/Laytrace/releases/latest). Run the matching command from your download directory using the downloaded filename. For example, for v0.1.0 on x86-64:
+Download the `.deb` for AMD64 or ARM64 from the [latest GitHub release](https://github.com/maciejpvp/Laytrace/releases/latest). Run the commands from the download directory with one matching file. Replace `amd64` with `arm64` on ARM.
 
 ```bash
-# Ubuntu, Debian, or Linux Mint
-sudo apt install ./laytrace_0.1.0_linux_amd64.deb
-
-# Fedora
-sudo dnf install ./laytrace_0.1.0_linux_amd64.rpm
+sudo apt install ./laytrace_*_linux_amd64.deb
+sudo apt remove laytrace
 ```
 
-To update a downloaded package, install the file from the newer release.
+To upgrade, run the install command with the newer file. The [signed APT repository](https://maciejpvp.github.io/laytrace-packages/) is pending its first publication.
 
-**Arch, other Linux distributions, and Windows**
+### Fedora · DNF
 
-On Linux, you can use Homebrew or extract the Linux `.tar.gz` and put `laytrace` on your `PATH`. On Windows, extract the Windows `.zip` and run `laytrace.exe` from the extracted folder or add that folder to your `PATH`. [Download release archives](https://github.com/maciejpvp/Laytrace/releases/latest)
+Download the `.rpm` for x86-64 or AArch64 from the [latest GitHub release](https://github.com/maciejpvp/Laytrace/releases/latest). Run the commands from the download directory with one matching file. Replace `amd64` with `arm64` on AArch64.
+
+```bash
+sudo dnf install ./laytrace_*_linux_amd64.rpm
+sudo dnf remove laytrace
+```
+
+To upgrade, run the install command with the newer file. The [signed DNF repository](https://maciejpvp.github.io/laytrace-packages/) is pending its first publication.
+
+### Arch Linux · AUR
+
+The `laytrace-bin` AUR package is pending its first publication. Use a Linux archive in the meantime.
+
+### Manual installation · GitHub Releases
+
+[Download archives and SHA-256 checksums](https://github.com/maciejpvp/Laytrace/releases/latest) for Linux, macOS, or Windows on x86-64 and ARM64. Verify the SHA-256 checksum, extract the archive, and put `laytrace` or `laytrace.exe` in a directory on your `PATH`. Replace the executable to upgrade or delete it to uninstall.
+
+See [RELEASING.md](RELEASING.md) for distribution status and maintainer instructions.
 
 ### Build from source
 
