@@ -117,3 +117,23 @@ internal/render/frontend/src/      widok React, układ i trasowanie połączeń 
 scripts/check_html.py              test offline desktop/mobile
 testdata/                          fixture’y do testów
 ```
+
+## Praca lokalna
+
+Po zmianach we frontendzie przebuduj osadzany pakiet przed uruchomieniem testów Go lub generowaniem raportów.
+
+```bash
+npm ci --prefix internal/render/frontend
+npm run build --prefix internal/render/frontend
+npm test --prefix internal/render/frontend
+go test ./...
+```
+
+Strona Astro wymaga Node.js 22.23.4 lub nowszego i wersji Go z `go.mod`. Uruchom podgląd pod adresem `http://localhost:4321/Laytrace/`.
+
+```bash
+npm ci --prefix site
+npm run dev --prefix site
+```
+
+`npm run build --prefix site` zapisuje stronę i demo w `site/dist`. Zobacz także [proces wydawania](../RELEASING.md) i [informację o ikonach AWS](../internal/render/icons/NOTICE.md).
