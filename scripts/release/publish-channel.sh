@@ -47,8 +47,8 @@ if [[ $channel == aur ]]; then
   remote=ssh://aur@aur.archlinux.org/laytrace-bin.git
   branch=master
 else
-  curl --fail --silent --show-error https://api.github.com/meta |
-    jq -er '.ssh_keys[] | "github.com " + .' > "$work/known_hosts"
+  gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$work/known_hosts"
+  test -s "$work/known_hosts"
   branch=main
   target=laytrace-packages
   if [[ $channel == homebrew ]]; then target=homebrew-tap; fi

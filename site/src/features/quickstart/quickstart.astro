@@ -15,14 +15,14 @@ const providers = [
   <p>Run <code>brew upgrade maciejpvp/tap/laytrace</code> to update or <code>brew uninstall maciejpvp/tap/laytrace</code> to remove.</p>
 
   <h3>Ubuntu and Debian · APT</h3>
-  <p>Download the <code>.deb</code> from GitHub Releases. For ARM64, use <code>arm64</code> in the filename. The <a href="https://maciejpvp.github.io/laytrace-packages/">signed APT repository</a> is pending its first publication.</p>
-  <CommandBlock copyLabel="Copy APT install command">sudo apt install ./laytrace_*_linux_amd64.deb</CommandBlock>
-  <p>Install the newer file to upgrade. Run <code>sudo apt remove laytrace</code> to remove.</p>
+  <p><a href="https://github.com/maciejpvp/Laytrace#ubuntu-and-debian--apt">Add the signed APT repository</a> on AMD64 or ARM64, then install.</p>
+  <CommandBlock copyLabel="Copy APT install command">sudo apt install laytrace</CommandBlock>
+  <p>Run <code>sudo apt update &amp;&amp; sudo apt install --only-upgrade laytrace</code> to update or <code>sudo apt remove laytrace</code> to remove.</p>
 
   <h3>Fedora · DNF</h3>
-  <p>Download the <code>.rpm</code> from GitHub Releases. For AArch64, use <code>arm64</code> in the filename. The <a href="https://maciejpvp.github.io/laytrace-packages/">signed DNF repository</a> is pending its first publication.</p>
-  <CommandBlock copyLabel="Copy DNF install command">sudo dnf install ./laytrace_*_linux_amd64.rpm</CommandBlock>
-  <p>Install the newer file to upgrade. Run <code>sudo dnf remove laytrace</code> to remove.</p>
+  <p><a href="https://github.com/maciejpvp/Laytrace#fedora--dnf">Add the signed DNF repository</a> on x86-64 or AArch64, then install.</p>
+  <CommandBlock copyLabel="Copy DNF install command">sudo dnf install laytrace</CommandBlock>
+  <p>Run <code>sudo dnf upgrade laytrace</code> to update or <code>sudo dnf remove laytrace</code> to remove.</p>
 
   <h3>Arch Linux · AUR</h3>
   <p>The <code>laytrace-bin</code> AUR publication is paused while new account registration is unavailable. Use a Linux archive in the meantime.</p>

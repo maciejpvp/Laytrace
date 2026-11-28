@@ -6,7 +6,7 @@ GoReleaser OSS builds the embedded viewer using the locked npm dependencies, cro
 
 The packaged CLI renders saved inputs with no provider tooling. Live previews and automatic browser opening use their existing provider CLIs and OS browser utilities.
 
-The existing [Homebrew tap](https://github.com/maciejpvp/homebrew-tap) and [GitHub Releases](https://github.com/maciejpvp/Laytrace/releases) are live. GitHub Pages is configured on the separate [package repository](https://github.com/maciejpvp/laytrace-packages). APT and DNF require their first successful publication. AUR publication is paused while account registration is unavailable. Homebrew keeps the existing binary formula to support `brew upgrade` from v0.1.0 on macOS and Linux. The formula comes from the release checksums. macOS builds are ad hoc signed and verified with `codesign`. There is no Developer ID or notarization for direct downloads. The Homebrew workflow uses the standard formula installation without changing quarantine settings. See [GoReleaser’s cask guidance](https://goreleaser.com/customization/publish/homebrew_casks/) and the [Homebrew Formula Cookbook](https://docs.brew.sh/Formula-Cookbook).
+The existing [Homebrew tap](https://github.com/maciejpvp/homebrew-tap) and [GitHub Releases](https://github.com/maciejpvp/Laytrace/releases) are live. GitHub Pages is configured on the separate [package repository](https://github.com/maciejpvp/laytrace-packages). AUR publication is paused while account registration is unavailable. Homebrew keeps the existing binary formula to support `brew upgrade` from v0.1.0 on macOS and Linux. The formula comes from the release checksums. macOS builds are ad hoc signed and verified with `codesign`. There is no Developer ID or notarization for direct downloads. The Homebrew workflow uses the standard formula installation without changing quarantine settings. See [GoReleaser’s cask guidance](https://goreleaser.com/customization/publish/homebrew_casks/) and the [Homebrew Formula Cookbook](https://docs.brew.sh/Formula-Cookbook).
 
 ## One-time setup
 
@@ -86,7 +86,7 @@ Production key fingerprints:
 | APT | `A8BE8C2CD72689E3B970EA7B38CB2FFAEAECEC4A` |
 | DNF | `BE2A13D3991333654333E4CC99CF20BB8DC618EF` |
 
-The maintainer's initial encrypted backups and revocation certificates are in `Documents/Laytrace-release/signing.zRJgaR` on the machine that provisioned them. The `keychain-service` file identifies the local macOS Keychain entry. To recover a primary key into a private offline GPG home, run from that backup directory:
+The maintainer's initial encrypted backups and revocation certificates are in `Documents/Laytrace-release/signing.*` on the machine that provisioned them. The `keychain-service` file identifies the local macOS Keychain entry. To recover a primary key into a private offline GPG home, run from that backup directory:
 
 ```bash
 channel=apt
@@ -132,9 +132,9 @@ gh attestation verify release-manifest.sha256 -R maciejpvp/Laytrace \
 sha256sum -c release-manifest.sha256
 ```
 
-### Verify the first publication
+### Verify public repositories
 
-Once the jobs are green, move the verified commands into the README and site quickstart to mark the channels available. Use fresh machines and compare the repository key fingerprints with the published values before trusting them. APT and DNF exercise their normal upgrade mechanisms after setup.
+Use fresh machines and compare the repository key fingerprints with the published values before trusting them. APT and DNF exercise their normal upgrade mechanisms after setup.
 
 ```bash
 # Ubuntu and Debian, amd64 and arm64

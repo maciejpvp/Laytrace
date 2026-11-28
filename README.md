@@ -31,25 +31,45 @@ brew uninstall maciejpvp/tap/laytrace
 
 ### Ubuntu and Debian · APT
 
-Download the `.deb` for AMD64 or ARM64 from the [latest GitHub release](https://github.com/maciejpvp/Laytrace/releases/latest). Run the commands from the download directory with one matching file. Replace `amd64` with `arm64` on ARM.
+The [signed APT repository](https://maciejpvp.github.io/laytrace-packages/apt/dists/stable/InRelease) supports AMD64 and ARM64. Download its public key and check that the fingerprint is `A8BE8C2CD72689E3B970EA7B38CB2FFAEAECEC4A`.
 
 ```bash
-sudo apt install ./laytrace_*_linux_amd64.deb
-sudo apt remove laytrace
+curl -fSLo laytrace.gpg https://maciejpvp.github.io/laytrace-packages/apt/laytrace.gpg
+gpg --show-keys --with-fingerprint laytrace.gpg
 ```
 
-To upgrade, run the install command with the newer file. The [signed APT repository](https://maciejpvp.github.io/laytrace-packages/) is pending its first publication.
+After checking the fingerprint, add the repository and install.
+
+```bash
+sudo install -Dm644 laytrace.gpg /etc/apt/keyrings/laytrace.gpg
+echo 'deb [signed-by=/etc/apt/keyrings/laytrace.gpg] https://maciejpvp.github.io/laytrace-packages/apt stable main' |
+  sudo tee /etc/apt/sources.list.d/laytrace.list
+sudo apt update
+sudo apt install laytrace
+```
+
+Run `sudo apt update && sudo apt install --only-upgrade laytrace` to update or `sudo apt remove laytrace` to remove. To install a standalone download from [GitHub Releases](https://github.com/maciejpvp/Laytrace/releases/latest), pass the downloaded `.deb` path to `sudo apt install`.
 
 ### Fedora · DNF
 
-Download the `.rpm` for x86-64 or AArch64 from the [latest GitHub release](https://github.com/maciejpvp/Laytrace/releases/latest). Run the commands from the download directory with one matching file. Replace `amd64` with `arm64` on AArch64.
+The [signed DNF repository](https://maciejpvp.github.io/laytrace-packages/rpm/laytrace.repo) supports x86-64 and AArch64. Download its public key and check that the fingerprint is `BE2A13D3991333654333E4CC99CF20BB8DC618EF`.
 
 ```bash
-sudo dnf install ./laytrace_*_linux_amd64.rpm
-sudo dnf remove laytrace
+curl -fSLo laytrace.asc https://maciejpvp.github.io/laytrace-packages/rpm/laytrace.asc
+gpg --show-keys --with-fingerprint laytrace.asc
 ```
 
-To upgrade, run the install command with the newer file. The [signed DNF repository](https://maciejpvp.github.io/laytrace-packages/) is pending its first publication.
+After checking the fingerprint, add the repository and install.
+
+```bash
+curl -fSLo laytrace.repo https://maciejpvp.github.io/laytrace-packages/rpm/laytrace.repo
+sudo install -Dm644 laytrace.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-laytrace
+sed -i 's|^gpgkey=.*|gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-laytrace|' laytrace.repo
+sudo install -Dm644 laytrace.repo /etc/yum.repos.d/laytrace.repo
+sudo dnf install laytrace
+```
+
+Run `sudo dnf upgrade laytrace` to update or `sudo dnf remove laytrace` to remove. To install a standalone download from [GitHub Releases](https://github.com/maciejpvp/Laytrace/releases/latest), verify its checksum and pass the downloaded `.rpm` path to `sudo dnf install`.
 
 ### Arch Linux · AUR
 
