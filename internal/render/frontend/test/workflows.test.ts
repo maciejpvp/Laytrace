@@ -194,3 +194,19 @@ test('missing shared storage affects usage without implying an unknown fixed cha
   assert.deepEqual(dynamo.usage.missing, ['Quantity is unknown.'])
   assert.deepEqual(dynamo.monthly.missing, dynamo.usage.missing)
 })
+
+test('overlapping shared charges leave the fixed cost priced and the monthly total partial', () => {
+  const modeled = structuredClone(report)
+  modeled.after = [{
+    id: 'bucket', name: 'Bucket', service: 's3',
+    monthly: { charges: [{ rate: 'storage', quantity: 4 }] }, usage: {},
+  }]
+  const shared = modeled.workflows!.sharedMonthly.after![0]
+  shared.issue = 'Overlapping monthly charges were excluded.'
+  shared.meters[0].pricing = { missing: ['Conflicting monthly charges for Storage (storage).'] }
+  const after = buildWorkflowSide(modeled, 'after', {})
+  const s3 = after.services.get('s3')!
+  assert.deepEqual(s3.fixed, { amount: 1, priced: true, missing: [] })
+  assert.ok(s3.monthly.missing.includes(shared.issue))
+  assert.ok(after.totals.monthly.missing.includes(shared.issue))
+})

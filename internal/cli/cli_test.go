@@ -193,7 +193,10 @@ func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 	for _, command := range []string{"graph", "render"} {
 		t.Run(command, func(t *testing.T) {
 			output := filepath.Join(t.TempDir(), "report")
-			const previous = "previous report"
+			previous := "previous report"
+			if command == "graph" {
+				previous = `{"schemaVersion":1,"nodes":[],"edges":[],"omittedRelations":0}`
+			}
 			if err := os.WriteFile(output, []byte(previous), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -205,6 +208,41 @@ func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 				t.Fatalf("previous report changed: %q, %v", data, err)
 			}
 		})
+	}
+}
+
+func TestGraphProtectsExistingOutput(t *testing.T) {
+	var logs bytes.Buffer
+	cli := newPulumiCLI(&logs, &logs)
+	output := filepath.Join(t.TempDir(), "report")
+	const input = "../../testdata/pulumi/image-preview.json"
+	args := []string{"graph", "--provider=pulumi", "--input", input, "--output", output}
+	for range 2 {
+		if cli.Run(args) != 0 {
+			t.Fatal(logs.String())
+		}
+	}
+	const unrelated = `{"unrelated":true}`
+	if err := os.WriteFile(output, []byte(unrelated), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if cli.Run(args) == 0 {
+		t.Fatal("replaced an unrelated file")
+	}
+	link := output + ".link"
+	if err := os.Symlink(output, link); err != nil {
+		t.Fatal(err)
+	}
+	args[len(args)-1] = link
+	if cli.Run(args) == 0 {
+		t.Fatal("replaced a symbolic link")
+	}
+	info, err := os.Lstat(link)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symbolic link changed: %v", err)
+	}
+	if data, err := os.ReadFile(output); err != nil || string(data) != unrelated {
+		t.Fatalf("existing output changed: %q, %v", data, err)
 	}
 }
 

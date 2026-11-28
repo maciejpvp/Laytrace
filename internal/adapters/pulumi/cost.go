@@ -39,13 +39,6 @@ func (b *graphBuilder) collectCosts(inventory *cost.Inventory) {
 					current.Provider = old.Provider
 				}
 				after[urn] = current
-			} else {
-				after[urn] = old
-			}
-		}
-		for urn, current := range after {
-			if _, ok := before[urn]; !ok && changes[id(urn)] == graph.Unchanged {
-				before[urn] = current
 			}
 		}
 		inventory.Compare = true

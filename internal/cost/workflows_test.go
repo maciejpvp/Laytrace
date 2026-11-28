@@ -22,7 +22,7 @@ func TestWorkflowImportResolvesSnapshotPricesAndMonthlyDuplicates(t *testing.T) 
 			]}}
 		],"sharedMonthly":{"after":[
 			{"id":"library","label":"Storage","resource":{"id":"bucket"},"meters":[{"label":"Volume","rate":{"serviceCode":"AmazonS3","sku":"STORAGE","unit":"GB-Mo"},"quantity":100}]},
-			{"id":"duplicate","label":"Storage again","resource":{"id":"bucket"},"meters":[{"label":"Volume","rate":{"serviceCode":"AmazonS3","sku":"STORAGE","unit":"GB-Mo"},"quantity":100}]}
+			{"id":"overlap","label":"Storage again","resource":{"id":"bucket"},"meters":[{"label":"Volume","rate":{"serviceCode":"AmazonS3","sku":"STORAGE","unit":"GB-Mo"},"quantity":900}]}
 		]}
 	}`))
 	if err != nil {
@@ -63,8 +63,41 @@ func TestWorkflowImportResolvesSnapshotPricesAndMonthlyDuplicates(t *testing.T) 
 	if network.Factors[0].Value != nil || network.Pricing.Charges[0].Quantity != 1 {
 		t.Fatalf("unknown network quantity should still have a rate: %+v", network)
 	}
-	if got := report.Workflows.Shared.After[1].Meters[0]; got.Note == "" || len(got.Pricing.Charges) != 0 {
-		t.Fatalf("expected monthly duplicate suppression: %+v", got)
+	for _, step := range report.Workflows.Shared.After {
+		got := step.Meters[0].Pricing
+		if step.Issue == "" || len(got.Charges) != 0 || len(got.Missing) != 1 {
+			t.Fatalf("expected the monthly overlap to be reported: %+v", step)
+		}
+	}
+}
+
+func TestSharedMonthlyConflicts(t *testing.T) {
+	step := func(resource, rate string, value float64) WorkflowStep {
+		return WorkflowStep{ResourceID: resource, Meters: []WorkflowMeter{{
+			Factors: []WorkflowFactor{{Value: &value}},
+			Pricing: Metric{Charges: []Charge{{Rate: rate, Quantity: 1}}},
+		}}}
+	}
+	for _, amounts := range [][2]float64{{100, 900}, {900, 100}, {100, 100}} {
+		steps := []WorkflowStep{
+			step("bucket", "storage", amounts[0]), step("bucket", "storage", amounts[1]),
+			step("other", "storage", 100), step("fixed", "storage", 100),
+		}
+		items := []Item{{ID: "fixed", Monthly: Metric{Charges: []Charge{{Rate: "storage", Quantity: 1}}}}}
+		reconcileShared(steps, items)
+		for i, row := range steps {
+			price := row.Meters[0].Pricing
+			if i == 2 {
+				if len(price.Charges) != 1 || len(price.Missing) != 0 {
+					t.Fatalf("lost independent charge: %+v", price)
+				}
+			} else if len(price.Charges) != 0 || len(price.Missing) != 1 {
+				t.Fatalf("expected a conflict: %+v", price)
+			}
+		}
+		if len(items[0].Monthly.Charges) != 1 {
+			t.Fatal("lost existing fixed charge")
+		}
 	}
 }
 

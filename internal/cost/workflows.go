@@ -366,29 +366,32 @@ func (meter *WorkflowMeter) modeledQuotes(modeled []pending, input string) []pen
 }
 
 func reconcileShared(steps []WorkflowStep, items []Item) {
-	byResource := map[string]map[string]bool{}
+	type chargeKey struct{ resource, rate string }
+	counts := map[chargeKey]int{}
 	for _, item := range items {
-		rates := map[string]bool{}
 		for _, charge := range item.Monthly.Charges {
-			rates[charge.Rate] = true
+			counts[chargeKey{item.ID, charge.Rate}]++
 		}
-		byResource[item.ID] = rates
+	}
+	for _, step := range steps {
+		for _, meter := range step.Meters {
+			for _, charge := range meter.Pricing.Charges {
+				counts[chargeKey{step.ResourceID, charge.Rate}]++
+			}
+		}
 	}
 	for i := range steps {
 		step := &steps[i]
-		rates := byResource[step.ResourceID]
-		if rates == nil {
-			continue
-		}
 		for j := range step.Meters {
 			price := &step.Meters[j].Pricing
 			price.Charges = slices.DeleteFunc(price.Charges, func(charge Charge) bool {
-				if rates[charge.Rate] {
-					step.Meters[j].Note = "Duplicate monthly charge; counted once."
-					return true
+				if counts[chargeKey{step.ResourceID, charge.Rate}] <= 1 {
+					return false
 				}
-				rates[charge.Rate] = true
-				return false
+				reason := fmt.Sprintf("Conflicting monthly charges for %s (%s).", step.Label, charge.Rate)
+				price.missing(reason)
+				step.Issue = "Overlapping monthly charges were excluded."
+				return true
 			})
 		}
 	}

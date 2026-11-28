@@ -37,7 +37,7 @@ var page = template.Must(template.New("diagram").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data:">
 <title>Laytrace · Infrastructure diagram</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{.Favicon}}">
 <style>{{.CSS}}</style>

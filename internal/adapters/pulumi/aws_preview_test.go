@@ -3,6 +3,7 @@ package pulumi
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -107,6 +108,16 @@ func TestPreviewPropertyRelations(t *testing.T) {
 				s[i].Op = "delete"
 			}
 		}, 4},
+		{"same with only old state", func(s []step) {
+			for i := range s {
+				s[i].Old, s[i].New, s[i].Op = s[i].New, nil, "same"
+			}
+		}, 6},
+		{"same with only new state", func(s []step) {
+			for i := range s {
+				s[i].Old, s[i].Op = nil, "same"
+			}
+		}, 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var doc struct {
@@ -125,6 +136,26 @@ func TestPreviewPropertyRelations(t *testing.T) {
 				t.Fatal(err)
 			}
 			count := 0
+			if strings.HasPrefix(tc.name, "same with only") {
+				before, after := []graph.Edge{}, []graph.Edge{}
+				for _, edge := range g.Edges {
+					state := edge.State
+					edge.State = ""
+					switch state {
+					case "before":
+						before = append(before, edge)
+					case "after":
+						after = append(after, edge)
+					}
+					if edge.Kind == graph.Triggers || edge.Kind == graph.ConnectsTo {
+						count++
+					}
+				}
+				if count != tc.count || len(before)*2 <= count || !reflect.DeepEqual(before, after) {
+					t.Fatalf("expected identical before and after dependencies and AWS relations, got %d connections", count)
+				}
+				return
+			}
 			for _, e := range g.Edges {
 				if e.Kind == graph.ConnectsTo || e.Kind == graph.Triggers {
 					count++

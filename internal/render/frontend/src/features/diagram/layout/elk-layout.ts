@@ -6,7 +6,7 @@ import { CARD, GROUP_HEADER_HEIGHT, edgeCaptionHeight, edgeCaptionPadding } from
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { edgeCaption, isFlow } from '../../../lib/graph-projection.ts'
 import { flowStages } from '../../../lib/flow-stages.ts'
-import { routeEdges } from './positioned-routing.mjs'
+import { routeEdges } from './positioned-routing.ts'
 import { labelRoutes } from './scene-motion.ts'
 
 const elkSpacing = {

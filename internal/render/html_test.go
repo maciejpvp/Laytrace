@@ -59,8 +59,12 @@ func TestOfflineIconsAndEnglishInterface(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := out.String()
-	if !strings.Contains(result, `<html lang="en" class="dark">`) || !strings.Contains(result, "img-src data:") || !strings.Contains(result, "default-src 'none'") {
-		t.Fatal("missing English language or offline image policy")
+	if !strings.Contains(result, `<html lang="en" class="dark">`) || !strings.Contains(result, "img-src data:") ||
+		!strings.Contains(result, "default-src 'none'") || !strings.Contains(result, "worker-src blob:") {
+		t.Fatal("missing English language or offline resource policy")
+	}
+	if !strings.Contains(result, "## elkjs - ") {
+		t.Fatal("missing license notice for the embedded layout worker")
 	}
 	match := regexp.MustCompile(`<script id="laytrace-icons" type="application/json">(.*?)</script>`).FindStringSubmatch(result)
 	if len(match) != 2 {

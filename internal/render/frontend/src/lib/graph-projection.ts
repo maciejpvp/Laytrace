@@ -64,7 +64,7 @@ export const serviceFor = ({ provider, service: id = '' }: Pick<Resource, 'provi
   }
 }
 
-const connectedServices = (edges: GraphEdge[], nodes: ReadonlyMap<string, Resource>) => {
+const connectedServices = (edges: readonly GraphEdge[], nodes: ReadonlyMap<string, Resource>) => {
   const servicesByResource = new Map<string, Map<string, Service>>()
   const eventSources = new Map<string, Map<string, Service>>()
   const add = (connections: typeof servicesByResource, id: string, neighbor: string) => {
@@ -114,120 +114,37 @@ export const edgeCaption = (edge: DescribedEdge) => {
     .join(' · ')
 }
 
-// Groups are a view of ownership, not new infrastructure resources.
-export const buildHierarchy = (
-  graph: Graph,
-  state: Topology = defaultTopology,
-  mode: ViewMode | 'workflow' = 'infra',
-): Hierarchy => {
-  const edges = activeEdges(graph, state),
-    nodes = new Map(graph.nodes.map((n) => [n.id, n]))
-  const flowEdges = edges.filter(isFlow)
-  const flowIDs = new Set(flowEdges.flatMap((e) => [e.from, e.to]))
-  if (mode === 'workflow') {
-    const roots: HierarchyItem[] = [...nodes.values()].sort(compare).map((node) => ({
-      id: node.id, name: node.name, stack: node.stack || 'No stack', node, group: false,
-      members: new Set([node.id]), parent: null,
-    }))
-    const items = new Map(roots.map((item) => [item.id, item]))
-    return { roots, items, resourceItems: items, edges, flowIDs, initialExpanded: new Set() }
-  }
-  const parents = new Map<string, string>()
-  for (const e of edges)
-    if (
-      e.kind === 'contains' &&
-      nodes.has(e.from) &&
-      nodes.has(e.to) &&
-      nodes.get(e.from)?.stack === nodes.get(e.to)?.stack
-    )
-      parents.set(e.to, e.from)
-  if (mode === 'infra') {
-    for (const e of edges) {
-      const node = nodes.get(e.from), api = nodes.get(e.to)
-      if (e.kind === 'depends_on' && node?.service === 'appsync' && !isAppSyncAPI(node) &&
-        isAppSyncAPI(api) && node.stack === api?.stack &&
-        e.evidence.some((proof) => proof.source === 'appsync_api')) {
-        parents.set(e.from, e.to)
-      }
-    }
-  }
-  const items = new Map<string, HierarchyItem>(),
-    resourceItems = new Map<string, HierarchyItem>(),
-    stacks = new Map<string, Group>()
-  const makeGroup = (
-    id: string,
-    name: string,
-    stack: string,
-    node: Resource | null = null,
-    support = false,
-  ): Group => ({
-    id,
-    name,
-    stack,
-    node,
-    group: true,
-    support,
-    children: [],
-    members: new Set(node ? [node.id] : []),
-    parent: null,
-  })
-  const included = new Set(flowIDs)
-  if (mode === 'flow') {
-    for (const id of flowIDs) {
-      for (let ancestor = parents.get(id); ancestor && !included.has(ancestor); ancestor = parents.get(ancestor))
-        included.add(ancestor)
-    }
-  }
-  const parentIDs = new Set<string>()
-  for (const [child, parent] of parents) {
-    if (mode === 'infra' || !isAppSyncAPI(nodes.get(parent)) || included.has(child))
-      parentIDs.add(parent)
-  }
-  for (const n of [...graph.nodes].sort(compare)) {
-    if (mode === 'flow' && !included.has(n.id)) continue
-    const stack = n.stack || 'No stack'
-    if (!stacks.has(stack)) {
-      const g = makeGroup('stack:' + stack, stack, stack)
-      stacks.set(stack, g)
-      items.set(g.id, g)
-    }
-    const root = stacks.get(stack)!
-    if (n.stackRoot) {
-      root.node = n
-      root.members.add(n.id)
-      resourceItems.set(n.id, root)
-      continue
-    }
-    const item: HierarchyItem = parentIDs.has(n.id)
-      ? makeGroup('group:' + n.id, n.name, stack, n)
-      : { id: n.id, name: n.name, stack, node: n, group: false, members: new Set([n.id]), parent: null }
-    items.set(item.id, item)
-    resourceItems.set(n.id, item)
-  }
-  const attach = (item: HierarchyItem, parent: Group) => {
-    item.parent = parent
-    parent.children.push(item)
-  }
-  for (const item of [...items.values()]) {
-    if (!item.node || stacks.get(item.stack) === item) continue
-    const parentID = parents.get(item.node.id)
-    const owner = parentID ? resourceItems.get(parentID) : undefined
-    const stack = stacks.get(item.stack)!
-    const parent = owner?.group && owner !== item ? owner : stack
-    // Tolerate incomplete/malformed ownership without creating a recursive tree.
-    const seen = new Set([item.node.id])
-    let ancestor = parents.get(item.node.id),
-      cycle = false
-    while (ancestor) {
-      if (seen.has(ancestor)) {
-        cycle = true
-        break
-      }
-      seen.add(ancestor)
-      ancestor = parents.get(ancestor)
-    }
-    attach(item, cycle ? stack : parent)
-  }
+const makeGroup = (
+  id: string,
+  name: string,
+  stack: string,
+  node: Resource | null = null,
+  support = false,
+): Group => ({
+  id,
+  name,
+  stack,
+  node,
+  group: true,
+  support,
+  children: [],
+  members: new Set(node ? [node.id] : []),
+  parent: null,
+})
+
+const attach = (item: HierarchyItem, parent: Group) => {
+  item.parent = parent
+  parent.children.push(item)
+}
+
+const groupServices = (
+  items: Map<string, HierarchyItem>,
+  resourceItems: Map<string, HierarchyItem>,
+  nodes: ReadonlyMap<string, Resource>,
+  edges: readonly GraphEdge[],
+  flowEdges: readonly GraphEdge[],
+  mode: ViewMode,
+) => {
   const { neighbors, eventSources } = connectedServices(edges, nodes)
   const stages = flowStages(flowEdges)
   // A supporting resource can follow its service's stage if the linked peers agree.
@@ -315,6 +232,102 @@ export const buildHierarchy = (
     }
     parent.children = parent.children.filter((child) => child.parent === parent)
   }
+}
+
+// Groups are a view of ownership, not new infrastructure resources.
+export const buildHierarchy = (
+  graph: Graph,
+  state: Topology = defaultTopology,
+  mode: ViewMode | 'workflow' = 'infra',
+): Hierarchy => {
+  const edges = activeEdges(graph, state),
+    nodes = new Map(graph.nodes.map((n) => [n.id, n]))
+  const flowEdges = edges.filter(isFlow)
+  const flowIDs = new Set(flowEdges.flatMap((e) => [e.from, e.to]))
+  if (mode === 'workflow') {
+    const roots: HierarchyItem[] = [...nodes.values()].sort(compare).map((node) => ({
+      id: node.id, name: node.name, stack: node.stack || 'No stack', node, group: false,
+      members: new Set([node.id]), parent: null,
+    }))
+    const items = new Map(roots.map((item) => [item.id, item]))
+    return { roots, items, resourceItems: items, edges, flowIDs, initialExpanded: new Set() }
+  }
+  const parents = new Map<string, string>()
+  for (const e of edges)
+    if (
+      e.kind === 'contains' &&
+      nodes.has(e.from) &&
+      nodes.has(e.to) &&
+      nodes.get(e.from)?.stack === nodes.get(e.to)?.stack
+    )
+      parents.set(e.to, e.from)
+  if (mode === 'infra') {
+    for (const e of edges) {
+      const node = nodes.get(e.from), api = nodes.get(e.to)
+      if (e.kind === 'depends_on' && node?.service === 'appsync' && !isAppSyncAPI(node) &&
+        isAppSyncAPI(api) && node.stack === api?.stack &&
+        e.evidence.some((proof) => proof.source === 'appsync_api')) {
+        parents.set(e.from, e.to)
+      }
+    }
+  }
+  const items = new Map<string, HierarchyItem>(),
+    resourceItems = new Map<string, HierarchyItem>(),
+    stacks = new Map<string, Group>()
+  const included = new Set(flowIDs)
+  if (mode === 'flow') {
+    for (const id of flowIDs) {
+      for (let ancestor = parents.get(id); ancestor && !included.has(ancestor); ancestor = parents.get(ancestor))
+        included.add(ancestor)
+    }
+  }
+  const parentIDs = new Set<string>()
+  for (const [child, parent] of parents) {
+    if (mode === 'infra' || !isAppSyncAPI(nodes.get(parent)) || included.has(child))
+      parentIDs.add(parent)
+  }
+  for (const n of [...graph.nodes].sort(compare)) {
+    if (mode === 'flow' && !included.has(n.id)) continue
+    const stack = n.stack || 'No stack'
+    if (!stacks.has(stack)) {
+      const g = makeGroup('stack:' + stack, stack, stack)
+      stacks.set(stack, g)
+      items.set(g.id, g)
+    }
+    const root = stacks.get(stack)!
+    if (n.stackRoot) {
+      root.node = n
+      root.members.add(n.id)
+      resourceItems.set(n.id, root)
+      continue
+    }
+    const item: HierarchyItem = parentIDs.has(n.id)
+      ? makeGroup('group:' + n.id, n.name, stack, n)
+      : { id: n.id, name: n.name, stack, node: n, group: false, members: new Set([n.id]), parent: null }
+    items.set(item.id, item)
+    resourceItems.set(n.id, item)
+  }
+  for (const item of [...items.values()]) {
+    if (!item.node || stacks.get(item.stack) === item) continue
+    const parentID = parents.get(item.node.id)
+    const owner = parentID ? resourceItems.get(parentID) : undefined
+    const stack = stacks.get(item.stack)!
+    const parent = owner?.group && owner !== item ? owner : stack
+    // Tolerate incomplete/malformed ownership without creating a recursive tree.
+    const seen = new Set([item.node.id])
+    let ancestor = parents.get(item.node.id),
+      cycle = false
+    while (ancestor) {
+      if (seen.has(ancestor)) {
+        cycle = true
+        break
+      }
+      seen.add(ancestor)
+      ancestor = parents.get(ancestor)
+    }
+    attach(item, cycle ? stack : parent)
+  }
+  groupServices(items, resourceItems, nodes, edges, flowEdges, mode)
   const collect = (item: HierarchyItem): Set<string> => {
     if (item.group) {
       item.children.sort(compare)

@@ -24,7 +24,18 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            internal/render/frontend/package-lock.json
+            site/package-lock.json
+      - name: Test and build viewer
+        working-directory: internal/render/frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+          git diff --exit-code --stat -- dist
+      - name: Test CLI
+        run: go test ./...
       - name: Build public site
         working-directory: site
         run: |

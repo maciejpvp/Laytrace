@@ -232,6 +232,7 @@ assumptions are marked in the report.
 ### Render saved infrastructure data
 
 Use `render` for HTML or `graph` for the normalized JSON graph.
+Use a new file or an existing Laytrace graph report as the output for `graph`.
 
 ```bash
 pulumi stack export --file stack.json

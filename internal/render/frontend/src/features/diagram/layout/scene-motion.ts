@@ -1,7 +1,7 @@
 import { edgeCaption } from '../../../lib/graph-projection.ts'
 import type { GraphView, ProjectedEdge } from '../../../lib/graph.types.ts'
 import type { Layout, Point, Position, Route, Scene } from './layout-model.ts'
-import { placeEdgeLabel, routeEdges } from './positioned-routing.mjs'
+import { placeEdgeLabel, routeEdges } from './positioned-routing.ts'
 
 import { CARD, GROUP_HEADER_HEIGHT, edgeCaptionHeight, edgeCaptionPadding } from './dimensions.ts'
 export const edgeKey = (edge: ProjectedEdge) => JSON.stringify([edge.from, edge.kind, edge.to, edge.state])
@@ -87,7 +87,7 @@ export const positionScene = (scene: Scene, saved: ReadonlyMap<string, Point>, m
 }
 
 export const labelRoutes = (view: GraphView, layout: Layout, routes: (Route | null)[], measure: (text: string) => number) => {
-  const obstacles = [...layout.positions].map(([id, box]) =>
+  const obstacles: Bounds[] = [...layout.positions].map(([id, box]) =>
     view.items.get(id)?.expanded ? { ...box, height: GROUP_HEADER_HEIGHT } : box,
   )
   return routes.map((route, index) => {

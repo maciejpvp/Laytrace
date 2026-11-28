@@ -6,9 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
-	"io"
 	"slices"
 	"strings"
 )
@@ -220,7 +220,7 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 	}
 	b.preview = true
 	for _, s := range steps {
-		change, err := normalizePreviewStep(s)
+		change, err := normalizePreviewStep(&s)
 		if err != nil {
 			return err
 		}
@@ -241,7 +241,7 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 	return nil
 }
 
-func normalizePreviewStep(s step) (graph.Change, error) {
+func normalizePreviewStep(s *step) (graph.Change, error) {
 	var change graph.Change
 	// shortcut: logical preview operations only, extend with fixtures for other Pulumi operations.
 	switch s.Op {
@@ -266,8 +266,13 @@ func normalizePreviewStep(s step) (graph.Change, error) {
 		(s.Old == nil && s.New == nil) {
 		return "", errors.New("missing preview resource state")
 	}
-	if change != graph.Unchanged || s.Old == nil || s.New == nil {
+	if change != graph.Unchanged {
 		return change, nil
+	}
+	if s.Old == nil {
+		s.Old = s.New
+	} else if s.New == nil {
+		s.New = s.Old
 	}
 	// Unchanged preview registrations can omit IDs and provider outputs.
 	if s.New.ID == "" {

@@ -43,6 +43,9 @@ func (a *App) Graph(providerName string, inputs []string, output string) (Report
 	if err != nil {
 		return Report{}, err
 	}
+	if err := checkSidecar(output, outputJSON); err != nil {
+		return Report{}, err
+	}
 	if err := writeGraph(output, g); err != nil {
 		return Report{}, err
 	}
