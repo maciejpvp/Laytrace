@@ -2,7 +2,7 @@
 
 A pushed `vMAJOR.MINOR.PATCH` tag on a commit reachable from `origin/main` selects a stable release. Tags such as `v0.2.0-rc.1` publish GitHub pre-releases only. Build metadata suffixes such as `+build.1` are excluded to keep package version ordering consistent. Branch pushes, pull requests, and manual workflow runs produce development snapshots without publishing. Source builds report `dev`, and packaged builds report their version, full commit, and commit timestamp with `laytrace --version`.
 
-GoReleaser OSS builds the embedded viewer using the locked npm dependencies, cross-compiles six static Go builds, and generates archives, native packages, SHA-256 checksums, AUR definitions, SPDX SBOMs, and release notes. Separate jobs install and exercise the artifacts. A privileged job attests the SHA-256 manifest, uploads to a GitHub draft, checks GitHub’s stored digests, and publishes it. Each stable distribution job downloads only its own assets and verifies the attested manifest before publication. The distribution jobs can run again without recompiling.
+GoReleaser OSS builds the embedded viewer using the locked npm dependencies, cross-compiles six static Go builds, and generates archives, native packages, SHA-256 checksums, AUR definitions, SPDX SBOMs, and release notes. Separate jobs install and exercise the artifacts. GitHub Releases exposes the six CLI archives, six VS Code installers, `release-support.tar.gz`, and `release-manifest.sha256`. The support archive contains the native packages, package recipes, GoReleaser checksums, and SBOMs. A privileged job attests the public manifest, uploads to a GitHub draft, checks GitHub’s stored digests, and publishes it. Each stable distribution job verifies the support archive against the attested manifest and extracts the files it needs. The distribution jobs can run again without recompiling.
 
 The packaged CLI renders saved inputs with no provider tooling. Live previews and automatic browser opening use their existing provider CLIs and OS browser utilities.
 
@@ -107,8 +107,11 @@ Run [Release and package validation](https://github.com/maciejpvp/Laytrace/actio
 ```bash
 goreleaser check
 goreleaser release --snapshot --clean
+npm ci --prefix vscode
+bash scripts/release/package-vscode.sh dist
 work=$(mktemp -d)
 bash scripts/release/stage.sh dist "$work/assets"
+bash scripts/release/public-assets.sh "$work/assets" "$work/public-assets"
 go test ./...
 go vet ./...
 npm test --prefix internal/render/frontend

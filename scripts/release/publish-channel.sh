@@ -17,25 +17,22 @@ trap 'rm -rf "$work"' EXIT
 chmod 700 "$work"
 mkdir "$work/assets"
 case "$channel" in
-  homebrew) patterns=(-p laytrace.rb) ;;
-  aur) patterns=(-p 'laytrace-bin.*') ;;
-  apt) patterns=(-p '*.deb') ;;
-  rpm) patterns=(-p '*.rpm') ;;
+  homebrew) members=(laytrace.rb) ;;
+  aur) members=(laytrace-bin.PKGBUILD laytrace-bin.SRCINFO) ;;
+  apt) members=("laytrace_${version}_linux_"{amd64,arm64}.deb) ;;
+  rpm) members=("laytrace_${version}_linux_"{amd64,arm64}.rpm) ;;
   *) exit 2 ;;
 esac
-gh release download "$tag" -R "$repo" -D "$work/assets" -p release-manifest.sha256 "${patterns[@]}"
+bundle=release-support.tar.gz
+gh release download "$tag" -R "$repo" -D "$work/assets" -p release-manifest.sha256 -p "$bundle"
 manifest="$work/assets/release-manifest.sha256"
 gh attestation verify "$manifest" --repo "$repo" --signer-workflow "$repo/.github/workflows/release.yml" \
   --source-ref "refs/tags/$tag" --source-digest "$(git rev-parse HEAD)"
 (
   cd "$work/assets"
-  sha256sum -c --ignore-missing release-manifest.sha256
+  awk -v name="$bundle" '$2 == name' release-manifest.sha256 | sha256sum -c
+  tar -xzf "$bundle" -- "${members[@]}"
 )
-
-for file in "$work/assets"/*; do
-  [[ $file == "$manifest" ]] && continue
-  awk -v name="${file##*/}" '$2 == name { found = 1 } END { exit !found }' "$manifest"
-done
 
 if [[ $channel == aur ]]; then
   : "${AUR_USERNAME:?Set the owner of laytrace-bin}"

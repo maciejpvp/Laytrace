@@ -91,6 +91,15 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$version"
             test -s dist/CHANGELOG.md
             cp dist/CHANGELOG.md release-notes.md
+            cat >> release-notes.md <<'EOF'
+
+          ## Downloads
+
+          - CLI: choose the archive for your operating system and architecture.
+          - VS Code: choose the matching `.vsix` and use **Install from VSIX…**.
+          - `release-support.tar.gz` contains the native Linux packages, package recipes, and SBOMs.
+          - `release-manifest.sha256` verifies the downloads.
+          EOF
           else
             echo "Snapshot $version" > release-notes.md
           fi
@@ -222,15 +231,16 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: release-candidate
-      - run: (cd release-assets && sha256sum -c release-manifest.sha256)
+      - name: Select public release assets
+        run: bash scripts/release/public-assets.sh release-assets public-assets
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: release-assets/release-manifest.sha256
+          subject-path: public-assets/release-manifest.sha256
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           KIND: ${{ needs.build.outputs.kind }}
-        run: bash scripts/release/github.sh "$GITHUB_REF_NAME" "$KIND" release-assets "$PWD/release-notes.md"
+        run: bash scripts/release/github.sh "$GITHUB_REF_NAME" "$KIND" public-assets "$PWD/release-notes.md"
 
   distribution:
     name: Publish ${{ matrix.channel }}

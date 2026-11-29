@@ -21,6 +21,7 @@ python3 scripts/release/brew-formula.py "$version" "$out/laytrace_${version}_che
 (
   cd "$out"
   shasum -a 256 -c "laytrace_${version}_checksums.txt"
+  tar -czf release-support.tar.gz -- *.deb *.rpm *.spdx.json *_checksums.txt laytrace.rb laytrace-bin.PKGBUILD laytrace-bin.SRCINFO
   shasum -a 256 -- * > release-manifest.tmp
   mv release-manifest.tmp release-manifest.sha256
 )
