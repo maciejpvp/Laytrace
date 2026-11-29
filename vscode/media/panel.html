@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}}; script-src {{cspSource}}; img-src {{cspSource}}">
+  <link rel="stylesheet" href="{{viewerStyle}}">
+  <link rel="stylesheet" href="{{style}}">
+  <script src="{{script}}" defer></script>
+  <title>Laytrace</title>
+</head>
+<body class="setup">
+  <header class="setup-toolbar">
+    <div>
+      <img class="brand-dark" src="{{brandDark}}" width="100" height="20" alt="Laytrace">
+      <img class="brand-light" src="{{brandLight}}" width="100" height="20" alt="Laytrace">
+    </div>
+    <span>Infrastructure report</span>
+  </header>
+  <main class="setup-canvas">
+    <form id="settings" class="setup-card" aria-labelledby="form-title">
+      <h1 id="form-title">Generate report</h1>
+      <div class="settings">
+        <div class="field">
+          <label for="folder">Project folder</label>
+          <div class="row">
+            <input id="folder" type="text" readonly placeholder="Choose an IaC project folder">
+            <button id="choose" type="button" disabled>Change…</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="provider">Provider</label>
+          <select id="provider" disabled>
+            <option value="">Select a provider</option>
+            <option value="pulumi">Pulumi</option>
+            <option value="aws-cdk">AWS CDK</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="check"><input id="costs" type="checkbox" aria-describedby="cost-help" disabled> Enable cost estimate</label>
+          <p id="cost-help" class="field-help">Adds AWS prices and estimates for supported resources. Workflow totals also need usage assumptions, such as how often a workflow runs and how much data it processes.</p>
+          <div id="cost-prompt" hidden>
+            <p class="field-help">Optional. Paste the prompt into your coding assistant to estimate usage and save it to <code>cost-assumptions.json</code>. Once the file is ready, generate the report. Laytrace automatically uses an existing file in the project folder.</p>
+            <button id="copy" type="button">Copy cost-estimate prompt for AI</button>
+          </div>
+        </div>
+        <p id="availability" hidden></p>
+      </div>
+      <footer class="setup-actions">
+        <p id="status" role="status"></p>
+        <div class="row">
+          <button id="generate" type="submit" disabled>Generate</button>
+          <button id="open-report" type="button" hidden>Open report</button>
+          <button id="output" type="button" hidden>Show output</button>
+        </div>
+      </footer>
+    </form>
+  </main>
+</body>
+</html>

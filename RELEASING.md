@@ -6,6 +6,8 @@ GoReleaser OSS builds the embedded viewer using the locked npm dependencies, cro
 
 The packaged CLI renders saved inputs with no provider tooling. Live previews and automatic browser opening use their existing provider CLIs and OS browser utilities.
 
+The release workflow also builds six platform-specific VS Code packages from the CLI release archives and includes them in the attested manifest. To build them locally, run `npm ci --prefix vscode` and `bash scripts/release/package-vscode.sh dist` after GoReleaser. Each VSIX filename retains the full CLI version. The extension manifest uses the numeric version, so reinstalling a snapshot or pre-release with the same numeric version may require uninstalling the current VSIX first.
+
 The existing [Homebrew tap](https://github.com/maciejpvp/homebrew-tap) and [GitHub Releases](https://github.com/maciejpvp/Laytrace/releases) are live. GitHub Pages is configured on the separate [package repository](https://github.com/maciejpvp/laytrace-packages). AUR publication is paused while account registration is unavailable. Homebrew keeps the existing binary formula to support `brew upgrade` from v0.1.0 on macOS and Linux. The formula comes from the release checksums. macOS builds are ad hoc signed and verified with `codesign`. There is no Developer ID or notarization for direct downloads. The Homebrew workflow uses the standard formula installation without changing quarantine settings. See [GoReleaser’s cask guidance](https://goreleaser.com/customization/publish/homebrew_casks/) and the [Homebrew Formula Cookbook](https://docs.brew.sh/Formula-Cookbook).
 
 ## One-time setup

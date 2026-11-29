@@ -15,6 +15,10 @@ See what a Pulumi or AWS CDK change will affect before you deploy. Laytrace turn
 
 Prebuilt releases are available for x86-64 and ARM64. See the [installation guide](docs/INSTALL.md) for upgrades, removal, and source builds.
 
+### VS Code
+
+Download the `.vsix` for your OS and architecture from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. Click **Laytrace** in the status bar to choose a project, enable cost estimates, and generate a report. The extension saves `laytrace.html` and opens the interactive report in a VS Code tab. It includes Laytrace and uses your local [Pulumi or AWS CDK tools and project credentials](docs/USAGE.md#preview-planned-changes).
+
 ## Generate your first report
 
 Open your IaC project directory and run the command for your provider with your usual project credentials.

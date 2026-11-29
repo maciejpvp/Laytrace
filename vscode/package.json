@@ -1,0 +1,31 @@
+{
+  "name": "laytrace",
+  "displayName": "Laytrace",
+  "description": "Preview Pulumi and AWS CDK changes and estimate AWS costs.",
+  "version": "0.0.0",
+  "publisher": "maciejpvp",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/maciejpvp/Laytrace.git",
+    "directory": "vscode"
+  },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Visualization"],
+  "main": "./extension.js",
+  "files": ["extension.js", "project.js", "report.js", "media", "bin", "skills", "README.md", "LICENSE"],
+  "activationEvents": ["onStartupFinished"],
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Generating a report runs IaC project code and requires Workspace Trust."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [{ "command": "laytrace.open", "title": "Laytrace: Open" }]
+  },
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "@vscode/vsce": "4.1.0" }
+}
