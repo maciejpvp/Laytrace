@@ -1,5 +1,5 @@
 {
-  "name": "laytrace",
+  "name": "laytrace-iac",
   "displayName": "Laytrace",
   "description": "Preview Pulumi and AWS CDK changes and estimate AWS costs.",
   "version": "0.0.0",
