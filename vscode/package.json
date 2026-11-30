@@ -1,8 +1,8 @@
 {
   "name": "laytrace-iac",
-  "displayName": "Laytrace IaC Preview",
+  "displayName": "Laytrace — AWS CDK & Pulumi Diagrams",
   "icon": "media/icon.png",
-  "description": "Preview Pulumi and AWS CDK changes and estimate AWS costs.",
+  "description": "Generate interactive AWS architecture diagrams from Pulumi previews and AWS CDK diffs. Review planned infrastructure changes and estimate AWS costs.",
   "version": "0.0.0",
   "publisher": "maciejpvp",
   "license": "MIT",
@@ -13,6 +13,28 @@
   },
   "engines": { "vscode": "^1.85.0" },
   "categories": ["Visualization"],
+  "keywords": [
+    "aws diagram",
+    "pulumi diagram",
+    "aws cdk diagram",
+    "aws architecture diagram",
+    "cloudformation diagram",
+    "infrastructure diagram",
+    "cloud architecture",
+    "cloud diagram",
+    "infrastructure visualization",
+    "iac visualization",
+    "dependency graph",
+    "resource graph",
+    "aws cdk",
+    "pulumi",
+    "cloudformation",
+    "infrastructure as code",
+    "iac",
+    "aws cost estimation",
+    "cdk diff",
+    "pulumi preview"
+  ],
   "main": "./extension.js",
   "files": ["extension.js", "project.js", "report.js", "media", "bin", "skills", "README.md", "LICENSE"],
   "activationEvents": ["onStartupFinished"],
@@ -25,7 +47,11 @@
     "virtualWorkspaces": false
   },
   "contributes": {
-    "commands": [{ "command": "laytrace.open", "title": "Laytrace: Open" }]
+    "commands": [
+      { "command": "laytrace.open", "category": "Laytrace", "title": "Open" },
+      { "command": "laytrace.gettingStarted", "category": "Laytrace", "title": "Getting Started" },
+      { "command": "laytrace.openSample", "category": "Laytrace", "title": "Open Sample Report" }
+    ]
   },
   "scripts": { "test": "node --test" },
   "devDependencies": { "@vscode/vsce": "4.1.0" }

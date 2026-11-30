@@ -3,7 +3,9 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { bundledCLI, costPrompt, defaultProject, previewInvocation, providersAt } = require('./project');
+const {
+  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview,
+} = require('./project');
 
 async function workspace(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'laytrace test #'));
@@ -25,9 +27,42 @@ test('finds the closest project within the active workspace folder', async t => 
   assert.equal(await defaultProject(root, undefined), root);
   assert.deepEqual(await providersAt(root), ['aws-cdk']);
   assert.deepEqual(await providersAt(project), ['pulumi']);
+  assert.deepEqual(await providersAt(src), []);
 
   await fs.writeFile(path.join(project, 'cdk.json'), '{}');
   assert.deepEqual(await providersAt(project), ['pulumi', 'aws-cdk']);
+});
+
+test('explains why report generation is blocked and allows either detected tool', () => {
+  const project = {
+    local: true, hasWorkspace: true, trusted: true, folder: '/project', detected: ['pulumi', 'aws-cdk'],
+  };
+  assert.match(projectBlocker({ ...project, local: false }), /local VS Code window/);
+  assert.match(projectBlocker({ ...project, hasWorkspace: false, trusted: false }), /Open the folder/);
+  assert.match(projectBlocker({ ...project, trusted: false }), /Trust this workspace/);
+  assert.match(projectBlocker({ ...project, folder: '' }), /Choose your infrastructure/);
+  assert.match(projectBlocker({ ...project, detected: [] }), /No Pulumi.yaml/);
+  assert.match(projectBlocker(project), /Both Pulumi and AWS CDK/);
+  assert.equal(projectBlocker({ ...project, provider: 'pulumi' }), '');
+  assert.equal(projectBlocker({ ...project, provider: 'aws-cdk' }), '');
+});
+
+test('shows the CLI diagnostic when stderr arrives in multiple writes', async t => {
+  const root = await workspace(t);
+  let log = '';
+  const output = { append: text => { log += text; } };
+  const script = `
+    process.stderr.write('Checking project\\nlay');
+    setTimeout(() => {
+      process.stderr.write('trace: Install the CDK CLI.\\n', () => { process.exitCode = 1; });
+    }, 20);
+  `;
+  await assert.rejects(runPreview(process.execPath, ['-e', script], root, output), {
+    message: 'Install the CDK CLI.',
+  });
+  assert.equal(log, 'Checking project\nlaytrace: Install the CDK CLI.\n');
+  await assert.rejects(runPreview(process.execPath, ['-e', 'process.exitCode = 2'], root, output), /exit 2/);
+  await assert.rejects(runPreview(path.join(root, 'missing'), [], root, output), /Unable to start/);
 });
 
 test('builds preview arguments and sends existing assumptions to the CLI for validation', async t => {

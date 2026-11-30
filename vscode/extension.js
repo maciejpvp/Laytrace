@@ -1,8 +1,9 @@
-const { spawn } = require('node:child_process');
 const { readFile, realpath } = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode');
-const { bundledCLI, costPrompt, defaultProject, previewInvocation, providersAt } = require('./project');
+const {
+  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview,
+} = require('./project');
 const { reportHTML } = require('./report');
 
 function activate(context) {
@@ -10,28 +11,62 @@ function activate(context) {
   const status = vscode.window.createStatusBarItem('laytrace.open', vscode.StatusBarAlignment.Right);
   status.name = 'Laytrace';
   status.text = '$(type-hierarchy) Laytrace';
-  status.tooltip = 'Open Laytrace';
+  status.tooltip = 'Open Laytrace to preview Pulumi or AWS CDK changes';
   status.command = 'laytrace.open';
   status.show();
 
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
   const asset = (webview, name) => webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
   let panel;
+  let entryView;
+  let samplePanel;
   let reportPanel;
   let displayedReport;
-  const state = { folder: '', provider: '', costs: false, busy: false, message: '', report: '', showOutput: false };
+  let handling = false;
+  const state = {
+    folder: '', detected: [], provider: '', costs: false, busy: false, message: '', report: '', showOutput: false,
+    feedbackSection: 'output', sampleError: '',
+  };
   const local = () => !vscode.env.remoteName;
   const trusted = () => local() && vscode.workspace.isTrusted;
-  const publish = () => {
+  const projectStatus = () => {
     const hasWorkspace = vscode.workspace.workspaceFolders?.some(({ uri }) => uri.scheme === 'file') ?? false;
-    panel?.webview.postMessage({ ...state, hasWorkspace, local: local(), trusted: trusted() });
+    const workspace = { hasWorkspace, local: local(), trusted: trusted() };
+    const folder = state.folder && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder)) ? state.folder : '';
+    return { ...workspace, blocker: projectBlocker({ ...state, ...workspace, folder }) };
   };
+  const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus() });
+
+  function showError(error, prefix = '', section = 'output') {
+    state.message = prefix + error.message;
+    state.showOutput = true;
+    state.feedbackSection = section;
+    output.appendLine(state.message);
+  }
 
   async function selectProject(folder) {
     const detected = folder ? await providersAt(folder) : [];
     Object.assign(state, {
-      folder, provider: detected.length === 1 ? detected[0] : '', message: '', report: '', showOutput: false,
+      folder, detected, provider: detected.length === 1 ? detected[0] : '',
+      message: '', report: folder === state.folder ? state.report : '', showOutput: false,
     });
+  }
+
+  async function findProject() {
+    if (!local() || state.busy) return;
+    try {
+      if (state.detected.length && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder))) return;
+      const active = vscode.window.activeTextEditor?.document.uri;
+      const roots = vscode.workspace.workspaceFolders;
+      const root = (active && vscode.workspace.getWorkspaceFolder(active)?.uri)
+        || roots?.find(({ uri }) => uri.scheme === 'file')?.uri;
+      const folder = root?.scheme === 'file'
+        ? await defaultProject(root.fsPath, active?.scheme === 'file' ? active.fsPath : undefined)
+        : '';
+      await selectProject(folder);
+    } catch (error) {
+      showError(error, 'Could not detect the project. Choose its folder manually. ', 'project');
+    }
   }
 
   async function workspaceProject(uri) {
@@ -47,14 +82,9 @@ function activate(context) {
     return folder;
   }
 
-  async function openReport(refresh = false) {
-    const file = state.report;
-    if (!refresh && reportPanel && displayedReport === file) {
-      reportPanel.reveal();
-      return;
-    }
-    const saved = await readFile(file, 'utf8');
-    const editor = reportPanel ?? vscode.window.createWebviewPanel('laytrace.report', 'Laytrace Report', vscode.ViewColumn.Active, {
+  function showReport(saved, editor, id, title) {
+    const existing = editor;
+    editor ??= vscode.window.createWebviewPanel(id, title, vscode.ViewColumn.Active, {
       enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media],
     });
     try {
@@ -66,20 +96,44 @@ function activate(context) {
         viewerJS: asset(webview, 'viewer.js'),
       });
     } catch (error) {
-      if (editor !== reportPanel) editor.dispose();
+      if (!existing) editor.dispose();
       throw error;
     }
+    editor.reveal(vscode.ViewColumn.Active);
+    return editor;
+  }
+
+  async function openReport(refresh = false) {
+    const file = state.report;
+    if (!refresh && reportPanel && displayedReport === file) return reportPanel.reveal();
+    const saved = await readFile(file, 'utf8');
+    const editor = showReport(saved, reportPanel, 'laytrace.report', 'Laytrace Report');
     if (!reportPanel) {
       reportPanel = editor;
       editor.onDidDispose(() => { reportPanel = undefined; });
     }
     displayedReport = file;
-    editor.reveal(vscode.ViewColumn.Active);
+  }
+
+  let openingSample = false;
+  async function openSample() {
+    if (samplePanel) return samplePanel.reveal();
+    if (openingSample) return;
+    openingSample = true;
+    try {
+      const saved = await readFile(vscode.Uri.joinPath(media, 'sample.html').fsPath, 'utf8');
+      samplePanel = showReport(saved, undefined, 'laytrace.sample', 'Laytrace Sample Report');
+      samplePanel.onDidDispose(() => { samplePanel = undefined; });
+    } finally {
+      openingSample = false;
+    }
   }
 
   async function generate() {
+    if (projectStatus().blocker) return;
     state.busy = true;
     state.showOutput = false;
+    state.feedbackSection = 'output';
     state.message = 'Generating report…';
     publish();
     try {
@@ -89,22 +143,47 @@ function activate(context) {
       await runPreview(bundledCLI(context.extensionPath), args, cwd, output);
       state.report = report;
       state.message = `Report saved to ${report}`;
-      await openReport(true);
+      try {
+        await openReport(true);
+      } catch (error) {
+        displayedReport = undefined;
+        showError(error, `Report saved to ${report}. Could not open it in VS Code. Try Open report or open the HTML file directly. `);
+      }
     } catch (error) {
-      output.appendLine(error.message);
-      state.message = error.message;
-      state.showOutput = true;
+      showError(error);
     } finally {
       state.busy = false;
-      publish();
     }
   }
 
   async function receive(message) {
-    if (message?.type === 'ready') return publish();
-    if (state.busy) return;
+    if (message?.type === 'ready') {
+      panel?.webview.postMessage({ type: 'navigate', view: entryView });
+      return publish();
+    }
+    if (message?.type === 'output') return output.show(true);
+    if (handling) return;
+    handling = true;
     try {
       switch (message?.type) {
+        case 'openFolder':
+          if (local()) await vscode.commands.executeCommand('workbench.action.files.openFolder');
+          break;
+        case 'manageTrust':
+          if (local()) await vscode.commands.executeCommand('workbench.trust.manage');
+          break;
+        case 'sample':
+          if (state.sampleError && state.message === state.sampleError) {
+            Object.assign(state, { message: '', showOutput: false });
+          }
+          state.sampleError = '';
+          try {
+            await openSample();
+          } catch (error) {
+            showError(error, 'Could not open the sample report. ');
+            state.sampleError = state.message;
+          }
+          break;
         case 'choose': {
           if (!local()) return;
           const selected = await vscode.window.showOpenDialog({
@@ -118,40 +197,58 @@ function activate(context) {
           break;
         }
         case 'provider':
-          if (['', 'pulumi', 'aws-cdk'].includes(message.value)) state.provider = message.value;
+          if (state.detected.includes(message.value) || message.value === '') {
+            Object.assign(state, { provider: message.value, message: '', showOutput: false });
+          }
           break;
         case 'costs':
-          state.costs = message.value === true;
+          Object.assign(state, { costs: message.value === true, message: '', showOutput: false });
           break;
         case 'copy':
           if (state.costs && state.folder && state.provider) {
             await vscode.env.clipboard.writeText(costPrompt(state.folder, state.provider, context.extensionPath));
             state.message = 'Prompt copied. Paste it into your coding assistant.';
             state.showOutput = false;
+            state.feedbackSection = 'options';
           }
           break;
         case 'generate':
-          return generate();
-        case 'openReport':
-          if (state.report) await openReport();
+          await generate();
           break;
-        case 'output':
-          output.show(true);
+        case 'openReport':
+          if (state.report) {
+            try {
+              await openReport();
+              Object.assign(state, { message: `Opened ${state.report}`, showOutput: false, feedbackSection: 'output' });
+            } catch (error) {
+              showError(error, 'Could not open the saved report. Generate it again if the file was moved or deleted. ');
+            }
+          }
           break;
       }
     } catch (error) {
-      state.message = error.message;
+      const section = ['choose', 'openFolder', 'manageTrust'].includes(message?.type) ? 'project'
+        : message?.type === 'copy' ? 'options' : 'output';
+      showError(error, '', section);
+    } finally {
+      handling = false;
+      publish();
     }
-    publish();
   }
 
-  const open = vscode.commands.registerCommand('laytrace.open', async () => {
+  async function openPanel(view) {
+    entryView = view;
     if (panel) {
+      const project = !handling && !state.detected.length && vscode.window.activeTextEditor ? findProject() : undefined;
       panel.reveal();
+      panel.webview.postMessage({ type: 'navigate', view });
+      if (project) {
+        await project;
+        publish();
+      }
       return;
     }
-    const active = vscode.window.activeTextEditor?.document.uri;
-    const root = (active && vscode.workspace.getWorkspaceFolder(active) || vscode.workspace.workspaceFolders?.[0])?.uri;
+    const project = findProject();
     const editor = vscode.window.createWebviewPanel('laytrace', 'Laytrace', vscode.ViewColumn.Active, {
       enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media],
     });
@@ -161,15 +258,16 @@ function activate(context) {
       messages.dispose();
       panel = undefined;
     });
-    if (local() && root?.scheme === 'file' && !state.folder && !state.busy) {
-      try {
-        const folder = await defaultProject(root.fsPath, active?.scheme === 'file' ? active.fsPath : undefined);
-        await selectProject(folder);
-      } catch (error) {
-        state.message = error.message;
-      }
+    let html;
+    try {
+      html = await readFile(vscode.Uri.joinPath(media, 'panel.html').fsPath, 'utf8');
+      await project;
+    } catch (error) {
+      editor.dispose();
+      showError(error, 'Could not open the Laytrace setup. Reinstall the extension and try again. ');
+      vscode.window.showErrorMessage(state.message);
+      return;
     }
-    const html = await readFile(vscode.Uri.joinPath(media, 'panel.html').fsPath, 'utf8');
     if (panel !== editor) return;
     const webview = editor.webview;
     webview.html = html
@@ -178,25 +276,39 @@ function activate(context) {
       .replace('{{style}}', asset(webview, 'panel.css'))
       .replace('{{script}}', asset(webview, 'panel.js'))
       .replace('{{brandDark}}', asset(webview, 'lockup-dark.svg'))
-      .replace('{{brandLight}}', asset(webview, 'lockup-light.svg'));
-  });
-  context.subscriptions.push(status, output, open,
-    vscode.workspace.onDidGrantWorkspaceTrust(publish), vscode.workspace.onDidChangeWorkspaceFolders(publish));
-}
+      .replace('{{brandLight}}', asset(webview, 'lockup-light.svg'))
+      .replace('{{sampleDark}}', asset(webview, 'sample-report.png'))
+      .replace('{{sampleLight}}', asset(webview, 'sample-report-light.png'))
+      .replace('{{statusImage}}', asset(webview, 'walkthrough-status.png'));
+  }
+  const openGuide = () => openPanel('welcome');
+  context.subscriptions.push(status, output,
+    vscode.commands.registerCommand('laytrace.open', () => openPanel('project')),
+    vscode.commands.registerCommand('laytrace.gettingStarted', openGuide),
+    vscode.commands.registerCommand('laytrace.openSample', async () => {
+      try {
+        await openSample();
+      } catch (error) {
+        vscode.window.showErrorMessage(`Could not open the Laytrace sample report. ${error.message}`);
+      }
+    }),
+    vscode.workspace.onDidGrantWorkspaceTrust(publish),
+    vscode.workspace.onDidChangeWorkspaceFolders(async () => {
+      if (panel) {
+        await findProject();
+        publish();
+      }
+    }));
 
-function runPreview(executable, args, cwd, output) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding('utf8');
-      stream.on('data', text => output.append(text));
-    }
-    child.on('error', error => reject(new Error(`Unable to run bundled Laytrace (${error.code}).`)));
-    child.on('close', (code, signal) => {
-      if (code === 0) resolve();
-      else reject(new Error(`Laytrace preview failed (${signal || `exit ${code}`}).`));
-    });
-  });
+  if (!context.globalState.get('welcomeShown')) {
+    void context.globalState.update('welcomeShown', true).then(async () => {
+      const action = await vscode.window.showInformationMessage(
+        'Start Laytrace from the right side of the status bar or run Laytrace: Open from the Command Palette.',
+        'Getting Started',
+      );
+      if (action) await openGuide();
+    }).catch(error => output.appendLine(error.message));
+  }
 }
 
 module.exports = { activate };

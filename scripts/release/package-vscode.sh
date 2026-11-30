@@ -13,6 +13,9 @@ SOURCE_DATE_EPOCH=$(git -C "$root" log -1 --format=%ct)
 mkdir -p "$work/bin" "$work/skills/cost-estimate/"{references,scripts}
 cp "$root/vscode/"{package.json,README.md,extension.js,project.js,report.js} "$work/"
 cp -R "$root/vscode/media" "$work/"
+cp "$root/docs/images/demo-flow.png" "$work/media/sample-report.png"
+cp "$root/docs/images/demo-flow-light.png" "$work/media/sample-report-light.png"
+(cd "$root" && go run ./site/render site/demo.graph.json) > "$work/media/sample.html"
 frontend="$root/internal/render/frontend"
 cp "$frontend/dist/"{viewer.css,viewer.js,licenses.md} "$frontend/SHADCN-LICENSE.md" "$work/media/"
 cp "$frontend/src/assets/brand/"{lockup-dark.svg,lockup-light.svg} "$work/media/"

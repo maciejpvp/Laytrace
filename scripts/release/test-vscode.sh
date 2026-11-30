@@ -34,9 +34,18 @@ test -s "$work/vsix/extension/skills/cost-estimate/SKILL.md"
 test -s "$work/vsix/extension/skills/cost-estimate/references/context.md"
 test -s "$work/vsix/extension/skills/cost-estimate/references/assumptions.md"
 test -s "$work/vsix/extension/skills/cost-estimate/scripts/context.py"
-for resource in viewer.js viewer.css lockup-dark.svg lockup-light.svg icon.png; do
+for resource in viewer.js viewer.css lockup-dark.svg lockup-light.svg icon.png sample.html sample-report.png sample-report-light.png walkthrough-status.png; do
   test -s "$work/vsix/extension/media/$resource"
 done
+node - "$work/vsix/extension" <<'JS'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = process.argv[2];
+const { reportHTML } = require(path.join(root, 'report.js'));
+const sample = fs.readFileSync(path.join(root, 'media/sample.html'), 'utf8');
+assert.match(reportHTML(sample, {}), /id="laytrace-data"/);
+JS
 check=(sha256sum -c)
 if [[ $os == darwin ]]; then check=(shasum -a 256 -c); fi
 (cd "$assets" && awk -v name="$name" '$2 == name' release-manifest.sha256 | "${check[@]}")

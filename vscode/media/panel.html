@@ -10,51 +10,129 @@
   <title>Laytrace</title>
 </head>
 <body class="setup">
-  <header class="setup-toolbar">
+  <header class="report-toolbar setup-toolbar">
     <div>
       <img class="brand-dark" src="{{brandDark}}" width="100" height="20" alt="Laytrace">
       <img class="brand-light" src="{{brandLight}}" width="100" height="20" alt="Laytrace">
     </div>
-    <span>Infrastructure report</span>
+    <span id="toolbar-label">Report setup</span>
   </header>
-  <main class="setup-canvas">
-    <form id="settings" class="setup-card" aria-labelledby="form-title">
-      <h1 id="form-title">Generate report</h1>
-      <div class="settings">
-        <div class="field">
-          <label for="folder">Project folder</label>
-          <div class="row">
-            <input id="folder" type="text" readonly placeholder="Choose an IaC project folder">
-            <button id="choose" type="button" disabled>Change…</button>
+  <main>
+    <div id="wizard" hidden>
+      <div class="wizard-card">
+        <div class="wizard-content">
+          <section id="welcome" aria-labelledby="welcome-title" hidden>
+            <p class="wizard-step">1 of 3 · Getting started</p>
+            <h1 id="welcome-title" tabindex="-1">See what changes before you deploy</h1>
+            <p>Laytrace turns Pulumi previews and AWS CDK diffs into interactive diagrams. See which resources change, how they connect, and what they could cost.</p>
+            <div class="wizard-location">
+              <img src="{{statusImage}}" width="180" height="32" alt="Laytrace button at the right end of the status bar">
+              <p>Reopen Laytrace from the bottom-right of VS Code or run <strong>Laytrace: Open</strong> in the Command Palette.</p>
+            </div>
+            <div class="row wizard-actions">
+              <button class="primary" type="button" data-view="demo">Explore the sample</button>
+              <button type="button" data-view="project">Set up my project</button>
+            </div>
+          </section>
+          <section id="demo" aria-labelledby="demo-title" hidden>
+            <p class="wizard-step">2 of 3 · Sample report</p>
+            <h1 id="demo-title" tabindex="-1">Explore a real report</h1>
+            <p>Open the sample in a new editor tab. Search for a resource, select it to inspect its planned change, or switch to Infrastructure to see how resources connect.</p>
+            <p class="field-help">The sample works offline without an AWS account or project.</p>
+            <div class="row wizard-actions">
+              <button class="primary" id="wizard-sample" type="button">Open sample report</button>
+              <button type="button" data-view="project">Set up my project</button>
+              <button type="button" data-view="welcome">Back</button>
+            </div>
+          </section>
+          <div id="wizard-feedback" hidden>
+            <p id="wizard-error" role="alert"></p>
+            <button type="button" id="wizard-output">Show output</button>
           </div>
         </div>
-        <div class="field">
-          <label for="provider">Provider</label>
-          <select id="provider" disabled>
-            <option value="">Select a provider</option>
-            <option value="pulumi">Pulumi</option>
-            <option value="aws-cdk">AWS CDK</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="check"><input id="costs" type="checkbox" aria-describedby="cost-help" disabled> Enable cost estimate</label>
-          <p id="cost-help" class="field-help">Adds AWS prices and estimates for supported resources. Workflow totals also need usage assumptions, such as how often a workflow runs and how much data it processes.</p>
-          <div id="cost-prompt" hidden>
-            <p class="field-help">Optional. Paste the prompt into your coding assistant to estimate usage and save it to <code>cost-assumptions.json</code>. Once the file is ready, generate the report. Laytrace automatically uses an existing file in the project folder.</p>
-            <button id="copy" type="button">Copy cost-estimate prompt for AI</button>
-          </div>
-        </div>
-        <p id="availability" hidden></p>
+        <figure class="wizard-preview">
+          <img class="preview-dark" src="{{sampleDark}}" alt="Laytrace report showing an infrastructure diagram and the details of a changed Lambda function">
+          <img class="preview-light" src="{{sampleLight}}" alt="Laytrace report showing an infrastructure diagram and the details of a changed Lambda function">
+        </figure>
       </div>
-      <footer class="setup-actions">
-        <p id="status" role="status"></p>
-        <div class="row">
-          <button id="generate" type="submit" disabled>Generate</button>
-          <button id="open-report" type="button" hidden>Open report</button>
-          <button id="output" type="button" hidden>Show output</button>
-        </div>
+    </div>
+    <div id="project" class="report-settings" hidden>
+      <header class="settings-heading">
+        <p class="wizard-step" id="project-step" hidden>3 of 3 · Your project</p>
+        <h1 id="intro-title" tabindex="-1">Generate infrastructure report</h1>
+        <p>Preview changes from a local Pulumi or AWS CDK project.</p>
+      </header>
+      <form id="settings" aria-labelledby="intro-title">
+        <section class="settings-section" aria-labelledby="project-title">
+          <h2 id="project-title">Project</h2>
+          <div class="section-controls">
+            <div class="field">
+              <label for="folder">Project folder</label>
+              <div class="row">
+                <input id="folder" type="text" readonly placeholder="No project selected" aria-describedby="availability">
+                <button id="choose" type="button" disabled>Choose folder…</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="provider">Infrastructure provider</label>
+              <select id="provider" aria-describedby="provider-help availability" disabled>
+                <option value="">Select a provider</option>
+                <option value="pulumi">Pulumi</option>
+                <option value="aws-cdk">AWS CDK</option>
+              </select>
+              <p id="provider-help" class="field-help"></p>
+            </div>
+            <details id="provider-setup" hidden>
+              <summary>Provider requirements</summary>
+              <p id="prerequisites" class="field-help"></p>
+            </details>
+            <p id="availability" class="feedback" role="status" hidden></p>
+            <p id="project-error" class="feedback" role="alert"></p>
+            <div class="row project-actions">
+              <button id="open-folder" type="button" hidden>Open Folder…</button>
+              <button id="manage-trust" type="button" hidden>Manage Workspace Trust</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="options-title">
+          <h2 id="options-title">Report options</h2>
+          <div class="section-controls">
+            <div class="field">
+              <label class="check"><input id="costs" type="checkbox" aria-describedby="cost-help" disabled> Include AWS cost estimates</label>
+              <p id="cost-help" class="field-help">Fetches prices for supported AWS resources.</p>
+            </div>
+            <div id="cost-prompt" hidden>
+              <p id="prompt-help" class="field-help">Workflow estimates use <code>cost-assumptions.json</code> if present. Copy the prompt to create it with a coding assistant.</p>
+              <button id="copy" type="button" aria-describedby="prompt-help" disabled>Copy cost-estimate prompt for AI</button>
+              <p id="cost-status" class="feedback" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-section" aria-labelledby="output-title">
+          <div>
+            <h2 id="output-title">Output</h2>
+            <p class="field-help">Runs your project’s preview without deploying resources.</p>
+          </div>
+          <div class="section-controls">
+            <p id="preview-help" class="field-help">Saves <code>laytrace.html</code> in the project folder and opens it in a separate editor tab.</p>
+            <div class="row">
+              <button id="generate" type="submit" class="primary" aria-describedby="preview-help availability" disabled>Generate report</button>
+              <button id="open-report" type="button" hidden>Open report</button>
+              <button id="output" type="button" hidden>Show output</button>
+            </div>
+            <p id="status" class="feedback" role="status"></p>
+            <p id="error" class="feedback" role="alert"></p>
+          </div>
+        </section>
+      </form>
+      <footer class="settings-help row">
+        <button id="sample" class="ghost" type="button">Open sample report</button>
+        <button id="help" class="ghost" type="button" data-view="welcome">Getting started</button>
+        <button id="project-back" class="ghost" type="button" data-view="demo" hidden>Back to sample</button>
       </footer>
-    </form>
+    </div>
   </main>
 </body>
 </html>

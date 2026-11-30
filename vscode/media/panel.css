@@ -6,15 +6,15 @@ body {
 .setup {
   color: var(--color-foreground);
   background: var(--color-background);
-  font: 13px/1.5 system-ui, sans-serif;
+  font: 14px/1.5 var(--font-sans, system-ui, sans-serif);
 }
 
 .setup-toolbar {
+  --toolbar-height: 48px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 16px;
-  min-height: 48px;
+  padding-inline: 12px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-card);
 }
@@ -29,77 +29,160 @@ body {
   font-size: 12px;
 }
 
-.setup-canvas {
-  min-height: calc(100vh - 48px);
-  padding: clamp(16px, 6vw, 60px) 16px;
-  background-image: radial-gradient(var(--diagram-grid) 1px, transparent 1px);
-  background-size: 20px 20px;
+#wizard { padding: clamp(16px, 5vw, 48px) 16px; }
+
+.report-settings {
+  max-width: 76rem;
+  padding: 0 clamp(16px, 3vw, 32px);
 }
 
-.setup-card {
-  width: min(100%, 550px);
+.settings-heading, .settings-section { padding-block: 20px; }
+.settings-heading h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.settings-heading h1:focus { outline: none; }
+.settings-heading > p:not(.wizard-step) { margin: 4px 0 0; color: var(--color-muted-foreground); }
+.settings-heading > .wizard-step { margin-bottom: 4px; }
+
+.settings-section {
+  display: grid;
+  grid-template-columns: minmax(9rem, 0.3fr) minmax(0, 1fr);
+  gap: clamp(16px, 4vw, 48px);
+  align-items: start;
+  border-top: 1px solid var(--color-border);
+}
+.settings-section h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.settings-section h2 + .field-help { margin-top: 4px; }
+.section-controls { min-width: 0; max-width: 42rem; }
+.settings-help { padding-block: 12px; border-top: 1px solid var(--color-border); }
+@media (max-width: 620px) {
+  .settings-section { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+.wizard-card {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(18px, 4vw, 48px);
+  align-items: center;
+  width: min(100%, 1120px);
   margin: 0 auto;
+  padding: clamp(20px, 4vw, 48px);
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--color-card);
   box-shadow: var(--panel-shadow);
 }
-
-.setup-card h1 {
-  margin: 0;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--color-border);
-  font-size: 15px;
+.wizard-step {
+  margin: 0 0 12px;
+  color: var(--color-muted-foreground);
+  font-size: 12px;
   font-weight: 600;
 }
-
-.settings {
-  display: grid;
-  gap: 18px;
-  padding: 20px;
+.wizard-content h1 {
+  margin: 0 0 12px;
+  font-size: clamp(25px, 4vw, 42px);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -.025em;
+  text-wrap: balance;
 }
-
-.field > label { display: block; margin-bottom: 6px; font-weight: 500; }
+.wizard-content h1 + p {
+  margin: 0 0 14px;
+  color: var(--color-muted-foreground);
+  font-size: 14px;
+}
+.wizard-location {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+.wizard-location img { border-radius: 4px; }
+.wizard-location p { margin: 8px 0 0; }
+.wizard-actions { margin-top: 20px; }
+.wizard-preview {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+.wizard-preview img { display: block; width: 100%; }
+.wizard-preview .preview-dark, .dark .wizard-preview .preview-light { display: none; }
+.dark .wizard-preview .preview-dark { display: block; }
+#wizard-error {
+  margin: 16px 0 8px;
+  color: var(--vscode-errorForeground, var(--color-destructive));
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .wizard-card { grid-template-columns: minmax(0, 1fr); }
+}
+.field + .field { margin-top: 12px; }
+.field > label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 500; }
 .setup .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.setup input[type="text"], .setup select, .setup button {
+.setup :is(input[type="text"], select, button) {
   min-height: 32px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid var(--color-control-border);
-  border-radius: 4px;
+  border-radius: var(--radius-md, 6px);
   color: var(--color-foreground);
   font: inherit;
-  background: var(--color-card);
+  font-size: 13px;
 }
-
+.setup :is(input[type="text"], select) { background: transparent; }
+.dark .setup :is(input[type="text"], select) {
+  background: color-mix(in srgb, var(--color-input) 30%, transparent);
+}
 .setup input[type="text"] { flex: 1 1 14rem; min-width: 0; }
 .setup input::placeholder { color: var(--color-muted-foreground); }
-.setup select { width: min(100%, 240px); }
-.field > .check { display: flex; align-items: center; gap: 8px; width: fit-content; }
-.check input { margin: 0; accent-color: var(--color-primary); }
-.field-help { margin: 0; color: var(--color-muted-foreground); font-size: 12px; }
-#cost-prompt { margin-top: 10px; }
-#cost-prompt button { margin-top: 8px; }
-.setup button { cursor: pointer; font-size: 12px; font-weight: 500; }
-.setup button:hover:enabled { background: var(--color-accent); }
-.setup #generate {
-  border-color: var(--color-primary);
+.setup select { width: min(100%, 14rem); }
+.setup option { background: Canvas; color: CanvasText; }
+.setup button {
+  background: var(--color-background);
+  cursor: pointer;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.dark .setup button:not(.primary, .ghost) {
+  border-color: var(--color-input);
+  background: color-mix(in srgb, var(--color-input) 30%, transparent);
+}
+.setup button:not(.primary):hover:enabled {
+  background: var(--color-accent);
+  color: var(--color-accent-foreground);
+}
+.setup button.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-muted-foreground);
+}
+.setup button.primary {
+  border-color: transparent;
   color: var(--color-primary-foreground);
   background: var(--color-primary);
 }
-.setup #generate:hover:enabled { filter: brightness(1.1); }
-.setup :disabled { opacity: .65; cursor: default; }
-.setup :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
-
-.setup-actions {
-  padding: 14px 20px;
-  border-top: 1px solid var(--color-border);
+.setup button.primary:hover:enabled { background: color-mix(in srgb, var(--color-primary) 90%, transparent); }
+.setup :disabled { opacity: .5; cursor: default; }
+.setup #provider[data-detected="true"] { appearance: none; opacity: 1; }
+.setup :is(button, input, select, summary):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
 }
-
-#availability, #status { margin: 0; color: var(--color-muted-foreground); overflow-wrap: anywhere; }
-#status:not(:empty) { margin-bottom: 10px; }
-#status[data-error="true"] { color: var(--color-destructive); }
-.setup.vscode-high-contrast .setup-card,
-.setup.vscode-high-contrast-light .setup-card {
-  border-color: var(--vscode-contrastBorder, var(--color-foreground));
+.field > .check { display: flex; align-items: center; gap: 8px; width: fit-content; font-size: 14px; }
+.check input { margin: 0; width: 16px; height: 16px; accent-color: var(--color-primary); }
+.field-help { margin: 0; color: var(--color-muted-foreground); font-size: 12px; }
+#provider-help:not(:empty), #prerequisites { margin-top: 4px; }
+#provider-setup, #cost-prompt, #preview-help + .row, .project-actions:has(button:not([hidden])) { margin-top: 10px; }
+#provider-setup { max-width: 35rem; }
+#provider-setup summary { width: fit-content; cursor: pointer; color: var(--color-muted-foreground); font-size: 12px; }
+#provider-setup summary:hover { color: var(--color-foreground); }
+#cost-prompt button { margin-top: 8px; }
+#generate { min-width: 9rem; }
+.feedback { margin: 0; overflow-wrap: anywhere; }
+.feedback:not(:empty) { margin-top: 8px; }
+#availability, #status, #cost-status { color: var(--color-muted-foreground); }
+#project-error, #error, #cost-status[data-error="true"] { color: var(--color-destructive); }
+.setup:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.settings-section, .settings-help, .wizard-card) {
+  border-color: var(--vscode-contrastBorder, var(--color-border));
 }

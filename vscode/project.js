@@ -1,3 +1,4 @@
+const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
@@ -39,6 +40,16 @@ async function defaultProject(root, activeFile) {
   return root;
 }
 
+function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provider }) {
+  if (!local) return 'Open your project in a local VS Code window to generate a report.';
+  if (!hasWorkspace) return 'Open the folder that contains your infrastructure project.';
+  if (!trusted) return 'Trust this workspace to run the infrastructure preview.';
+  if (!folder) return 'Choose your infrastructure project folder.';
+  if (!detected.length) return 'No Pulumi.yaml, Pulumi.yml, or cdk.json found. Choose the folder that contains one of these files.';
+  if (!detected.includes(provider)) return 'Both Pulumi and AWS CDK were found. Choose which project to preview.';
+  return '';
+}
+
 async function previewInvocation(folder, provider, costs, trusted) {
   if (!trusted) throw new Error('Trust this workspace to generate a report.');
   if (!folder) throw new Error('Choose an IaC project folder.');
@@ -78,4 +89,25 @@ function bundledCLI(extensionPath) {
   return path.join(extensionPath, 'bin', platform, executable);
 }
 
-module.exports = { bundledCLI, costPrompt, defaultProject, previewInvocation, providersAt };
+function runPreview(executable, args, cwd, output) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', text => output.append(text));
+    child.stderr.setEncoding('utf8').on('data', text => {
+      output.append(text);
+      stderr = (stderr + text).slice(-4096);
+    });
+    child.on('error', error => reject(new Error(
+      `Unable to start the bundled Laytrace CLI (${error.code}). Reinstall the extension for a supported desktop platform.`,
+    )));
+    child.on('close', (code, signal) => {
+      if (code === 0) return resolve();
+      const diagnostic = stderr.trimEnd().split(/\r?\n/).findLast(line => line.startsWith('laytrace: '));
+      reject(new Error(diagnostic?.slice('laytrace: '.length).trim()
+        || `Laytrace preview failed (${signal || `exit ${code}`}). Check the Laytrace output for details.`));
+    });
+  });
+}
+
+module.exports = { bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview };
