@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"os/signal"
 
 	"laytrace/internal/app"
 )
@@ -28,7 +30,9 @@ func (c *CLI) preview(args []string) error {
 	if *output == "" || flags.NArg() != 0 {
 		return errors.New("output must not be empty; positional arguments are unsupported")
 	}
-	report, err := c.app.Preview(context.Background(), app.ReportOptions{
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	report, err := c.app.Preview(ctx, app.ReportOptions{
 		Provider: *providerName, Output: *output, Sidecars: *sidecars, Costs: *costs,
 	})
 	if report.Path != "" {

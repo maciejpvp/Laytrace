@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { writeFileSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -47,20 +48,38 @@ test('explains why report generation is blocked and allows either detected tool'
   assert.equal(projectBlocker({ ...project, provider: 'aws-cdk' }), '');
 });
 
-test('shows the CLI diagnostic when stderr arrives in multiple writes', async t => {
+test('streams complete preview stages and keeps the final CLI diagnostic', async t => {
   const root = await workspace(t);
   let log = '';
   const output = { append: text => { log += text; } };
+  const stages = [];
   const script = `
-    process.stderr.write('Checking project\\nlay');
+    const fs = require('node:fs');
+    process.stdout.write('[1/1] Not a progress line\\n');
+    process.stderr.write('[1/3] Checking project\\r\\n[2/');
     setTimeout(() => {
-      process.stderr.write('trace: Install the CDK CLI.\\n', () => { process.exitCode = 1; });
+      process.stderr.write('3] Running CDK diff\\nlay');
+      const deadline = Date.now() + 2000;
+      const wait = setInterval(() => {
+        if (fs.existsSync('progress-seen')) {
+          clearInterval(wait);
+          process.stderr.write('trace: Install the CDK CLI.\\n', () => { process.exitCode = 1; });
+        } else if (Date.now() > deadline) {
+          clearInterval(wait);
+          process.exitCode = 2;
+        }
+      }, 10);
     }, 20);
   `;
-  await assert.rejects(runPreview(process.execPath, ['-e', script], root, output), {
+  await assert.rejects(runPreview(process.execPath, ['-e', script], root, output, step => {
+    stages.push(step);
+    if (step.startsWith('[2/')) writeFileSync(path.join(root, 'progress-seen'), '');
+  }), {
     message: 'Install the CDK CLI.',
   });
-  assert.equal(log, 'Checking project\nlaytrace: Install the CDK CLI.\n');
+  assert.deepEqual(stages, ['[1/3] Checking project', '[2/3] Running CDK diff']);
+  assert.ok(log.includes('[1/1] Not a progress line\n'));
+  assert.ok(log.includes('laytrace: Install the CDK CLI.\n'));
   await assert.rejects(runPreview(process.execPath, ['-e', 'process.exitCode = 2'], root, output), /exit 2/);
   await assert.rejects(runPreview(path.join(root, 'missing'), [], root, output), /Unable to start/);
 });

@@ -12,13 +12,29 @@ import (
 	"strings"
 	"time"
 
+	"laytrace/internal/adapters/preview"
 	"laytrace/internal/cost"
 	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
 )
 
+func (Adapter) PreviewStages(includeCosts bool) []string {
+	stages := []string{
+		"Checking the AWS CDK project and CLI",
+		"Running CDK diff to synthesize and compare CloudFormation templates",
+		"Reading CDK templates and building the resource graph",
+	}
+	if includeCosts {
+		stages = append(stages, "Reading deployed CloudFormation templates for cost comparison")
+	}
+	return stages
+}
+
 // Preview compares synthesized CDK stacks with their deployed templates.
-func (Adapter) Preview(ctx context.Context, onStart func(), inventory *cost.Inventory) (graph.Graph, error) {
+func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
+	if advance != nil {
+		advance()
+	}
 	if _, err := fileio.StatRegular("cdk.json"); err != nil {
 		return graph.Graph{}, errors.New("run preview from an AWS CDK project directory containing cdk.json")
 	}
@@ -36,17 +52,20 @@ func (Adapter) Preview(ctx context.Context, onStart func(), inventory *cost.Inve
 		return graph.Graph{}, err
 	}
 	// CDK and project diagnostics may contain secrets.
-	if onStart != nil {
-		onStart()
+	cmd.WaitDelay = 2 * time.Second
+	if advance != nil {
+		advance()
 	}
 	diff, err := cmd.CombinedOutput()
 	if err != nil {
-		if ctx.Err() != nil {
-			return graph.Graph{}, ctx.Err()
-		}
-		return graph.Graph{}, errors.New("CDK diff failed; run cdk diff '**' --no-lookups --method=template to check diagnostics")
+		return graph.Graph{}, preview.CommandError(ctx, err, "CDK diff",
+			"Run cdk diff \"**\" --no-lookups --method=template in the project folder to check the provider diagnostics.",
+			awsHint(string(diff)))
 	}
 
+	if advance != nil {
+		advance()
+	}
 	root, err := os.OpenRoot(output)
 	if err != nil {
 		return graph.Graph{}, errors.New("cannot open synthesized CDK assembly")
@@ -71,9 +90,26 @@ func (Adapter) Preview(ctx context.Context, onStart func(), inventory *cost.Inve
 		return graph.Graph{}, err
 	}
 	if inventory != nil {
+		if advance != nil {
+			advance()
+		}
 		collectDeployedCosts(ctx, sources, inventory, awsCommand)
 	}
 	return g, nil
+}
+
+func awsHint(diagnostics string) string {
+	switch {
+	case strings.Contains(diagnostics, "ExpiredToken"):
+		return "Refresh the expired AWS credentials for the CDK stack's account and region."
+	case strings.Contains(diagnostics, "Unable to locate credentials"),
+		strings.Contains(diagnostics, "but no credentials have been configured"):
+		return "Configure AWS credentials for the CDK stack's account and region."
+	case strings.Contains(diagnostics, "AccessDenied"), strings.Contains(diagnostics, "is not authorized to perform"):
+		return "Check that the AWS identity can read CloudFormation templates for the CDK stack."
+	default:
+		return ""
+	}
 }
 
 func cdkCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -51,6 +52,7 @@ func awsCommand(ctx context.Context, args ...string) ([]byte, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "aws", append(args, "--output", "json", "--no-cli-pager", "--no-cli-auto-prompt")...)
+	cmd.WaitDelay = 2 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.Output()
@@ -62,18 +64,24 @@ func collectDeployedCosts(ctx context.Context, sources []source, inventory *cost
 	slices.SortFunc(sources, func(a, b source) int { return strings.Compare(a.stack, b.stack) })
 	var caller struct{ Account string }
 	accountChecked := false
+	identityIssue := "AWS credentials could not be verified for the stack account."
 	for _, src := range sources {
+		if ctx.Err() != nil {
+			return
+		}
 		region := deployedRegion(src.region)
 		if src.account != "" && src.account != "unknown-account" {
 			if !accountChecked {
-				body, _, err := run(ctx, regionArgs(region, "sts", "get-caller-identity")...)
-				if err == nil && json.Unmarshal(body, &caller) != nil {
+				body, diagnostics, err := run(ctx, regionArgs(region, "sts", "get-caller-identity")...)
+				if err != nil {
+					identityIssue = deployedCostIssue(err, diagnostics, identityIssue)
+				} else if json.Unmarshal(body, &caller) != nil {
 					caller.Account = ""
 				}
 				accountChecked = true
 			}
 			if caller.Account != src.account {
-				inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: AWS credentials could not be verified for the stack account.", src.stack))
+				inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: %s", src.stack, identityIssue))
 				continue
 			}
 		}
@@ -83,7 +91,8 @@ func collectDeployedCosts(ctx context.Context, sources []source, inventory *cost
 			if templateMissing(diagnostics, src.stackName) {
 				continue
 			}
-			inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: unable to read the deployed CloudFormation template.", src.stack))
+			issue := deployedCostIssue(err, diagnostics, "Unable to read the deployed CloudFormation template.")
+			inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: %s", src.stack, issue))
 			continue
 		}
 		doc, err := deployedTemplate(body)
@@ -93,6 +102,16 @@ func collectDeployedCosts(ctx context.Context, sources []source, inventory *cost
 		}
 		inventory.Before = append(inventory.Before, doc.costResources(src.stack, region)...)
 	}
+}
+
+func deployedCostIssue(err error, diagnostics []byte, fallback string) string {
+	if errors.Is(err, exec.ErrNotFound) {
+		return "AWS CLI not found on PATH. Install it to compare deployed costs."
+	}
+	if hint := awsHint(string(diagnostics)); hint != "" {
+		return hint
+	}
+	return fallback
 }
 
 func deployedRegion(region string) string {

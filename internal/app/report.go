@@ -73,7 +73,9 @@ func (a *App) Render(ctx context.Context, inputs []string, options ReportOptions
 	if err != nil {
 		return Report{}, err
 	}
-	costs, err := a.estimateCosts(ctx, g, inventory, pricing)
+	costs, err := a.estimateCosts(ctx, g, inventory, pricing, func() {
+		a.notify("Estimating costs from public AWS prices.")
+	})
 	if err != nil {
 		return Report{}, err
 	}

@@ -22,7 +22,10 @@ import (
 type stubAdapter struct {
 	readInputs func([]string, func(string) (io.Reader, error), *cost.Inventory) (graph.Graph, error)
 	preview    func(context.Context, func(), *cost.Inventory) (graph.Graph, error)
+	stages     []string
 }
+
+func (s stubAdapter) PreviewStages(_ bool) []string { return s.stages }
 
 func (s stubAdapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
 	return s.readInputs(inputs, open, inventory)
@@ -64,6 +67,7 @@ func TestInjectedProvider(t *testing.T) {
 	cli := newTestCLI(&logs, &logs, map[string]app.Provider{
 		"aws-cdk": {},
 		"terraform": {Adapter: stubAdapter{
+			stages: []string{"Running fixture preview"},
 			readInputs: func(args []string, open func(string) (io.Reader, error), _ *cost.Inventory) (graph.Graph, error) {
 				readCalls++
 				if !slices.Equal(args, inputs) {

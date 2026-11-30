@@ -101,7 +101,7 @@ window.addEventListener('message', ({ data }) => {
   costStatus.textContent = data.feedbackSection === 'options' ? data.message : '';
   costStatus.dataset.error = data.showOutput;
   const outputMessage = data.feedbackSection === 'output' ? data.message : '';
-  status.textContent = data.showOutput ? '' : outputMessage;
+  status.textContent = data.showOutput ? data.failedStep : outputMessage;
   error.textContent = data.showOutput ? outputMessage : '';
   wizardFeedback.hidden = !data.sampleError;
   wizardError.textContent = data.sampleError;

@@ -4,16 +4,123 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"laytrace/internal/adapters/pulumi"
 	"laytrace/internal/app"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
+
+func assertPreviewStages(t *testing.T, logs string, total int, descriptions ...string) {
+	t.Helper()
+	var stages []string
+	for line := range strings.SplitSeq(logs, "\n") {
+		if strings.HasPrefix(line, "[") {
+			stages = append(stages, line)
+		}
+	}
+	if len(stages) != len(descriptions) {
+		t.Fatalf("got %d stages, expected %d:\n%s", len(stages), len(descriptions), logs)
+	}
+	for i, description := range descriptions {
+		want := fmt.Sprintf("[%d/%d] %s", i+1, total, description)
+		if !strings.HasPrefix(stages[i], want) {
+			t.Fatalf("stage %d = %q, want prefix %q", i+1, stages[i], want)
+		}
+	}
+}
+
+func TestPulumiPreviewProgressAndDiagnostics(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake Pulumi uses a shell script")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir)
+	write := func(name, contents string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(contents), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("Pulumi.yaml", "name: example\nruntime: nodejs\n")
+	var stdout, stderr bytes.Buffer
+	cli := newPulumiCLI(&stdout, &stderr)
+	args := []string{"preview", "--provider=pulumi", "--no-open"}
+	stages := []string{"Checking report inputs", "Checking the Pulumi project",
+		"Running Pulumi preview", "Reading Pulumi preview JSON"}
+	if cli.Run(args) == 0 || !strings.Contains(stderr.String(), "Pulumi CLI not found on PATH") {
+		t.Fatal(stderr.String())
+	}
+	assertPreviewStages(t, stderr.String(), 5, stages[:2]...)
+
+	write("pulumi", `#!/bin/sh
+printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::example::aws:iam/role:Role::test","newState":{"urn":"urn:pulumi:dev::example::aws:iam/role:Role::test","type":"aws:iam/role:Role"}}]}'
+`)
+	for _, withCosts := range []bool{false, true} {
+		stdout.Reset()
+		stderr.Reset()
+		previewArgs := args
+		want := append([]string(nil), stages...)
+		if withCosts {
+			previewArgs = append(append([]string(nil), args...), "--costs")
+			want = append(want, "Estimating costs")
+		}
+		want = append(want, "Saving the report")
+		if cli.Run(previewArgs) != 0 || !strings.Contains(stdout.String(), "Saved HTML:") ||
+			strings.Contains(stdout.String(), "[1/") || strings.Contains(stderr.String(), "Saved HTML:") {
+			t.Fatalf("stdout: %s\nstderr: %s", stdout.String(), stderr.String())
+		}
+		assertPreviewStages(t, stderr.String(), len(want), want...)
+	}
+	saved, err := os.ReadFile("laytrace.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, failure := range []struct {
+		output, diagnostic string
+		started            int
+	}{
+		{"echo 'no stack selected CANARY_SECRET' >&2; exit 2", "Run pulumi stack select", 3},
+		{"echo 'PULUMI_ACCESS_TOKEN must be set CANARY_SECRET' >&2; exit 3", "Run pulumi login", 3},
+		{"echo CANARY_SECRET >&2; exit 4", "Pulumi preview failed (exit 4). Run pulumi preview", 3},
+		{"echo CANARY_SECRET", "cannot read Pulumi preview result: invalid Pulumi JSON", 4},
+	} {
+		write("pulumi", "#!/bin/sh\n"+failure.output+"\n")
+		stderr.Reset()
+		if cli.Run(args) == 0 || !strings.Contains(stderr.String(), failure.diagnostic) ||
+			strings.Contains(stderr.String(), "CANARY_SECRET") {
+			t.Fatal(stderr.String())
+		}
+		assertPreviewStages(t, stderr.String(), 5, stages[:failure.started]...)
+		current, err := os.ReadFile("laytrace.html")
+		if err != nil || !bytes.Equal(current, saved) {
+			t.Fatalf("failed preview replaced the report: %v", err)
+		}
+	}
+	write("pulumi", "#!/bin/sh\nexec /bin/sleep 15\n")
+	for _, expired := range []bool{true, false} {
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		want := "timed out"
+		if !expired {
+			cancel()
+			want = "was canceled"
+		}
+		started := 0
+		_, err := (pulumi.Adapter{}).Preview(ctx, func() { started++ }, nil)
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), want) || started != 2 {
+			t.Fatalf("expected %q during provider execution, got %v after %d stages", want, err, started)
+		}
+	}
+}
 
 func TestPreviewGraphOutputErrors(t *testing.T) {
 	dir := t.TempDir()

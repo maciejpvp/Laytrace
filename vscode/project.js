@@ -1,6 +1,7 @@
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const readline = require('node:readline');
 
 const markers = new Map([
   ['pulumi', ['Pulumi.yaml', 'Pulumi.yml']],
@@ -89,22 +90,23 @@ function bundledCLI(extensionPath) {
   return path.join(extensionPath, 'bin', platform, executable);
 }
 
-function runPreview(executable, args, cwd, output) {
+function runPreview(executable, args, cwd, output, onProgress = () => {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stderr = '';
+    let diagnostic = '';
     child.stdout.setEncoding('utf8').on('data', text => output.append(text));
-    child.stderr.setEncoding('utf8').on('data', text => {
-      output.append(text);
-      stderr = (stderr + text).slice(-4096);
+    child.stderr.setEncoding('utf8').on('data', text => output.append(text));
+    const lines = readline.createInterface({ input: child.stderr, crlfDelay: Infinity });
+    lines.on('line', line => {
+      if (/^\[[1-9]\d*\/[1-9]\d*\] \S/.test(line)) onProgress(line);
+      if (line.startsWith('laytrace: ')) diagnostic = line.slice('laytrace: '.length).trim();
     });
     child.on('error', error => reject(new Error(
       `Unable to start the bundled Laytrace CLI (${error.code}). Reinstall the extension for a supported desktop platform.`,
     )));
     child.on('close', (code, signal) => {
       if (code === 0) return resolve();
-      const diagnostic = stderr.trimEnd().split(/\r?\n/).findLast(line => line.startsWith('laytrace: '));
-      reject(new Error(diagnostic?.slice('laytrace: '.length).trim()
+      reject(new Error(diagnostic
         || `Laytrace preview failed (${signal || `exit ${code}`}). Check the Laytrace output for details.`));
     });
   });

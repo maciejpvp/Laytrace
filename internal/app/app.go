@@ -19,8 +19,9 @@ import (
 type Adapter interface {
 	// Readers obtained through open are valid until ReadInputs returns.
 	ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error)
-	// Preview calls onStart just before running the provider tool.
-	Preview(ctx context.Context, onStart func(), inventory *cost.Inventory) (graph.Graph, error)
+	PreviewStages(includeCosts bool) []string
+	// Preview calls advance before each declared stage. advance may be nil.
+	Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error)
 }
 
 type Provider struct {

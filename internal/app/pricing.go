@@ -81,16 +81,14 @@ func openCostInput(path, label string, outputs ...string) (io.ReadCloser, error)
 	return file, nil
 }
 
-func (a *App) estimateCosts(ctx context.Context, g graph.Graph, inventory *cost.Inventory, pricing cost.Estimator) (*cost.Report, error) {
+func (a *App) estimateCosts(ctx context.Context, g graph.Graph, inventory *cost.Inventory, pricing cost.Estimator, onStart func()) (*cost.Report, error) {
 	if inventory == nil {
 		return nil, nil
 	}
 	if err := g.Validate(); err != nil {
 		return nil, err
 	}
-	report, err := pricing.Estimate(ctx, *inventory, func() {
-		a.notify("Estimating costs from public AWS prices.")
-	})
+	report, err := pricing.Estimate(ctx, *inventory, onStart)
 	if err != nil {
 		return nil, err
 	}

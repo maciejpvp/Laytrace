@@ -125,6 +125,7 @@ func TestPreviewCosts(t *testing.T) {
 	costOutput := filepath.Join(dir, "costs.json")
 	var logs bytes.Buffer
 	c := newTestCLI(&logs, &logs, map[string]app.Provider{"test": {Adapter: stubAdapter{
+		stages: []string{"Running fixture preview"},
 		preview: func(_ context.Context, onStart func(), inventory *cost.Inventory) (graph.Graph, error) {
 			if inventory == nil {
 				t.Fatal("preview did not request a cost inventory")

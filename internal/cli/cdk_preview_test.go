@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 
 	"laytrace/internal/adapters/awscdk"
 	"laytrace/internal/app"
-	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
 
@@ -40,11 +38,19 @@ set -eu
 test -f cdk.json
 test "$#" = 10
 test "$1 $2 $3 $4 $5 $6 $7 $8 $9" = 'diff ** --no-lookups --method=template --strict --no-quiet --no-fail --no-security-only --output'
-if [ "${TEST_CDK_DIFF:-}" = failure ]; then
-	echo CANARY_SECRET >&2
-	exit 1
-fi
+case "${TEST_CDK_DIFF:-}" in
+	failure) echo CANARY_SECRET >&2; exit 1 ;;
+	expired) echo 'ExpiredToken CANARY_SECRET' >&2; exit 2 ;;
+	denied) echo 'AccessDenied CANARY_SECRET' >&2; exit 3 ;;
+	missing-credentials) echo 'Unable to locate credentials CANARY_SECRET' >&2; exit 4 ;;
+esac
 out="${10}"
+if [ "${TEST_CDK_DIFF:-}" = costs ]; then
+	printf '%s' '{"artifacts":{"Main":{"type":"aws:cloudformation:stack","environment":"aws://123456789012/eu-west-1","properties":{"templateFile":"Main.template.json"}}}}' > "$out/manifest.json"
+	printf '%s' '{"Resources":{"Role":{"Type":"AWS::IAM::Role"}}}' > "$out/Main.template.json"
+	printf 'Stack Main\nResources\n[+] AWS::IAM::Role Role\n'
+	exit 0
+fi
 /bin/mkdir "$out/assembly-Stage"
 printf '%s' '{"artifacts":{"Main":{"type":"aws:cloudformation:stack","properties":{"templateFile":"Main.template.json"}},"Empty":{"type":"aws:cloudformation:stack","properties":{"templateFile":"Empty.template.json"}},"Stage":{"type":"cdk:cloud-assembly","properties":{"directoryName":"assembly-Stage"}}}}' > "$out/manifest.json"
 printf '%s' '{"Resources":{"Queue":{"Type":"AWS::SQS::Queue"},"Bucket":{"Type":"AWS::S3::Bucket"},"Worker":{"Type":"AWS::Lambda::Function"},"Table":{"Type":"AWS::DynamoDB::Table"},"Stable":{"Type":"AWS::S3::Bucket"}}}' > "$out/Main.template.json"
@@ -74,14 +80,7 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 	t.Setenv("PATH", "")
 	t.Chdir(project)
 	var logs bytes.Buffer
-	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: stubAdapter{
-		preview: func(ctx context.Context, onStart func(), inventory *cost.Inventory) (graph.Graph, error) {
-			if inventory != nil {
-				t.Fatal("CDK preview ran before checking the cost output")
-			}
-			return (awscdk.Adapter{}).Preview(ctx, onStart, nil)
-		},
-	}}})
+	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: awscdk.Adapter{}}})
 	args := []string{"preview", "--provider=aws-cdk", "--no-open", "--graph-output", "preview.json"}
 	const output = "laytrace.html"
 	run := func() ([]byte, graph.Graph) {
@@ -90,6 +89,8 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		if cli.Run(args) != 0 {
 			t.Fatal(logs.String())
 		}
+		assertPreviewStages(t, logs.String(), 5, "Checking report inputs", "Checking the AWS CDK project",
+			"Running CDK diff", "Reading CDK templates", "Saving the report")
 		report, err := os.ReadFile(output)
 		if err != nil {
 			t.Fatal(err)
@@ -127,7 +128,7 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		logs.Reset()
 		conflict := append([]string{"preview", "--provider=aws-cdk", "--no-open", "--output", "blocked.html"}, test.flags...)
 		if cli.Run(conflict) == 0 || !strings.Contains(logs.String(), "not a Laytrace "+test.kind+" report") ||
-			strings.Contains(logs.String(), "Generating an infrastructure preview") {
+			strings.Contains(logs.String(), "Checking the AWS CDK project") {
 			t.Fatalf("CDK preview accepted its configuration as %s output: %s", test.kind, logs.String())
 		}
 		config, err := os.ReadFile("cdk.json")
@@ -196,13 +197,18 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		}
 	}
 	for mode, message := range map[string]string{
-		"failure": "CDK diff failed", "incomplete": "unexpected or incomplete CDK diff output",
+		"failure": "CDK diff failed (exit 1). Run cdk diff", "incomplete": "unexpected or incomplete CDK diff output",
 		"invalid": "unexpected or incomplete CDK diff output",
+		"expired": "Refresh the expired AWS credentials", "denied": "can read CloudFormation templates",
+		"missing-credentials": "Configure AWS credentials",
 	} {
 		t.Setenv("TEST_CDK_DIFF", mode)
 		logs.Reset()
 		if cli.Run(args) == 0 || !strings.Contains(logs.String(), message) || strings.Contains(logs.String(), "CANARY_SECRET") {
 			t.Fatalf("%s: missing or unsafe error: %s", mode, logs.String())
+		}
+		if strings.Contains(logs.String(), "Saving the report") {
+			t.Fatalf("%s: started saving after a failed stage: %s", mode, logs.String())
 		}
 		current, err := os.ReadFile(output)
 		if err != nil || !bytes.Equal(current, initial) {
@@ -212,6 +218,18 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		if err != nil || !bytes.Equal(current, savedGraph) {
 			t.Fatalf("%s: failed diff changed existing graph: %v", mode, err)
 		}
+	}
+	t.Setenv("TEST_CDK_DIFF", "costs")
+	logs.Reset()
+	if cli.Run([]string{"preview", "--provider=aws-cdk", "--costs", "--no-open", "--output", "cost-preview.html"}) != 0 {
+		t.Fatal(logs.String())
+	}
+	assertPreviewStages(t, logs.String(), 7, "Checking report inputs", "Checking the AWS CDK project",
+		"Running CDK diff", "Reading CDK templates", "Reading deployed CloudFormation templates", "Estimating costs", "Saving the report")
+	costReport, err := os.ReadFile("cost-preview.html")
+	if err != nil || !bytes.Contains(costReport, []byte("AWS CLI not found on PATH")) ||
+		!strings.Contains(logs.String(), "Warning: some deployed cost data is unavailable") {
+		t.Fatalf("missing actionable warning for optional AWS CLI: %v\n%s", err, logs.String())
 	}
 	if files, err := os.ReadDir(scratch); err != nil || len(files) != 0 {
 		t.Fatalf("temporary CDK assembly was left on disk: %v, %v", files, err)

@@ -25,7 +25,7 @@ function activate(context) {
   let handling = false;
   const state = {
     folder: '', detected: [], provider: '', costs: false, busy: false, message: '', report: '', showOutput: false,
-    feedbackSection: 'output', sampleError: '',
+    feedbackSection: 'output', sampleError: '', failedStep: '',
   };
   const local = () => !vscode.env.remoteName;
   const trusted = () => local() && vscode.workspace.isTrusted;
@@ -41,6 +41,7 @@ function activate(context) {
     state.message = prefix + error.message;
     state.showOutput = true;
     state.feedbackSection = section;
+    state.failedStep = '';
     output.appendLine(state.message);
   }
 
@@ -133,14 +134,20 @@ function activate(context) {
     if (projectStatus().blocker) return;
     state.busy = true;
     state.showOutput = false;
+    state.failedStep = '';
     state.feedbackSection = 'output';
     state.message = 'Generating report…';
+    let currentStep = '';
     publish();
     try {
       const { args, report } = await previewInvocation(state.folder, state.provider, state.costs, trusted());
       const cwd = await workspaceProject(vscode.Uri.file(state.folder));
       output.appendLine(`\nGenerating ${state.provider} report in ${cwd}`);
-      await runPreview(bundledCLI(context.extensionPath), args, cwd, output);
+      await runPreview(bundledCLI(context.extensionPath), args, cwd, output, step => {
+        currentStep = step;
+        state.message = step;
+        publish();
+      });
       state.report = report;
       state.message = `Report saved to ${report}`;
       try {
@@ -151,6 +158,7 @@ function activate(context) {
       }
     } catch (error) {
       showError(error);
+      state.failedStep = currentStep;
     } finally {
       state.busy = false;
     }
