@@ -30,16 +30,16 @@ for os in darwin linux windows; do
   for arch in amd64 arm64; do
     target_arch=$arch
     if [[ $arch == amd64 ]]; then target_arch=x64; fi
-    target="$platform-$target_arch"
+    target="$work/bin/$platform-$target_arch"
+    mkdir -p "$target"
     if [[ $os == windows ]]; then
-      unzip -p "$dist/laytrace_${version}_${os}_$arch.zip" "$binary" > "$work/bin/$binary"
+      unzip -p "$dist/laytrace_${version}_${os}_$arch.zip" "$binary" > "$target/$binary"
     else
-      tar -xOf "$dist/laytrace_${version}_${os}_$arch.tar.gz" "$binary" > "$work/bin/$binary"
+      tar -xOf "$dist/laytrace_${version}_${os}_$arch.tar.gz" "$binary" > "$target/$binary"
     fi
-    chmod 755 "$work/bin/$binary"
-    set -- package --no-dependencies --target "$target" --out "$dist/laytrace_${version}_$target.vsix"
-    if [[ $version == *-* ]]; then set -- "$@" --pre-release; fi
-    "$vsce" "$@"
-    rm "$work/bin/$binary"
+    chmod 755 "$target/$binary"
   done
 done
+set -- package --no-dependencies --out "$dist/laytrace_$version.vsix"
+if [[ $version == *-* ]]; then set -- "$@" --pre-release; fi
+"$vsce" "$@"

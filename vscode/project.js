@@ -73,7 +73,9 @@ function costPrompt(folder, provider, extensionPath) {
 }
 
 function bundledCLI(extensionPath) {
-  return path.join(extensionPath, 'bin', process.platform === 'win32' ? 'laytrace.exe' : 'laytrace');
+  const platform = `${process.platform}-${process.arch}`;
+  const executable = process.platform === 'win32' ? 'laytrace.exe' : 'laytrace';
+  return path.join(extensionPath, 'bin', platform, executable);
 }
 
 module.exports = { bundledCLI, costPrompt, defaultProject, previewInvocation, providersAt };

@@ -4,7 +4,7 @@ Open Laytrace from the right side of the status bar or run **Laytrace: Open** fr
 
 ## Install
 
-Download the VSIX for your system and architecture from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases). In desktop VS Code, open Extensions and select **Install from VSIX…** from the `…` menu. The extension includes the Laytrace executable. Use a trusted local workspace and install the [provider tools and project dependencies](https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#preview-planned-changes) for Pulumi or AWS CDK before generating a report.
+Download the universal VSIX from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases). In desktop VS Code, open Extensions and select **Install from VSIX…** from the `…` menu. The extension includes Laytrace for macOS, Windows, and Linux on x64 and ARM64. Use a trusted local workspace and install the [provider tools and project dependencies](https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#preview-planned-changes) for Pulumi or AWS CDK before generating a report.
 
 ## Estimate costs
 

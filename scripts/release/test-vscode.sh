@@ -12,19 +12,23 @@ if [[ $os == windows ]]; then platform=win32; binary=laytrace.exe; fi
 target_arch=$arch
 if [[ $arch == amd64 ]]; then target_arch=x64; fi
 target="$platform-$target_arch"
-name="laytrace_${version}_$target.vsix"
+name="laytrace_$version.vsix"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Compare the packaged executable with the original release archive.
 unzip -q "$assets/$name" -d "$work/vsix"
-grep -Fq "TargetPlatform=\"$target\"" "$work/vsix/extension.vsixmanifest"
+if grep -Fq 'TargetPlatform=' "$work/vsix/extension.vsixmanifest"; then
+  echo "Expected a universal VS Code package" >&2
+  exit 1
+fi
 if [[ $os == windows ]]; then
   unzip -p "$assets/laytrace_${version}_${os}_$arch.zip" "$binary" > "$work/original"
 else
   tar -xOf "$assets/laytrace_${version}_${os}_$arch.tar.gz" "$binary" > "$work/original"
 fi
-cmp "$work/original" "$work/vsix/extension/bin/$binary"
+executable="$work/vsix/extension/bin/$target/$binary"
+cmp "$work/original" "$executable"
 test -s "$work/vsix/extension/skills/cost-estimate/SKILL.md"
 test -s "$work/vsix/extension/skills/cost-estimate/references/context.md"
 test -s "$work/vsix/extension/skills/cost-estimate/references/assumptions.md"
@@ -35,7 +39,7 @@ done
 check=(sha256sum -c)
 if [[ $os == darwin ]]; then check=(shasum -a 256 -c); fi
 (cd "$assets" && awk -v name="$name" '$2 == name' release-manifest.sha256 | "${check[@]}")
-bash scripts/release/smoke.sh "$version" "$fixture" "$work/vsix/extension/bin/$binary"
+bash scripts/release/smoke.sh "$version" "$fixture" "$executable"
 
 if [[ $os == windows ]]; then
   # Windows npm installs cdk.cmd. The bundled CLI should run the package with Node.
@@ -56,7 +60,7 @@ console.log('Stack Example\nResources\n[+] AWS::SQS::Queue Queue');
 JS
   (
     cd "$work/CDK project"
-    "$work/vsix/extension/bin/$binary" preview --provider=aws-cdk --no-open
+    "$executable" preview --provider=aws-cdk --no-open
     grep -Fq 'AWS::SQS::Queue' laytrace.html
   )
 fi

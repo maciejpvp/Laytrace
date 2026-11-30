@@ -17,7 +17,7 @@ Prebuilt releases are available for x86-64 and ARM64. See the [installation guid
 
 ### VS Code
 
-Download the `.vsix` for your OS and architecture from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. Click **Laytrace** in the status bar to choose a project, enable cost estimates, and generate a report. The extension saves `laytrace.html` and opens the interactive report in a VS Code tab. It includes Laytrace and uses your local [Pulumi or AWS CDK tools and project credentials](docs/USAGE.md#preview-planned-changes).
+Download the universal `.vsix` from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. The same file supports macOS, Windows, and Linux on x64 and ARM64. Click **Laytrace** in the status bar to choose a project, enable cost estimates, and generate a report. The extension saves `laytrace.html` and opens the interactive report in a VS Code tab. It includes Laytrace and uses your local [Pulumi or AWS CDK tools and project credentials](docs/USAGE.md#preview-planned-changes).
 
 ## Generate your first report
 

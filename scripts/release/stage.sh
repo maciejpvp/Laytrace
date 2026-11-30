@@ -6,11 +6,7 @@ out=$2
 version=$(jq -er .version "$dist/metadata.json")
 mkdir "$out"
 cp "$dist"/laytrace_*.{tar.gz,zip,deb,rpm,txt,spdx.json} "$dist"/laytrace-viewer.spdx.json "$out/"
-for platform in darwin linux win32; do
-  for arch in x64 arm64; do
-    cp "$dist/laytrace_${version}_$platform-$arch.vsix" "$out/"
-  done
-done
+cp "$dist/laytrace_$version.vsix" "$out/"
 cp "$dist/aur/laytrace-bin.pkgbuild" "$out/laytrace-bin.PKGBUILD"
 # The release archives already contain stripped binaries.
 printf '\noptions=(!strip !debug)\n' >> "$out/laytrace-bin.PKGBUILD"
