@@ -22,6 +22,7 @@ if grep -Fq 'TargetPlatform=' "$work/vsix/extension.vsixmanifest"; then
   echo "Expected a universal VS Code package" >&2
   exit 1
 fi
+grep -Fq '<Icon>extension/media/icon.png</Icon>' "$work/vsix/extension.vsixmanifest"
 if [[ $os == windows ]]; then
   unzip -p "$assets/laytrace_${version}_${os}_$arch.zip" "$binary" > "$work/original"
 else
@@ -33,7 +34,7 @@ test -s "$work/vsix/extension/skills/cost-estimate/SKILL.md"
 test -s "$work/vsix/extension/skills/cost-estimate/references/context.md"
 test -s "$work/vsix/extension/skills/cost-estimate/references/assumptions.md"
 test -s "$work/vsix/extension/skills/cost-estimate/scripts/context.py"
-for resource in viewer.js viewer.css lockup-dark.svg lockup-light.svg; do
+for resource in viewer.js viewer.css lockup-dark.svg lockup-light.svg icon.png; do
   test -s "$work/vsix/extension/media/$resource"
 done
 check=(sha256sum -c)
