@@ -2,8 +2,9 @@ name: Release and package validation
 
 on:
   pull_request:
+    branches: [main]
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -16,6 +17,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 30
     outputs:
