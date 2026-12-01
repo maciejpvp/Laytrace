@@ -273,7 +273,34 @@ export const buildHierarchy = (
   }
   const items = new Map<string, HierarchyItem>(),
     resourceItems = new Map<string, HierarchyItem>(),
-    stacks = new Map<string, Group>()
+    groups = new Map<string, Group>(),
+    roots: Group[] = []
+  const terraform = graph.previewProvider === 'terraform'
+  const groupFor = (address: string, name: string, parent?: Group) => {
+    const existing = groups.get(address)
+    if (existing) return existing
+    const group = makeGroup('stack:' + address, name, address)
+    groups.set(address, group)
+    items.set(group.id, group)
+    if (parent) attach(group, parent)
+    else roots.push(group)
+    return group
+  }
+  const stackGroup = (stack: string): Group => {
+    const existing = groups.get(stack)
+    if (existing) return existing
+    if (!terraform) return groupFor(stack, stack)
+    let group = groupFor('Terraform root', 'Terraform root')
+    if (mode !== 'infra') return group
+    const modules = stack.match(/module\.[^.[\]]+(?:\[(?:\d+|"(?:[^"\\]|\\.)*")\])?/g)
+    if (modules?.join('.') !== stack) return group
+    let address = ''
+    for (const module of modules) {
+      address = address ? address + '.' + module : module
+      group = groupFor(address, module.slice('module.'.length), group)
+    }
+    return group
+  }
   const included = new Set(flowIDs)
   if (mode === 'flow') {
     for (const id of flowIDs) {
@@ -289,12 +316,7 @@ export const buildHierarchy = (
   for (const n of [...graph.nodes].sort(compare)) {
     if (mode === 'flow' && !included.has(n.id)) continue
     const stack = n.stack || 'No stack'
-    if (!stacks.has(stack)) {
-      const g = makeGroup('stack:' + stack, stack, stack)
-      stacks.set(stack, g)
-      items.set(g.id, g)
-    }
-    const root = stacks.get(stack)!
+    const root = stackGroup(stack)
     if (n.stackRoot) {
       root.node = n
       root.members.add(n.id)
@@ -308,10 +330,11 @@ export const buildHierarchy = (
     resourceItems.set(n.id, item)
   }
   for (const item of [...items.values()]) {
-    if (!item.node || stacks.get(item.stack) === item) continue
+    if (!item.node) continue
+    const stack = stackGroup(item.stack)
+    if (stack === item) continue
     const parentID = parents.get(item.node.id)
     const owner = parentID ? resourceItems.get(parentID) : undefined
-    const stack = stacks.get(item.stack)!
     const parent = owner?.group && owner !== item ? owner : stack
     // Tolerate incomplete/malformed ownership without creating a recursive tree.
     const seen = new Set([item.node.id])
@@ -335,7 +358,7 @@ export const buildHierarchy = (
     }
     return item.members
   }
-  const roots = [...stacks.values()].sort(compare)
+  roots.sort(compare)
   for (const root of roots) collect(root)
   const expanded = new Set(
     mode === 'flow' ? [...items.values()].filter((item) => item.group && !item.service).map((item) => item.id) : roots.map((root) => root.id),

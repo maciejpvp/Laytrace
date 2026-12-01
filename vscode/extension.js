@@ -2,7 +2,7 @@ const { readFile, realpath } = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode');
 const {
-  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview,
+  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview, supportsCosts,
 } = require('./project');
 const { reportHTML } = require('./report');
 
@@ -11,7 +11,7 @@ function activate(context) {
   const status = vscode.window.createStatusBarItem('laytrace.open', vscode.StatusBarAlignment.Right);
   status.name = 'Laytrace';
   status.text = '$(type-hierarchy) Laytrace';
-  status.tooltip = 'Open Laytrace to preview Pulumi or AWS CDK changes';
+  status.tooltip = 'Open Laytrace to preview infrastructure changes';
   status.command = 'laytrace.open';
   status.show();
 
@@ -35,7 +35,7 @@ function activate(context) {
     const folder = state.folder && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder)) ? state.folder : '';
     return { ...workspace, blocker: projectBlocker({ ...state, ...workspace, folder }) };
   };
-  const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus() });
+  const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus(), supportsCosts: supportsCosts(state.provider) });
 
   function showError(error, prefix = '', section = 'output') {
     state.message = prefix + error.message;
@@ -210,10 +210,12 @@ function activate(context) {
           }
           break;
         case 'costs':
-          Object.assign(state, { costs: message.value === true, message: '', showOutput: false });
+          if (supportsCosts(state.provider)) {
+            Object.assign(state, { costs: message.value === true, message: '', showOutput: false });
+          }
           break;
         case 'copy':
-          if (state.costs && state.folder && state.provider) {
+          if (state.costs && state.folder && supportsCosts(state.provider)) {
             await vscode.env.clipboard.writeText(costPrompt(state.folder, state.provider, context.extensionPath));
             state.message = 'Prompt copied. Paste it into your coding assistant.';
             state.showOutput = false;

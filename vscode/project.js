@@ -3,10 +3,16 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const readline = require('node:readline');
 
-const markers = new Map([
-  ['pulumi', ['Pulumi.yaml', 'Pulumi.yml']],
-  ['aws-cdk', ['cdk.json']],
+const providers = new Map([
+  ['pulumi', { markers: ['Pulumi.yaml', 'Pulumi.yml'], costs: true }],
+  ['aws-cdk', { markers: ['cdk.json'], costs: true }],
+  ['terraform', {
+    matches: name => !name.startsWith('.') && (name.endsWith('.tf') || name.endsWith('.tf.json')),
+    requirement: 'a .tf or .tf.json file',
+  }],
 ]);
+
+const supportsCosts = provider => providers.get(provider)?.costs === true;
 
 async function fileInfo(file, inspect = fs.stat) {
   try {
@@ -17,16 +23,17 @@ async function fileInfo(file, inspect = fs.stat) {
 }
 
 async function providersAt(folder) {
-  const providers = [];
-  for (const [provider, files] of markers) {
+  const detected = [];
+  for (const [provider, { markers, matches }] of providers) {
+    const files = markers ?? ((await fileInfo(folder, fs.readdir)) ?? []).filter(matches);
     for (const file of files) {
       if ((await fileInfo(path.join(folder, file)))?.isFile()) {
-        providers.push(provider);
+        detected.push(provider);
         break;
       }
     }
   }
-  return providers;
+  return detected;
 }
 
 async function defaultProject(root, activeFile) {
@@ -46,21 +53,23 @@ function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provid
   if (!hasWorkspace) return 'Open the folder that contains your infrastructure project.';
   if (!trusted) return 'Trust this workspace to run the infrastructure preview.';
   if (!folder) return 'Choose your infrastructure project folder.';
-  if (!detected.length) return 'No Pulumi.yaml, Pulumi.yml, or cdk.json found. Choose the folder that contains one of these files.';
-  if (!detected.includes(provider)) return 'Both Pulumi and AWS CDK were found. Choose which project to preview.';
+  if (!detected.length) return 'No Pulumi.yaml, Pulumi.yml, cdk.json, .tf, or .tf.json file found. Choose the folder that contains your project configuration.';
+  if (!detected.includes(provider)) return 'Multiple infrastructure providers were found. Choose which project to preview.';
   return '';
 }
 
 async function previewInvocation(folder, provider, costs, trusted) {
   if (!trusted) throw new Error('Trust this workspace to generate a report.');
   if (!folder) throw new Error('Choose an IaC project folder.');
-  if (!markers.has(provider)) throw new Error('Choose a provider.');
+  const config = providers.get(provider);
+  if (!config) throw new Error('Choose a provider.');
   if (!(await providersAt(folder)).includes(provider)) {
-    throw new Error(`The project folder must contain ${markers.get(provider).join(' or ')}.`);
+    const requirement = config.requirement ?? config.markers.join(' or ');
+    throw new Error(`The project folder must contain ${requirement}.`);
   }
 
   const args = ['preview', `--provider=${provider}`, '--no-open'];
-  if (costs) {
+  if (costs && config.costs) {
     args.push('--costs');
     const assumptions = path.join(folder, 'cost-assumptions.json');
     // Let the CLI validate existing inputs, including broken symlinks and directories.
@@ -112,4 +121,4 @@ function runPreview(executable, args, cwd, output, onProgress = () => {}) {
   });
 }
 
-module.exports = { bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview };
+module.exports = { bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview, supportsCosts };

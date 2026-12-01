@@ -6,6 +6,7 @@ Choose a provider explicitly with `--provider`.
 | --- | --- | --- |
 | `pulumi` | Contains `Pulumi.yaml` or `Pulumi.yml` | Pulumi v3 stack exports or a single JSON preview document with `steps` |
 | `aws-cdk` | Contains `cdk.json` | Synthesized CloudFormation templates in JSON format |
+| `terraform` | Contains `.tf` or `.tf.json` configuration | Terraform plan JSON and an optional Terraform plan graph in DOT format |
 
 ## Preview planned changes
 
@@ -14,14 +15,16 @@ Run the command for your provider from the project directory.
 ```bash
 laytrace preview --provider=pulumi
 laytrace preview --provider=aws-cdk
+laytrace preview --provider=terraform
 ```
 
 By default, `preview` writes `laytrace.html` and opens it in your browser. Use `--no-open` to save it without launching a browser, or `--output review.html` to choose the destination. Each output is replaced only after its write succeeds. If a requested JSON output fails after HTML is saved, the command returns an error and prints the paths it saved.
 
 - **Pulumi** uses the active stack and runs `pulumi preview --json --show-sames --non-interactive`. Install the Pulumi CLI, select a stack with `pulumi stack select`, and configure the backend access, dependencies, and provider credentials your project needs. The comparison uses the saved stack state.
 - **AWS CDK** uses the project-local CDK CLI when available and otherwise looks for `cdk` on your `PATH`. It synthesizes and compares templates with context lookups disabled. Preview requires CloudFormation read access in the target AWS account and region, as well as any tools required by your app's bundling step. Replacement estimates come from a template comparison.
+- **Terraform** uses the `terraform` binary on your `PATH` and plans against the selected Terraform workspace. Run `terraform init` in the project folder first and provide the input variables, backend access, and credentials the project requires. Laytrace runs `terraform plan` non-interactively and reads the same saved plan with `terraform show -json` and `terraform graph -type=plan`. It removes the temporary plan and JSON after preview.
 
-Both preview workflows execute your IaC project code without deploying resources. Saved-file workflows run locally without invoking Pulumi or CDK.
+Preview workflows can execute IaC project code, including Terraform external data sources, without deploying resources. Saved-file workflows read the input locally without invoking provider tools.
 
 ## Use Laytrace with a coding agent
 
@@ -162,13 +165,28 @@ laytrace graph --provider=aws-cdk \
   --input cdk.out/MyStack.template.json --output graph.json
 ```
 
-Repeat `--input` to combine files from the same provider. For Pulumi stack references, pass each file as `--input org/project/stack=FILE` using the exact target identity from `StackReference`. For CDK, use `--input STACK=FILE` to override the stack name inferred from the filename.
+For Terraform, use `graph` or `render` with a saved plan JSON file. To include dependencies through local values, add the detailed DOT graph from the same plan as the second `--input`. The raw plan files can contain plaintext secrets. Store them privately and review resource names and instance keys before sharing generated reports.
+
+```bash
+umask 077
+terraform plan -out=tfplan
+terraform show -json tfplan > plan.json
+terraform graph -type=plan -plan=tfplan > dependencies.dot
+laytrace render --provider=terraform \
+  --input plan.json --input dependencies.dot --output report.html --graph-output graph.json
+laytrace query --input graph.json --changed
+```
+
+Terraform reports cover topology and planned changes. Cost estimates are available for Pulumi and AWS CDK.
+
+Repeat `--input` to combine Pulumi exports or CDK templates. For Pulumi stack references, pass each file as `--input org/project/stack=FILE` using the exact target identity from `StackReference`. For CDK, use `--input STACK=FILE` to override the stack name inferred from the filename.
 
 ## Read and share reports
 
 - **Flow** shows event triggers, invocations, and configuration references that Laytrace recognizes. Use the legend to distinguish connection types and the inspector to see their evidence. The diagram describes IaC configuration. Observed traffic, application behavior, and permissions are outside its scope.
+- **Terraform** shows recognized AWS integrations from planned configuration in Flow. Infrastructure groups resources by their nested Terraform modules. The AWS rules use references from the field that configures the integration, including references resolved through the detailed plan graph.
 - **Infrastructure** lets you expand service groups and inspect connections. In a preview report, use the diagram filters to switch between connections before and after the change. Pulumi preview reports contain the resources present in `steps`, and CDK previews show removed resources without their former connections.
 - **Search** matches resource names, services, types, and stacks, including common typos. Use the button beside the search field to narrow results by service, stack, and change status. Selecting a result opens its details on the diagram.
 - **Panels** place the inspector beside the graph and Costs below it. Drag a separator or focus it and use the arrow keys to resize a panel. Maximize Costs when you need more room for estimates.
-- **Coverage** depends on the provider and integration. Pulumi preview ingestion supports `same`, `create`, `update`, `delete`, and `replace` in a single document. CDK coverage excludes CloudFormation condition evaluation, resources inside nested stacks, and cross-stack links through `Fn::ImportValue`. Terraform support is planned.
+- **Coverage** depends on the provider and integration. Pulumi preview ingestion supports `same`, `create`, `update`, `delete`, and `replace` in a single document. CDK coverage excludes CloudFormation condition evaluation, resources inside nested stacks, and cross-stack links through `Fn::ImportValue`. Terraform uses recorded state dependencies for before links and configuration references for after links. Its detailed plan graph supplies dependencies for local values that the plan JSON omits.
 - **Sharing** requires only the HTML file. Raw resource inputs and outputs are excluded from reports. Resource names, property paths, and selected configuration details such as event filters can still reveal project information, so review the report before sharing it.

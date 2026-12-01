@@ -110,7 +110,9 @@ export const useToolbar = ({
     filterProps: {
       simulated: Boolean(report.simulated),
       filtersOpen,
-      showTopology: graph.edges.some((edge) => edge.state),
+      showTopology: report.previewProvider === 'terraform'
+        ? mode === 'infra' && graph.edges.some((edge) => edge.state === 'before')
+        : graph.edges.some((edge) => edge.state),
       topology,
       dependencies,
       dependenciesDisabled: mode === 'flow',

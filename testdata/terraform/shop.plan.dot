@@ -1,0 +1,7 @@
+digraph {
+  subgraph "root" {
+    "[root] module.checkout.module.handler.aws_lambda_function.run (expand)" -> "[root] module.checkout.module.handler.local.description (expand)"
+    "[root] module.checkout.module.handler.local.description (expand)" -> "[root] module.checkout.module.handler.var.description (expand)"
+    "[root] module.checkout.module.handler.local.description (expand)" -> "[root] module.checkout.module.handler (expand)"
+  }
+}

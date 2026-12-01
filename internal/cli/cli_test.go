@@ -196,20 +196,33 @@ func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 	})
 	for _, command := range []string{"graph", "render"} {
 		t.Run(command, func(t *testing.T) {
-			output := filepath.Join(t.TempDir(), "report")
-			previous := "previous report"
-			if command == "graph" {
-				previous = `{"schemaVersion":1,"nodes":[],"edges":[],"omittedRelations":0}`
+			dir := t.TempDir()
+			output := filepath.Join(dir, "graph.json")
+			const previousGraph = `{"schemaVersion":1,"nodes":[],"edges":[],"omittedRelations":0}`
+			previous := map[string]string{output: previousGraph}
+			var options []string
+			expectedError := "invalid or duplicate graph edge"
+			if command == "render" {
+				options = []string{"--graph-output", output}
+				output = filepath.Join(dir, "report.html")
+				previous[output] = "previous report"
+				expectedError = "cannot write output file"
 			}
-			if err := os.WriteFile(output, []byte(previous), 0600); err != nil {
-				t.Fatal(err)
+			for path, contents := range previous {
+				if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if cli.Run([]string{command, "--provider=example", "--input", "unused", "--output", output}) == 0 {
-				t.Fatal("accepted a graph with a dangling edge")
+			logs.Reset()
+			args := append([]string{command, "--provider=example", "--input", "unused", "--output", output}, options...)
+			if cli.Run(args) == 0 || !strings.Contains(logs.String(), expectedError) {
+				t.Fatalf("expected a dangling edge error, got %q", logs.String())
 			}
-			data, err := os.ReadFile(output)
-			if err != nil || string(data) != previous {
-				t.Fatalf("previous report changed: %q, %v", data, err)
+			for path, contents := range previous {
+				data, err := os.ReadFile(path)
+				if err != nil || string(data) != contents {
+					t.Fatalf("previous report changed: %q, %v", data, err)
+				}
 			}
 		})
 	}

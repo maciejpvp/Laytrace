@@ -45,6 +45,32 @@ const nested = {
     ...edges,
   ],
 }
+test('Terraform nests module instances in Infrastructure and opens one group in Flow', () => {
+  const module = 'module.lambdas',
+    instance = 'module.lambdas.module.handler["a.b"]',
+    graph = {
+      previewProvider: 'terraform',
+      nodes: [node('api', 'aws_api_gateway_rest_api', 'module.api'), node('handler', 'aws_lambda_function', instance),
+        node('iam', 'aws_iam_role', instance)],
+      edges: [edge('api', 'handler', 'connects_to', 'after'), edge('handler', 'iam', 'depends_on', 'after')],
+    }
+  const infra = buildHierarchy(graph)
+  assert.equal(infra.roots.length, 1)
+  assert.equal(infra.resourceItems.get('handler')?.parent?.name, 'handler["a.b"]')
+  assert.equal(infra.resourceItems.get('handler')?.parent?.parent?.id, 'stack:' + module)
+  assert.equal(infra.roots[0].members.size, 3)
+  const initial = projectGraph(infra, 'infra', new Set(), infra.initialExpanded)
+  assert.ok(initial.items.has('stack:' + module))
+  assert.ok(!initial.items.has('handler'))
+  const expanded = new Set(infra.initialExpanded)
+  assert.equal(revealResource(infra, 'handler', expanded), 'handler')
+  assert.ok(projectGraph(infra, 'infra', new Set(), expanded).items.has('handler'))
+  const flow = buildHierarchy(graph, 'after', 'flow')
+  assert.equal(flow.roots.length, 1)
+  assert.deepEqual([...flow.roots[0].members].sort(), ['api', 'handler'])
+  assert.equal(projectGraph(flow, 'flow', new Set(), flow.initialExpanded).edges.length, 1)
+})
+
 test('stack and component hierarchy retains every resource, missing parents and supporting branches', () => {
   const tree = buildHierarchy(nested, 'after', 'flow'),
     root = tree.roots[0]

@@ -115,6 +115,9 @@ func (g Graph) Query(args QueryOptions) (QueryResult, error) {
 	case g.PreviewProvider == "aws-cdk":
 		result.Source = "aws-cdk-preview"
 		result.Coverage = "Compared with the deployed template. Only target relationships are available. Replacement statuses are template-based."
+	case g.PreviewProvider == "terraform":
+		result.Source = "terraform-preview"
+		result.Coverage = "Before links use recorded Terraform state dependencies. After links use configuration references and the native plan graph when available."
 	}
 	for _, node := range g.Nodes {
 		if args.matches(node) {

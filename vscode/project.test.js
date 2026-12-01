@@ -31,21 +31,23 @@ test('finds the closest project within the active workspace folder', async t => 
   assert.deepEqual(await providersAt(src), []);
 
   await fs.writeFile(path.join(project, 'cdk.json'), '{}');
-  assert.deepEqual(await providersAt(project), ['pulumi', 'aws-cdk']);
+  await fs.writeFile(path.join(project, 'main.tf'), '');
+  assert.deepEqual(await providersAt(project), ['pulumi', 'aws-cdk', 'terraform']);
 });
 
-test('explains why report generation is blocked and allows either detected tool', () => {
+test('explains why report generation is blocked and allows any detected provider', () => {
   const project = {
-    local: true, hasWorkspace: true, trusted: true, folder: '/project', detected: ['pulumi', 'aws-cdk'],
+    local: true, hasWorkspace: true, trusted: true, folder: '/project', detected: ['pulumi', 'aws-cdk', 'terraform'],
   };
   assert.match(projectBlocker({ ...project, local: false }), /local VS Code window/);
   assert.match(projectBlocker({ ...project, hasWorkspace: false, trusted: false }), /Open the folder/);
   assert.match(projectBlocker({ ...project, trusted: false }), /Trust this workspace/);
   assert.match(projectBlocker({ ...project, folder: '' }), /Choose your infrastructure/);
   assert.match(projectBlocker({ ...project, detected: [] }), /No Pulumi.yaml/);
-  assert.match(projectBlocker(project), /Both Pulumi and AWS CDK/);
+  assert.match(projectBlocker(project), /Multiple infrastructure providers/);
   assert.equal(projectBlocker({ ...project, provider: 'pulumi' }), '');
   assert.equal(projectBlocker({ ...project, provider: 'aws-cdk' }), '');
+  assert.equal(projectBlocker({ ...project, provider: 'terraform' }), '');
 });
 
 test('streams complete preview stages and keeps the final CLI diagnostic', async t => {
@@ -103,6 +105,26 @@ test('builds preview arguments and sends existing assumptions to the CLI for val
   await assert.rejects(previewInvocation(root, 'pulumi', true, false), /Trust this workspace/);
   await fs.writeFile(path.join(root, 'cdk.json'), '{}');
   assert.deepEqual((await previewInvocation(root, 'aws-cdk', false, true)).args, ['preview', '--provider=aws-cdk', '--no-open']);
+});
+
+test('recognizes Terraform project files and builds preview arguments without AWS cost flags', async t => {
+  const root = await workspace(t);
+  const project = path.join(root, 'infra');
+  await fs.mkdir(path.join(project, 'directory.tf'), { recursive: true });
+  await fs.writeFile(path.join(project, '.hidden.tf'), '');
+  await fs.writeFile(path.join(project, 'terraform.tfvars'), '');
+  await fs.writeFile(path.join(project, 'cost-assumptions.json'), '{}');
+  assert.deepEqual(await providersAt(project), []);
+  await assert.rejects(previewInvocation(project, 'terraform', false, true), /\.tf or \.tf\.json/);
+
+  const config = path.join(project, 'main.tf.json');
+  await fs.writeFile(config, '{}');
+  assert.deepEqual(await providersAt(project), ['terraform']);
+  assert.equal(await defaultProject(root, config), project);
+  assert.deepEqual(await previewInvocation(project, 'terraform', true, true), {
+    args: ['preview', '--provider=terraform', '--no-open'],
+    report: path.join(project, 'laytrace.html'),
+  });
 });
 
 test('copies a project-specific prompt with absolute paths to packaged resources', () => {

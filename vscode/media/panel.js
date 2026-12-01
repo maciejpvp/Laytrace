@@ -3,6 +3,7 @@ const byId = id => document.getElementById(id);
 const folder = byId('folder');
 const provider = byId('provider');
 const costs = byId('costs');
+const costOptions = byId('cost-options');
 const generate = byId('generate');
 const choose = byId('choose');
 const copy = byId('copy');
@@ -32,6 +33,7 @@ const views = new Map([
 const tools = {
   pulumi: 'Install the Pulumi CLI and project dependencies. Log in to your Pulumi backend, select a stack, and configure its provider credentials.',
   'aws-cdk': 'Install project dependencies, including the CDK CLI, or make cdk available on PATH. Configure AWS credentials with read access to CloudFormation in the target account and region.',
+  terraform: 'Install Terraform on PATH, run terraform init in the project folder, and configure the workspace, variables, and credentials needed by the project.',
 };
 
 const applyTheme = () => {
@@ -80,7 +82,7 @@ window.addEventListener('message', ({ data }) => {
     option.disabled = !option.value || !data.detected.includes(option.value);
   }
   provider.value = data.provider;
-  costs.checked = data.costs;
+  costs.checked = data.costs && data.supportsCosts;
   choose.textContent = data.folder ? 'Change folder…' : 'Choose folder…';
   choose.disabled = data.busy || !data.local || !data.hasWorkspace;
   provider.disabled = data.busy || data.detected.length < 2;
@@ -89,8 +91,9 @@ window.addEventListener('message', ({ data }) => {
   providerHelp.textContent = detected ? 'Detected from the project folder.' : '';
   providerSetup.hidden = !data.provider;
   prerequisites.textContent = tools[data.provider] || '';
-  costs.disabled = data.busy || !!data.blocker;
-  costPrompt.hidden = !data.costs;
+  costOptions.hidden = !!data.provider && !data.supportsCosts;
+  costs.disabled = data.busy || !!data.blocker || !data.supportsCosts;
+  costPrompt.hidden = !costs.checked;
   copy.disabled = costs.disabled;
   generate.disabled = data.busy || !!data.blocker;
   availability.hidden = !data.blocker || data.busy;

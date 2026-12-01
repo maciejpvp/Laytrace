@@ -1,6 +1,6 @@
 # Laytrace
 
-See what a Pulumi or AWS CDK change will affect before you deploy. Laytrace turns previews and saved infrastructure data into an interactive HTML report with a searchable diagram, a change summary, and resource details. Save or share the report as a single file that opens offline.
+See what a Pulumi, AWS CDK, or Terraform change will affect before you deploy. Laytrace turns previews and saved infrastructure data into an interactive HTML report with a searchable diagram, a change summary, and resource details. Save or share the report as a single file that opens offline.
 
 [Try the live demo](https://maciejpvp.github.io/Laytrace/demo.html) · [Install Laytrace](#install) · [Generate your first report](#generate-your-first-report)
 
@@ -17,7 +17,7 @@ Prebuilt releases are available for x86-64 and ARM64. See the [installation guid
 
 ### VS Code
 
-Download the universal `.vsix` from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. The same file supports macOS, Windows, and Linux on x64 and ARM64. Click **Laytrace** in the status bar to choose a project, enable cost estimates, and generate a report. The extension saves `laytrace.html` and opens the interactive report in a VS Code tab. It includes Laytrace and uses your local [Pulumi or AWS CDK tools and project credentials](docs/USAGE.md#preview-planned-changes).
+Download the universal `.vsix` from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. The same file supports macOS, Windows, and Linux on x64 and ARM64. Click **Laytrace** in the status bar to choose a project and generate a report. The extension saves `laytrace.html` and opens the interactive report in a VS Code tab. It includes Laytrace and uses your local [Pulumi, AWS CDK, or Terraform tools and project credentials](docs/USAGE.md#preview-planned-changes).
 
 ## Generate your first report
 
@@ -35,18 +35,24 @@ laytrace preview --provider=pulumi
 laytrace preview --provider=aws-cdk
 ```
 
+**Terraform**
+
+```bash
+laytrace preview --provider=terraform
+```
+
 Laytrace writes `laytrace.html` and opens it in your browser. The preview runs without deploying resources. Add `--no-open` to save the report without opening a browser.
 
 ### Render saved infrastructure data
 
-If you have a Pulumi stack export, a saved Pulumi preview, or a synthesized CDK template, render it locally with `laytrace render`. Try it with the bundled sample without configuring AWS or installing an IaC CLI.
+Render a Pulumi stack export, a saved Pulumi preview, a synthesized CDK template, or a saved Terraform plan JSON locally with `laytrace render`. Try it with the bundled sample without configuring AWS or installing an IaC CLI.
 
 ```bash
 curl -fsSLo preview.json https://raw.githubusercontent.com/maciejpvp/Laytrace/main/docs/examples/image-pipeline.preview.json
 laytrace render --provider=pulumi --input preview.json --output report.html
 ```
 
-Open `report.html` in your browser. The [usage guide](docs/USAGE.md#render-saved-infrastructure-data) has CDK examples and instructions for combining multiple inputs.
+Open `report.html` in your browser. See examples for CDK and Terraform and instructions for combining inputs in the [usage guide](docs/USAGE.md#render-saved-infrastructure-data).
 
 ## Explore the demo
 

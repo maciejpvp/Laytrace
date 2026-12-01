@@ -1,0 +1,81 @@
+package terraform
+
+import (
+	"strings"
+	"testing"
+
+	"laytrace/internal/graph"
+)
+
+func TestAWSFlowUsesIntegrationFields(t *testing.T) {
+	const plan = `{
+	  "format_version":"1.2",
+	  "configuration":{"root_module":{"module_calls":{"ordering":{"module":{"outputs":{
+	    "ready":{"expression":{"constant_value":true},"depends_on":["aws_lambda_function.wait"]}
+	  }}}},"resources":[
+	    {"address":"aws_api_gateway_rest_api.shop","depends_on":["aws_lambda_function.other"],
+	     "expressions":{"body":{"references":["local.openapi","module.ordering.ready","module.ordering"]}}},
+	    {"address":"aws_sfn_state_machine.checkout",
+	     "expressions":{"definition":{"references":["aws_lambda_function.handler.arn","aws_lambda_function.handler"]}}},
+	    {"address":"aws_cloudwatch_event_target.stripe",
+	     "expressions":{"rule":{"references":["aws_cloudwatch_event_rule.stripe"]},"arn":{"references":["aws_lambda_function.handler"]}}},
+	    {"address":"aws_cloudfront_distribution.shop",
+	     "expressions":{"origin":[{"domain_name":{"references":["aws_api_gateway_rest_api.shop"]}}]}},
+	    {"address":"aws_lambda_function.handler",
+	     "expressions":{"environment":[{"variables":{"references":["aws_dynamodb_table.orders"]}}]}},
+	    {"address":"aws_cognito_user_pool.users",
+	     "expressions":{"lambda_config":[{"pre_sign_up":{"references":["aws_lambda_function.handler"]}}]}}
+	  ]}},
+	  "planned_values":{"root_module":{"resources":[
+	    {"address":"aws_api_gateway_rest_api.shop","mode":"managed","type":"aws_api_gateway_rest_api","name":"shop"},
+	    {"address":"aws_sfn_state_machine.checkout","mode":"managed","type":"aws_sfn_state_machine","name":"checkout"},
+	    {"address":"aws_cloudwatch_event_target.stripe","mode":"managed","type":"aws_cloudwatch_event_target","name":"stripe"},
+	    {"address":"aws_cloudwatch_event_rule.stripe","mode":"managed","type":"aws_cloudwatch_event_rule","name":"stripe"},
+	    {"address":"aws_cloudfront_distribution.shop","mode":"managed","type":"aws_cloudfront_distribution","name":"shop"},
+	    {"address":"aws_lambda_function.handler","mode":"managed","type":"aws_lambda_function","name":"handler"},
+	    {"address":"aws_lambda_function.other","mode":"managed","type":"aws_lambda_function","name":"other"},
+	    {"address":"aws_dynamodb_table.orders","mode":"managed","type":"aws_dynamodb_table","name":"orders"},
+	    {"address":"aws_cognito_user_pool.users","mode":"managed","type":"aws_cognito_user_pool","name":"users"}
+	  ],"child_modules":[{"address":"module.ordering","resources":[
+	    {"address":"module.ordering.aws_lambda_function.wait","mode":"managed","type":"aws_lambda_function","name":"wait"}
+	  ]}]}}
+	}`
+	const dot = `digraph {
+	  "[root] local.openapi (expand)" -> "[root] aws_lambda_function.handler (expand)"
+	}`
+	g, err := read(strings.NewReader(plan), strings.NewReader(dot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := map[string]string{}
+	for _, n := range g.Nodes {
+		nodes[n.ID] = n.Type + "." + n.Name
+	}
+	type flow struct {
+		from, to, property string
+		kind               graph.Kind
+	}
+	want := map[flow]bool{
+		{apiType + ".shop", lambdaType + ".handler", "body", graph.ConnectsTo}:                    true,
+		{sfnType + ".checkout", lambdaType + ".handler", "definition", graph.ConnectsTo}:          true,
+		{ruleType + ".stripe", lambdaType + ".handler", "rule + arn", graph.Triggers}:             true,
+		{"aws_cloudfront_distribution.shop", apiType + ".shop", "origin", graph.ConnectsTo}:       true,
+		{lambdaType + ".handler", "aws_dynamodb_table.orders", "environment", graph.ConnectsTo}:   true,
+		{"aws_cognito_user_pool.users", lambdaType + ".handler", "lambda_config", graph.Triggers}: true,
+	}
+	for _, e := range g.Edges {
+		if e.Kind == graph.DependsOn {
+			continue
+		}
+		for _, evidence := range e.Evidence {
+			got := flow{nodes[e.From], nodes[e.To], evidence.Property, e.Kind}
+			if e.State != "after" || !want[got] {
+				t.Fatalf("unexpected flow: %+v", got)
+			}
+			delete(want, got)
+		}
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing flows: %v", want)
+	}
+}

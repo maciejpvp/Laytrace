@@ -46,7 +46,8 @@ export function Toolbar({ onClearWorkflow, onExitDetailsView, theme, toggleTheme
   inert: boolean
 }) {
   const { stacks, provenance, modes, filtersOpen, toggleFilters, filterProps, searchProps } = useToolbar(props)
-  const context = stacks.length > 1 ? `${stacks.length} stacks` : stacks[0] ?? 'Infrastructure report'
+  const context = props.report.previewProvider === 'terraform' ? 'Terraform' :
+    stacks.length > 1 ? `${stacks.length} stacks` : stacks[0] ?? 'Infrastructure report'
   const scopeAction = onClearWorkflow ?? onExitDetailsView
 
   return (

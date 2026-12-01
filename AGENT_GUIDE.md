@@ -11,9 +11,9 @@ Use Laytrace to inspect this project's infrastructure, review planned IaC change
 | Export a graph | `Laytrace graph --provider NAME --input FILE --output graph.json` | The same saved inputs as `render` |
 | Summarize a change or inspect a resource | `Laytrace query --input graph.json --summary` or `Laytrace query --input graph.json --name RESOURCE` | Laytrace graph JSON |
 
-Use `--provider pulumi` for a project with `Pulumi.yaml` or `Pulumi.yml` and `--provider aws-cdk` for a project with `cdk.json`. Identify the intended project and stack before running a preview. Pulumi compares against the active stack's saved state. CDK compares against the deployed CloudFormation template and estimates replacements from the template diff. Preview executes project code and can require configured provider access. It performs no deployment.
+Use `--provider pulumi` for `Pulumi.yaml` or `Pulumi.yml`, `--provider aws-cdk` for `cdk.json`, and `--provider terraform` for `.tf` or `.tf.json` configuration. Identify the intended project and stack or workspace before running a preview. Pulumi compares against the active stack's saved state. CDK compares against the deployed CloudFormation template and estimates replacements from the template diff. Terraform plans against its selected workspace. Preview can execute project code and require configured provider access. It performs no deployment.
 
-For file-based input, Pulumi accepts stack exports and a single JSON preview document with `steps`. CDK accepts synthesized CloudFormation templates in JSON. Call `render` and `graph` directly on trustworthy, current artifacts when preview is unavailable. Describe an export or synthesized template as a snapshot. A saved Pulumi preview can still show planned changes.
+For file-based input, Pulumi accepts stack exports and a single JSON preview document with `steps`. CDK accepts synthesized CloudFormation templates in JSON. Terraform accepts a saved plan exported with `terraform show -json` and an optional second input from `terraform graph -type=plan -plan=FILE` for dependencies through local values. Call `render` and `graph` directly on trustworthy, current artifacts when preview is unavailable. Describe an export or synthesized template as a snapshot. Saved Pulumi previews and Terraform plans can show planned changes.
 
 ### Report the effect of a change
 

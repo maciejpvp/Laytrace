@@ -39,21 +39,23 @@ const resourcePage = (item: HierarchyItem, edges: GraphEdge[]): InspectorPage =>
 export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: WorkflowPath, usage?: ReadonlyMap<string, string[]>,
   heat?: ReadonlyMap<string, WorkflowCostShare>,
 ) => {
-  const [topology, setTopology] = useState<Topology>(defaultTopology)
+  const [selectedTopology, setTopology] = useState<Topology>(defaultTopology)
+  const [mode, setMode] = useState<ViewMode>(() =>
+    activeEdges(baseGraph, defaultTopology).some(isFlow) ? 'flow' : 'infra',
+  )
+  const topology = mode === 'flow' && baseGraph.previewProvider === 'terraform' ? 'after' : selectedTopology
   const activePath = path?.side === topology ? path : undefined
   const graph = useMemo(() => activePath ? workflowGraph(baseGraph, activePath) : baseGraph, [baseGraph, activePath])
   const byId = useMemo(() => new Map(baseGraph.nodes.map((node) => [node.id, node])), [baseGraph])
   const provider = useMemo(() => {
     if (baseGraph.previewProvider === 'aws-cdk') return 'AWS CDK'
     if (baseGraph.previewProvider === 'pulumi') return 'Pulumi'
+    if (baseGraph.previewProvider === 'terraform') return 'Terraform'
     const providers = new Set(baseGraph.nodes.flatMap(({ provider }) => provider ? [provider] : []))
     if (providers.size > 1) return 'Multiple providers'
     const name = providers.values().next().value
     return name === 'aws' ? 'AWS' : name
   }, [baseGraph])
-  const [mode, setMode] = useState<ViewMode>(() =>
-    activeEdges(baseGraph, defaultTopology).some(isFlow) ? 'flow' : 'infra',
-  )
   const infra = useMemo(() => buildHierarchy(graph, topology, activePath ? 'workflow' : 'infra'), [graph, topology, activePath])
   const tree = useMemo(() => !activePath && mode === 'flow' ? buildHierarchy(graph, topology, 'flow') : infra, [activePath, graph, topology, mode, infra])
   const [expansions, setExpansions] = useState<Record<string, ReadonlySet<string>>>({})

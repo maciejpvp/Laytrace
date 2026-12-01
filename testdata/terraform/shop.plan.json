@@ -1,0 +1,141 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.10.5",
+  "variables": {"token": {"value": "CANARY_TERRAFORM_SECRET"}},
+  "prior_state": {
+    "values": {
+      "root_module": {
+        "resources": [
+          {"address": "aws_dynamodb_table.previous", "mode": "managed", "type": "aws_dynamodb_table", "name": "previous", "provider_name": "registry.terraform.io/hashicorp/aws"},
+          {"address": "aws_s3_bucket.legacy", "mode": "managed", "type": "aws_s3_bucket", "name": "legacy", "provider_name": "registry.terraform.io/hashicorp/aws"}
+        ],
+        "child_modules": [
+          {
+            "address": "module.checkout",
+            "child_modules": [
+              {
+                "address": "module.checkout.module.handler",
+                "resources": [
+                  {
+                    "address": "module.checkout.module.handler.aws_lambda_function.run",
+                    "mode": "managed",
+                    "type": "aws_lambda_function",
+                    "name": "run",
+                    "provider_name": "registry.terraform.io/hashicorp/aws",
+                    "depends_on": ["aws_dynamodb_table.previous", "aws_s3_bucket.legacy"],
+                    "values": {"environment": [{"variables": {"TOKEN": "CANARY_TERRAFORM_SECRET"}}]}
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "planned_values": {
+    "root_module": {
+      "resources": [
+        {"address": "aws_dynamodb_table.orders", "mode": "managed", "type": "aws_dynamodb_table", "name": "orders", "provider_name": "registry.terraform.io/hashicorp/aws"},
+        {"address": "aws_sqs_queue.jobs[\"fast.v1]\\\"\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "provider_name": "registry.terraform.io/hashicorp/aws"},
+        {"address": "aws_sqs_queue.jobs[\"slow\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "provider_name": "registry.terraform.io/hashicorp/aws"},
+        {"address": "data.aws_region.current", "mode": "data", "type": "aws_region", "name": "current", "provider_name": "registry.terraform.io/hashicorp/aws"},
+        {"address": "aws_api_gateway_rest_api.shop", "mode": "managed", "type": "aws_api_gateway_rest_api", "name": "shop", "provider_name": "registry.terraform.io/hashicorp/aws"}
+      ],
+      "child_modules": [
+        {
+          "address": "module.checkout",
+          "child_modules": [
+            {
+              "address": "module.checkout.module.handler",
+              "resources": [
+                {"address": "module.checkout.module.handler.aws_lambda_function.run", "mode": "managed", "type": "aws_lambda_function", "name": "run", "provider_name": "registry.terraform.io/hashicorp/aws"}
+              ]
+            }
+          ]
+        },
+        {
+          "address": "module.workers[\"east\"]",
+          "resources": [
+            {"address": "module.workers[\"east\"].aws_sqs_queue.incoming", "mode": "managed", "type": "aws_sqs_queue", "name": "incoming", "provider_name": "registry.terraform.io/hashicorp/aws"}
+          ]
+        },
+        {
+          "address": "module.workers[\"west\"]",
+          "resources": [
+            {"address": "module.workers[\"west\"].aws_sqs_queue.incoming", "mode": "managed", "type": "aws_sqs_queue", "name": "incoming", "provider_name": "registry.terraform.io/hashicorp/aws"}
+          ]
+        }
+      ]
+    }
+  },
+  "resource_changes": [
+    {"address": "aws_dynamodb_table.orders", "previous_address": "aws_dynamodb_table.previous", "mode": "managed", "type": "aws_dynamodb_table", "name": "orders", "change": {"actions": ["no-op"]}},
+    {"address": "aws_s3_bucket.legacy", "mode": "managed", "type": "aws_s3_bucket", "name": "legacy", "change": {"actions": ["delete"]}},
+    {"address": "aws_sqs_queue.jobs[\"fast.v1]\\\"\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "change": {"actions": ["create"]}},
+    {"address": "aws_sqs_queue.jobs[\"slow\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "change": {"actions": ["create", "delete"]}},
+    {"address": "data.aws_region.current", "mode": "data", "type": "aws_region", "name": "current", "change": {"actions": ["read"]}},
+    {"address": "aws_api_gateway_rest_api.shop", "mode": "managed", "type": "aws_api_gateway_rest_api", "name": "shop", "change": {"actions": ["create"]}},
+    {"address": "module.checkout.module.handler.aws_lambda_function.run", "mode": "managed", "type": "aws_lambda_function", "name": "run", "change": {"actions": ["update"], "after": {"token": "CANARY_TERRAFORM_SECRET"}}},
+    {"address": "module.checkout.module.handler.aws_lambda_function.run", "mode": "managed", "type": "aws_lambda_function", "name": "run", "deposed": "deadbeef", "change": {"actions": ["delete"]}},
+    {"address": "module.workers[\"east\"].aws_sqs_queue.incoming", "mode": "managed", "type": "aws_sqs_queue", "name": "incoming", "change": {"actions": ["delete", "create"]}}
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_api_gateway_rest_api.shop",
+          "depends_on": ["module.checkout"],
+          "expressions": {
+            "body": {"references": ["module.checkout.handler_arn", "module.checkout", "aws_sqs_queue.jobs"]},
+            "description": {"constant_value": {"value": "CANARY_TERRAFORM_SECRET", "references": ["aws_dynamodb_table.orders"]}}
+          }
+        }
+      ],
+      "module_calls": {
+        "storage_passthrough": {
+          "expressions": {"table": {"references": ["aws_dynamodb_table.orders.arn", "aws_dynamodb_table.orders"]}},
+          "module": {"outputs": {"table": {"expression": {"references": ["var.table"]}}}}
+        },
+        "checkout": {
+          "depends_on": ["data.aws_region.current"],
+          "expressions": {
+            "table": {"references": ["module.storage_passthrough.table[0][0]", "module.storage_passthrough.table[0]", "module.storage_passthrough.table", "module.storage_passthrough"]},
+            "jobs": {"references": ["aws_sqs_queue.jobs[\"fast.v1]\\\"\"].arn", "aws_sqs_queue.jobs[\"fast.v1]\\\"\"]", "aws_sqs_queue.jobs"]},
+            "queue": {"references": ["module.workers[\"east\"].queue_url", "module.workers"]},
+            "description": {"references": ["aws_sqs_queue.jobs[\"slow\"].name", "aws_sqs_queue.jobs[\"slow\"]", "aws_sqs_queue.jobs"]}
+          },
+          "module": {
+            "outputs": {"handler_arn": {"expression": {"references": ["module.handler.arn", "module.handler"]}}},
+            "module_calls": {
+              "handler": {
+                "expressions": {
+                  "table": {"references": ["var.table"]},
+                  "jobs": {"references": ["var.jobs"]},
+                  "queue": {"references": ["var.queue"]},
+                  "description": {"references": ["var.description"]}
+                },
+                "module": {
+                  "outputs": {"arn": {"expression": {"references": ["aws_lambda_function.run.arn", "aws_lambda_function.run"]}}},
+                  "resources": [
+                    {
+                      "address": "aws_lambda_function.run",
+                      "expressions": {
+                        "environment": [{"variables": {"references": ["var.table", "var.jobs", "var.queue"]}}],
+                        "description": {"references": ["local.description", "local.description"]}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "workers": {
+          "for_each_expression": {"constant_value": ["east", "west"]},
+          "module": {"outputs": {"queue_url": {"expression": {"references": ["aws_sqs_queue.incoming.url", "aws_sqs_queue.incoming"]}}}}
+        }
+      }
+    }
+  }
+}

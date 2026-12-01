@@ -7,6 +7,7 @@ import (
 	"laytrace/internal/adapters/awscdk"
 	"laytrace/internal/adapters/pulumi"
 	"laytrace/internal/adapters/pulumi/simulate"
+	"laytrace/internal/adapters/terraform"
 	"laytrace/internal/app"
 	"laytrace/internal/cli"
 )
@@ -25,7 +26,7 @@ func main() {
 
 	application := app.New(map[string]app.Provider{
 		"pulumi":    {Adapter: pulumi.Adapter{}, MockTopology: simulate.RunInputs},
-		"terraform": {},
+		"terraform": {Adapter: terraform.Adapter{}},
 		"aws-cdk":   {Adapter: awscdk.Adapter{}},
 	}, func(message string) {
 		fmt.Fprintln(os.Stderr, message)

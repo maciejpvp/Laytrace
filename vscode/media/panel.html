@@ -24,7 +24,7 @@
           <section id="welcome" aria-labelledby="welcome-title" hidden>
             <p class="wizard-step">1 of 3 · Getting started</p>
             <h1 id="welcome-title" tabindex="-1">See what changes before you deploy</h1>
-            <p>Laytrace turns Pulumi previews and AWS CDK diffs into interactive diagrams. See which resources change, how they connect, and what they could cost.</p>
+            <p>Laytrace turns Pulumi previews, AWS CDK diffs, and Terraform plans into interactive diagrams of your infrastructure changes.</p>
             <div class="wizard-location">
               <img src="{{statusImage}}" width="180" height="32" alt="Laytrace button at the right end of the status bar">
               <p>Reopen Laytrace from the bottom-right of VS Code or run <strong>Laytrace: Open</strong> in the Command Palette.</p>
@@ -60,7 +60,7 @@
       <header class="settings-heading">
         <p class="wizard-step" id="project-step" hidden>3 of 3 · Your project</p>
         <h1 id="intro-title" tabindex="-1">Generate infrastructure report</h1>
-        <p>Preview changes from a local Pulumi or AWS CDK project.</p>
+        <p>Preview changes from a local Pulumi, AWS CDK, or Terraform project.</p>
       </header>
       <form id="settings" aria-labelledby="intro-title">
         <section class="settings-section" aria-labelledby="project-title">
@@ -79,6 +79,7 @@
                 <option value="">Select a provider</option>
                 <option value="pulumi">Pulumi</option>
                 <option value="aws-cdk">AWS CDK</option>
+                <option value="terraform">Terraform</option>
               </select>
               <p id="provider-help" class="field-help"></p>
             </div>
@@ -95,7 +96,7 @@
           </div>
         </section>
 
-        <section class="settings-section" aria-labelledby="options-title">
+        <section id="cost-options" class="settings-section" aria-labelledby="options-title">
           <h2 id="options-title">Report options</h2>
           <div class="section-controls">
             <div class="field">
