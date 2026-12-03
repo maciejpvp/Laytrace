@@ -61,13 +61,29 @@ type valueModule struct {
 }
 
 type resource struct {
-	Address   string   `json:"address"`
-	Mode      string   `json:"mode"`
-	Type      string   `json:"type"`
-	Name      string   `json:"name"`
-	Provider  string   `json:"provider_name"`
-	DependsOn []string `json:"depends_on"`
-	Deposed   string   `json:"deposed_key"`
+	Address   string                     `json:"address"`
+	Mode      string                     `json:"mode"`
+	Type      string                     `json:"type"`
+	Name      string                     `json:"name"`
+	Provider  string                     `json:"provider_name"`
+	DependsOn []string                   `json:"depends_on"`
+	Deposed   string                     `json:"deposed_key"`
+	Values    map[string]json.RawMessage `json:"values"`
+	Sensitive map[string]json.RawMessage `json:"sensitive_values"`
+}
+
+func (r resource) value(field string) string {
+	var value string
+	if r.sensitive(field) {
+		return ""
+	}
+	_ = json.Unmarshal(r.Values[field], &value)
+	return value
+}
+
+func (r resource) sensitive(field string) bool {
+	mask, exists := r.Sensitive[field]
+	return exists && string(mask) != "false"
 }
 
 type resourceChange struct {
@@ -82,6 +98,10 @@ type resourceChange struct {
 var planVersion = regexp.MustCompile(`^1\.[0-9]+$`)
 
 func read(reader, dependencies io.Reader) (graph.Graph, error) {
+	return readPlan(reader, dependencies, previewSources{})
+}
+
+func readPlan(reader, dependencies io.Reader, sources previewSources) (graph.Graph, error) {
 	var doc plan
 	decoder := json.NewDecoder(reader)
 	var extra json.RawMessage
@@ -105,10 +125,17 @@ func read(reader, dependencies io.Reader) (graph.Graph, error) {
 			return graph.Graph{}, err
 		}
 	}
-	return doc.buildGraph(locals)
+	if len(sources.locals) != 0 && locals == nil {
+		locals = map[string][]string{}
+	}
+	for name, refs := range sources.locals {
+		// Native HCL preserves instance selectors that the DOT graph broadens.
+		locals[name] = refs
+	}
+	return doc.buildGraph(locals, sources)
 }
 
-func (doc plan) buildGraph(locals map[string][]string) (graph.Graph, error) {
+func (doc plan) buildGraph(locals map[string][]string, sources previewSources) (graph.Graph, error) {
 	before, after := map[string]resource{}, map[string]resource{}
 	if err := doc.Prior.Values.Root.collect(before); err != nil {
 		return graph.Graph{}, err
@@ -172,7 +199,7 @@ func (doc plan) buildGraph(locals map[string][]string) (graph.Graph, error) {
 
 	links := planLinks{graph: &g, indices: map[edgeKey]int{}}
 	addPriorDependencies(before, beforeIDs, &links)
-	addPlannedDependencies(after, doc.Config.Root, nodes, locals, &links)
+	addPlannedDependencies(after, doc.Config.Root, nodes, locals, sources, &links)
 	g.Normalize()
 	return g, g.Validate()
 }
@@ -230,8 +257,16 @@ func (r resource) node(address string, change graph.Change) graph.Node {
 	} else if modules := moduleParts(parts); r.Type == "aws_lambda_function" && r.Name == "this" && len(modules) > 0 {
 		name = modules[len(modules)-1].String() + parts[len(parts)-1].key
 	}
+	for _, field := range []string{"function_name", "name", "bucket"} {
+		if value := r.value(field); r.Mode == "managed" && provider == "aws" && displayName.MatchString(value) {
+			name = value
+			break
+		}
+	}
 	return graph.Node{ID: hex.EncodeToString(sum[:]), Name: name, Type: r.Type, Provider: provider, Service: service, Stack: stack, Change: change}
 }
+
+var displayName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
 func awsService(resourceType string) string {
 	switch {

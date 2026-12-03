@@ -47,3 +47,19 @@ test('builds facets from reported resources and combines values within and acros
   assert.deepEqual(find('', { stack: new Set(['']), change: new Set(['unchanged']) }), ['unknown', 'custom'])
   assert.deepEqual(find('', { service: new Set(['aws:future-service']), stack: new Set(['dev']) }), [])
 })
+
+test('finds the Lambda invoked by a Terraform route', () => {
+  const { entries } = indexResources([
+    resource('api', 'Store', 'api-gateway'),
+    resource('handler', 'ReadItems', 'lambda'),
+    resource('other', 'UpdateItems', 'lambda'),
+  ], [{
+    from: 'api', to: 'handler', kind: 'triggers',
+    evidence: [
+      { source: 'terraform_api_route', label: 'GET /cart/{id}' },
+      { source: 'terraform_api_route', label: 'POST /orders' },
+    ],
+  }])
+  assert.deepEqual(searchResources(entries, 'GET /cart/{id}', {}).map(({ node }) => node.id), ['handler'])
+  assert.deepEqual(searchResources(entries, 'GET /orders', {}), [])
+})

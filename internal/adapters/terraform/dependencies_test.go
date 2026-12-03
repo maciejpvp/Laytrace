@@ -44,6 +44,33 @@ func TestPlanGraphResolvesLocalThroughModuleInput(t *testing.T) {
 	t.Fatal("missing dependency through the local value and both module inputs")
 }
 
+func TestPreviewLocalKeepsStaticInstanceSelector(t *testing.T) {
+	const dot = `digraph {
+		"[root] local.selected (expand)" -> "[root] aws_lambda_function.worker (expand)"
+	}`
+	g := readRoutePlan(t, `{"resources":[
+		{"address":"aws_sfn_state_machine.workflow","expressions":{"definition":{"references":["local.selected"]}}}
+	]}`, []resource{
+		plannedResource("aws_sfn_state_machine.workflow", nil),
+		plannedResource("aws_lambda_function.worker[0]", nil),
+		plannedResource("aws_lambda_function.worker[1]", nil),
+	}, dot, previewSources{locals: map[string][]string{
+		"local.selected": {"aws_lambda_function.worker[0].arn"},
+	}})
+	names := map[string]string{}
+	for _, node := range g.Nodes {
+		names[node.ID] = node.Name
+	}
+	for _, edge := range g.Edges {
+		if names[edge.To] != "worker[0]" {
+			t.Fatalf("local selected the wrong instance: %s", names[edge.To])
+		}
+	}
+	if len(g.Edges) != 2 {
+		t.Fatalf("expected a dependency and a flow to the same worker, got %v", g.Edges)
+	}
+}
+
 func TestReadLocalDependencies(t *testing.T) {
 	const dot = `digraph {
   "[root] module.db.local.alias (expand)" -> "[root] module.db.module.table.output.id (expand)"

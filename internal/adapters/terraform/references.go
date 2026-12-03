@@ -141,6 +141,7 @@ type moduleScope struct {
 	config    *moduleConfig
 	children  map[string]map[string]*moduleScope
 	resources map[string]map[string]string
+	configs   map[string]configResource
 }
 
 func (scope *moduleScope) addChild(part addressPart) *moduleScope {
@@ -168,10 +169,10 @@ func (scope *moduleScope) qualify(address string) string {
 	return scope.address + "." + address
 }
 
-func addPlannedDependencies(resources map[string]resource, config *moduleConfig, nodes map[string]graph.Node, locals map[string][]string, links *planLinks) {
+func addPlannedDependencies(resources map[string]resource, config *moduleConfig, nodes map[string]graph.Node, locals map[string][]string, sources previewSources, links *planLinks) {
 	root := &moduleScope{config: config, children: map[string]map[string]*moduleScope{}, resources: map[string]map[string]string{}}
 	scopes := []*moduleScope{root}
-	types := make(map[string]string, len(resources))
+	flows := awsFlows{resources: make(map[string]flowResource, len(resources)), locals: locals, sources: sources, links: links}
 	for address, resource := range resources {
 		parts := splitAddress(address)
 		modules := moduleParts(parts)
@@ -193,12 +194,16 @@ func addPlannedDependencies(resources map[string]resource, config *moduleConfig,
 		node := nodes[address]
 		scope.resources[declaration][local[len(local)-1].key] = node.ID
 		if resource.Mode == "managed" {
-			types[node.ID] = node.Type
+			flows.resources[node.ID] = flowResource{resource: resource, scope: scope}
 		}
 	}
 	for _, scope := range scopes {
 		if scope.config == nil {
 			continue
+		}
+		scope.configs = make(map[string]configResource, len(scope.config.Resources))
+		for _, config := range scope.config.Resources {
+			scope.configs[config.Address] = config
 		}
 		for _, config := range scope.config.Resources {
 			for _, id := range scope.resources[config.Address] {
@@ -217,9 +222,27 @@ func addPlannedDependencies(resources map[string]resource, config *moduleConfig,
 					}
 				}
 				links.graph.OmittedRelations += len(d.missing)
-				linkAWSFlows(id, types, config, scope, locals, links)
+				if res, ok := flows.resources[id]; ok {
+					res.config = config
+					flows.resources[id] = res
+				}
 			}
 		}
+	}
+	flows.values = map[[3]string][]string{}
+	flows.indexValues()
+	flows.v2Routes = map[string]bool{}
+	for _, res := range flows.resources {
+		if res.Type == "aws_apigatewayv2_route" {
+			id := flows.v2Integration(res)
+			api := flows.resolve(res, "api_id", "id", v2APIType)
+			if id != "" && api != "" && api == flows.resolve(flows.resources[id], "api_id", "id", v2APIType) {
+				flows.v2Routes[id] = true
+			}
+		}
+	}
+	for id := range flows.resources {
+		flows.link(id)
 	}
 }
 
@@ -230,10 +253,11 @@ type scopedReference struct {
 }
 
 type dependencies struct {
-	link    func(to, source string)
-	locals  map[string][]string
-	seen    map[scopedReference]bool
-	missing map[scopedReference]bool
+	link       func(to, source string)
+	locals     map[string][]string
+	seen       map[scopedReference]bool
+	missing    map[scopedReference]bool
+	visitInput func(*moduleScope, string)
 }
 
 func newDependencies(locals map[string][]string, link func(string, string)) dependencies {
@@ -300,6 +324,9 @@ func (d *dependencies) resolve(scope *moduleScope, parts []addressPart, source s
 	switch kind {
 	case "var":
 		if scope.call != nil {
+			if d.visitInput != nil {
+				d.visitInput(scope, parts[1].name)
+			}
 			d.expression(scope.parent, scope.call.Expressions[parts[1].name].References, source)
 		}
 		return
@@ -320,6 +347,12 @@ func (d *dependencies) resolve(scope *moduleScope, parts []addressPart, source s
 			return
 		}
 	default:
+		if d.visitInput != nil && kind == "data" && parts[1].name == "external" {
+			// A templated API body may get its routes from an external data source.
+			for _, refs := range scope.configs[joinAddress(parts, false)].Expressions["query"] {
+				d.expression(scope, refs, source)
+			}
+		}
 		instances := scope.resources[joinAddress(parts, false)]
 		if key := parts[len(parts)-1].key; key != "" {
 			if id := instances[key]; id != "" {

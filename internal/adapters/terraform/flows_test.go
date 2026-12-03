@@ -79,3 +79,34 @@ func TestAWSFlowUsesIntegrationFields(t *testing.T) {
 		t.Fatalf("missing flows: %v", want)
 	}
 }
+
+func TestEventSourceMappingUsesPlannedQueueARN(t *testing.T) {
+	const queuePrefix = "arn:aws:sqs:eu-central-1:123456789012:"
+	config := `{"resources":[
+		{"address":"aws_lambda_event_source_mapping.mapping","expressions":{
+			"event_source_arn":{"references":["aws_sqs_queue.other.arn"]}
+		}}
+	]}`
+	g := readRoutePlan(t, config, []resource{
+		plannedResource("aws_lambda_function.handler", map[string]string{"function_name": "handler"}),
+		plannedResource("aws_sqs_queue.other", map[string]string{"arn": queuePrefix + "other"}),
+		plannedResource("aws_sqs_queue.selected", map[string]string{"arn": queuePrefix + "selected"}),
+		plannedResource("aws_lambda_event_source_mapping.mapping", map[string]string{
+			"event_source_arn": queuePrefix + "selected",
+			"function_name":    "handler",
+		}),
+	}, "", previewSources{})
+	names := map[string]string{}
+	for _, node := range g.Nodes {
+		names[node.ID] = node.Name
+	}
+	var sources []string
+	for _, edge := range g.Edges {
+		if edge.Kind == graph.Triggers {
+			sources = append(sources, names[edge.From])
+		}
+	}
+	if len(sources) != 1 || sources[0] != "selected" {
+		t.Fatalf("unexpected event sources: %v", sources)
+	}
+}

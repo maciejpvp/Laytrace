@@ -2,6 +2,7 @@ package terraform
 
 import (
 	"slices"
+	"strings"
 
 	"laytrace/internal/graph"
 )
@@ -16,55 +17,130 @@ const (
 	busType    = "aws_cloudwatch_event_bus"
 )
 
-// Use only references from the field that configures the integration.
-func linkAWSFlows(id string, types map[string]string, config configResource, scope *moduleScope, locals map[string][]string, links *planLinks) {
-	targets := func(field string, allowed ...string) []string {
-		groups := config.Expressions[field]
-		if len(groups) == 0 {
-			return nil
-		}
-		var result []string
-		d := newDependencies(locals, func(to, source string) {
-			if (source == "terraform_reference" || source == "terraform_plan_graph") &&
-				slices.Contains(allowed, types[to]) && !slices.Contains(result, to) {
-				result = append(result, to)
+type flowResource struct {
+	resource
+	config configResource
+	scope  *moduleScope
+}
+
+type awsFlows struct {
+	resources map[string]flowResource
+	values    map[[3]string][]string
+	locals    map[string][]string
+	sources   previewSources
+	links     *planLinks
+	v2Routes  map[string]bool
+}
+
+func (a awsFlows) indexValues() {
+	for id, res := range a.resources {
+		for _, field := range []string{"id", "arn", "stream_arn", "root_resource_id", "function_name"} {
+			value := res.value(field)
+			if res.Type == lambdaType && field == "arn" && value == "" {
+				value = functionReference(res.value("invoke_arn"))
 			}
-		})
-		for _, refs := range groups {
-			d.expression(scope, refs, "terraform_reference")
+			if value != "" {
+				key := [3]string{res.Type, field, value}
+				a.values[key] = append(a.values[key], id)
+			}
 		}
-		return result
+	}
+}
+
+func (a awsFlows) identified(resourceType, field, value string) []string {
+	return a.values[[3]string{resourceType, field, value}]
+}
+
+func (a awsFlows) references(res flowResource, field string, visitInput func(*moduleScope, string), allowed ...string) []string {
+	return a.expressionTargets(res.scope, res.config.Expressions[field], visitInput, allowed...)
+}
+
+func (a awsFlows) expressionTargets(scope *moduleScope, groups referenceGroups, visitInput func(*moduleScope, string), allowed ...string) []string {
+	var result []string
+	d := newDependencies(a.locals, func(to, source string) {
+		if (source == "terraform_reference" || source == "terraform_plan_graph") &&
+			slices.Contains(allowed, a.resources[to].Type) && !slices.Contains(result, to) {
+			result = append(result, to)
+		}
+	})
+	d.visitInput = visitInput
+	for _, refs := range groups {
+		d.expression(scope, refs, "terraform_reference")
+	}
+	return result
+}
+
+// Prefer the evaluated identifier when Terraform knows it. References still
+// identify bindings whose IDs or ARNs will only be assigned on apply.
+func (a awsFlows) resolve(res flowResource, field, targetField, targetType string) string {
+	value := res.value(field)
+	if matches := a.identified(targetType, targetField, value); len(matches) > 0 {
+		return single(matches)
+	}
+	target := single(a.references(res, field, nil, targetType))
+	if known := a.resources[target].value(targetField); value != "" && known != "" && value != known {
+		return ""
+	}
+	return target
+}
+
+func single(ids []string) string {
+	if len(ids) == 1 {
+		return ids[0]
+	}
+	return ""
+}
+
+func (a awsFlows) edge(id, from, to string, kind graph.Kind, property, label, details string) {
+	a.links.addEdge(from, to, "after", kind, graph.Evidence{
+		Source: "terraform_aws_rule", Resource: id, Property: property, Label: label, Details: details,
+	})
+}
+
+func (a awsFlows) link(id string) {
+	res := a.resources[id]
+	targets := func(field string, allowed ...string) []string {
+		return a.references(res, field, nil, allowed...)
 	}
 	link := func(from, to string, kind graph.Kind, property, label string) {
-		links.addEdge(from, to, "after", kind, graph.Evidence{
-			Source: "terraform_aws_rule", Resource: id, Property: property, Label: label,
-		})
+		a.edge(id, from, to, kind, property, label, "")
 	}
 	connect := func(field, label string, kinds ...string) {
 		for _, to := range targets(field, kinds...) {
 			link(id, to, graph.ConnectsTo, field, label)
 		}
 	}
-	integration := func(sourceField, uriField, sourceType string) {
-		from := targets(sourceField, sourceType)
-		to := targets(uriField, lambdaType)
-		if len(from) == 1 && len(to) == 1 {
-			link(from[0], to[0], graph.ConnectsTo, sourceField+" + "+uriField, "Lambda integration")
-		}
-	}
-	switch types[id] {
-	case apiType:
-		connect("body", "API definition", lambdaType, "aws_cognito_user_pool")
+	switch res.Type {
+	case apiType, v2APIType:
+		a.linkAPIBody(id, res)
 	case "aws_api_gateway_integration":
-		integration("rest_api_id", "uri", apiType)
+		a.linkRESTIntegration(id, res)
+	case "aws_apigatewayv2_route":
+		a.linkV2Route(id, res)
 	case "aws_apigatewayv2_integration":
-		integration("api_id", "integration_uri", v2APIType)
+		// If route resources are available, their evidence replaces this fallback.
+		if !a.v2Routes[id] {
+			link(a.resolve(res, "api_id", "id", v2APIType), a.lambdaTarget(res, "integration_uri"),
+				graph.ConnectsTo, "api_id + integration_uri", "Lambda integration")
+		}
 	case "aws_cloudfront_distribution":
 		connect("origin", "CloudFront origin", apiType, v2APIType, s3Type)
 	case sfnType:
-		connect("definition", "State machine definition", lambdaType)
+		a.linkStateMachine(id, res)
 	case lambdaType:
-		connect("environment", "Lambda environment", "aws_dynamodb_table", s3Type, sfnType)
+		connect("environment", "Lambda environment", "aws_dynamodb_table", s3Type, sfnType, "aws_sqs_queue", "aws_sns_topic", busType)
+	case "aws_lambda_event_source_mapping":
+		if string(res.Values["enabled"]) == "false" {
+			return
+		}
+		from := a.eventSource(res)
+		link(from, a.lambdaTarget(res, "function_name"), graph.Triggers, "event_source_arn + function_name", "Event source mapping")
+	case "aws_sns_topic_subscription":
+		if protocol := res.value("protocol"); protocol != "" && protocol != "lambda" {
+			return
+		}
+		link(a.resolve(res, "topic_arn", "arn", "aws_sns_topic"), a.lambdaTarget(res, "endpoint"),
+			graph.Triggers, "topic_arn + endpoint", "SNS subscription")
 	case "aws_cognito_user_pool":
 		for _, to := range targets("lambda_config", lambdaType) {
 			link(id, to, graph.Triggers, "lambda_config", "Cognito trigger")
@@ -76,8 +152,27 @@ func linkAWSFlows(id string, types map[string]string, config configResource, sco
 	case "aws_cloudwatch_event_target":
 		from := targets("rule", ruleType)
 		to := targets("arn", lambdaType, sfnType, "aws_sqs_queue", "aws_sns_topic")
-		if len(from) == 1 && len(to) == 1 {
-			link(from[0], to[0], graph.Triggers, "rule + arn", "EventBridge target")
-		}
+		link(single(from), single(to), graph.Triggers, "rule + arn", "EventBridge target")
 	}
+}
+
+func (a awsFlows) eventSource(res flowResource) string {
+	field := "event_source_arn"
+	value := res.value(field)
+	if value == "" {
+		return single(a.references(res, field, nil, "aws_dynamodb_table", "aws_sqs_queue", "aws_kinesis_stream"))
+	}
+	parts := strings.SplitN(value, ":", 6)
+	if len(parts) != 6 || parts[0] != "arn" {
+		return ""
+	}
+	switch parts[2] {
+	case "dynamodb":
+		return a.resolve(res, field, "stream_arn", "aws_dynamodb_table")
+	case "sqs":
+		return a.resolve(res, field, "arn", "aws_sqs_queue")
+	case "kinesis":
+		return a.resolve(res, field, "arn", "aws_kinesis_stream")
+	}
+	return ""
 }

@@ -3,6 +3,7 @@ import type { Graph, ServiceIcons, Topology, ViewMode } from '../../lib/graph.ty
 import type { SearchFacet, SearchFilters } from './search-resources'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { activeEdges } from '../../lib/graph-projection.ts'
 import { indexResources, searchFacets, searchResources } from './search-resources'
 
 export type ToolbarOptions = {
@@ -50,14 +51,15 @@ export const useToolbar = ({
   const [pagination, setPagination] = useState<{ graph: Graph; index: number }>()
   const searchFilters = selection?.graph === graph ? selection.filters : emptyFilters
   const searchRoot = useRef<HTMLDivElement>(null)
-  const { entries, facets } = useMemo(() => indexResources(graph.nodes), [graph.nodes])
+  const { entries, facets } = useMemo(() => indexResources(graph.nodes, activeEdges(graph, topology)), [graph, topology])
   const stacks = useMemo(() => [...new Set(report.nodes.flatMap(({ stack }) => stack ? [stack] : []))].sort(), [report])
   const activeCount = searchFacets.reduce((count, facet) => count + (searchFilters[facet]?.size ?? 0), 0)
   const hasSearch = Boolean(query.trim() || activeCount)
   const searching = panel === 'results' && hasSearch
   const matches = useMemo(() => hasSearch ? searchResources(entries, query, searchFilters) : [],
     [hasSearch, entries, query, searchFilters])
-  const page = pagination?.graph === graph ? pagination.index : 0
+  const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1)
+  const page = pagination?.graph === graph ? Math.min(pagination.index, lastPage) : 0
   const offset = page * pageSize
   const filtersOpen = panel === 'diagramFilters'
 

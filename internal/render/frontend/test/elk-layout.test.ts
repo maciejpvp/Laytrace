@@ -193,3 +193,40 @@ test('rounds turns without changing endpoints or shortening the straight arrow l
   const d = 'M0 0 H30 V10 H40'
   assert.equal(roundedRoute({ points, d }), 'M0 0 L25 0 Q30 0 30 5 L30 8 Q30 10 32 10 L40 10')
 })
+
+test('Terraform routes keep CloudFront, API, Lambda and storage in request order', async () => {
+  const aws = (id: string, service: string, stack: string) => ({ ...node(id, stack), provider: 'aws', service })
+  const handlers = ['get', 'put', 'post', 'delete']
+  const graph: Graph = {
+    previewProvider: 'terraform',
+    nodes: [
+      aws('cdn', 'cloudfront', 'module.cdn'), aws('api', 'api-gateway', 'module.api'),
+      ...handlers.map((id) => aws(id, 'lambda', 'module.lambdas.module.' + id)),
+      aws('data', 'dynamodb', 'module.data.module.table'),
+    ],
+    edges: [
+      edge('cdn', 'api', 'connects_to'),
+      ...handlers.flatMap((id): GraphEdge[] => [
+        { ...edge('api', id), evidence: [{ source: 'terraform_api_route', label: id.toUpperCase() + ' /cart' }] },
+        edge(id, 'data', 'connects_to'),
+        edge(id, 'api', 'depends_on'),
+      ]),
+    ],
+  }
+
+  for (const mode of ['flow', 'infra'] as const) {
+    const tree = buildHierarchy(graph, 'after', mode)
+    const view = projectGraph(tree, mode, new Set(), tree.initialExpanded)
+    const result = await layoutDiagram(view, measureText)
+    const x = (id: string) => result.layout.positions.get(view.representatives.get(id)!)!.x
+    assert.ok(x('cdn') < x('api') && x('api') < x('get') && x('get') < x('data'))
+    assert.ok(result.routes.some((route) => route?.label?.text === '4 routes'))
+    assertClearRoutes(view, result)
+
+    if (mode === 'flow') {
+      const focused = projectGraph(tree, mode, new Set(), tree.initialExpanded, 'get', true)
+      const result = await layoutDiagram(focused, measureText)
+      assert.ok(result.routes.some((route) => route?.label?.text === 'GET /cart'))
+    }
+  }
+})

@@ -91,7 +91,7 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 		return graph.Graph{}, preview.CommandError(ctx, err, "Terraform graph",
 			"Check that the Terraform workspace and its provider plugins are initialized.", "")
 	}
-	g, err := read(result, bytes.NewReader(dependencies))
+	g, err := readPlan(result, bytes.NewReader(dependencies), readPreviewSources("."))
 	if err != nil {
 		return graph.Graph{}, fmt.Errorf("cannot read Terraform preview result: %w", err)
 	}

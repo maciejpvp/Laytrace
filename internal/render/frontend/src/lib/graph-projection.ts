@@ -86,6 +86,9 @@ const connectedServices = (edges: readonly GraphEdge[], nodes: ReadonlyMap<strin
 // Descriptions belong to evidence; grouping must not discard individual routes or filters.
 type DescribedEdge = { evidence?: GraphEdge['evidence']; originals?: { evidence?: GraphEdge['evidence'] }[] }
 
+export const isTerraformRoute = ({ source, label }: GraphEdge['evidence'][number]) =>
+  source === 'terraform_api_route' && !!label
+
 export const flowDescriptions = (edges: readonly DescribedEdge[]) => {
   const descriptions = new Map<string, { label: string; details: string }>()
   for (const edge of edges)
@@ -101,6 +104,12 @@ export const flowDescriptions = (edges: readonly DescribedEdge[]) => {
   )
 }
 export const edgeCaption = (edge: DescribedEdge) => {
+  const originals = edge.originals || [edge]
+  if (originals.length > 1 && originals.every(({ evidence }) => evidence?.every(isTerraformRoute))) {
+    const count = originals.reduce((total, { evidence }) =>
+      total + new Set(evidence?.map(({ label }) => label)).size, 0)
+    if (count > 1) return `${count} routes`
+  }
   const descriptions = flowDescriptions([edge]),
     label = descriptions[0]?.label || ''
   const text = Array.from(label),
