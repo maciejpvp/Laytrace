@@ -15,8 +15,16 @@ import (
 
 type Resource struct {
 	ID, Name, Type, Service, Region, Stack string
+	ModelType                              string
 	Properties                             map[string]any
 	Conditional                            bool
+}
+
+func (r Resource) modelType() string {
+	if r.ModelType != "" {
+		return r.ModelType
+	}
+	return r.Type
 }
 
 type Inventory struct {

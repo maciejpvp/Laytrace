@@ -28,7 +28,7 @@ func (meter *WorkflowMeter) semanticQuotes(step *WorkflowStep, modeled []pending
 	case "requests":
 		return meter.modeledQuotes(modeled, "operations")
 	case "lambdaInvocations", "lambdaMs":
-		if r.Type == "AWS::Lambda::Function" || r.Type == "aws:lambda/function:Function" {
+		if kind := r.modelType(); kind == "AWS::Lambda::Function" || kind == "aws:lambda/function:Function" {
 			input := "lambdaMs"
 			if meter.usage == "lambdaInvocations" {
 				input = "operations"
@@ -40,7 +40,7 @@ func (meter *WorkflowMeter) semanticQuotes(step *WorkflowStep, modeled []pending
 	const gib = 1 << 30
 	multiplier := float64(1)
 	var selection quote
-	switch r.Type {
+	switch r.modelType() {
 	case "AWS::DynamoDB::Table", "aws:dynamodb/table:Table":
 		switch meter.usage {
 		case "dynamoReadUnits", "dynamoWriteUnits":

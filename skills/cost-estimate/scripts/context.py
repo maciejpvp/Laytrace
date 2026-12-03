@@ -155,10 +155,14 @@ def graph_context(args):
 
 
 def graph_signatures(graph, summary):
-    neighbors = {node["id"]: [] for node in graph["nodes"]}
-    nodes = {node["id"]: node for node in graph["nodes"]}
+    terraform_plan = summary["source"] == "terraform-preview"
+    nodes = {node["id"]: node for node in graph["nodes"]
+             if not (terraform_plan and node.get("change") == "delete")}
+    neighbors = {resource: [] for resource in nodes}
     for edge in graph["edges"]:
         origin, target = edge["from"], edge["to"]
+        if terraform_plan and (edge.get("state") == "before" or origin not in nodes or target not in nodes):
+            continue
         neighbors[origin].append([edge, nodes[target]])
         if origin != target:
             neighbors[target].append([edge, nodes[origin]])
@@ -235,7 +239,7 @@ def main():
     parser.add_argument("--ref", help="Git commit or ref; omit for the working tree")
     parser.add_argument("--cli", default="Laytrace", help="current Laytrace executable")
     parser.add_argument("--graph", type=Path, help="normalized graph matching this code snapshot")
-    parser.add_argument("--provider", choices=["aws-cdk", "pulumi"])
+    parser.add_argument("--provider", choices=["aws-cdk", "pulumi", "terraform"])
     parser.add_argument("--input", action="append", default=[], help="local IaC input, optionally STACK=FILE")
     parser.add_argument("--plan", type=Path, help="prepare JSON used for this analysis (save only)")
     parser.add_argument("--traces", type=Path, help="JSON object mapping workflow IDs to source paths (save only)")
@@ -264,7 +268,7 @@ def main():
             previous = {}
         source = snapshot(args.ref, output)
         graph, payload, summary, input_stamp = graph_context(args)
-        if summary["source"] != "graph":
+        if summary["source"] not in ("graph", "terraform-preview"):
             raise ValueError("expected one local IaC snapshot per side; preview and simulated graphs have different coverage")
         resources, coverage = graph_signatures(payload, summary)
         reusable, review, changed = prepare(previous, source, resources, coverage)

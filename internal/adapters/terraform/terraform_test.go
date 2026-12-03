@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"io"
 	"os"
 	"reflect"
 	"strings"
@@ -8,6 +9,10 @@ import (
 
 	"laytrace/internal/graph"
 )
+
+func read(reader, dependencies io.Reader) (graph.Graph, error) {
+	return readPlan(reader, dependencies, previewSources{}, nil)
+}
 
 func TestPlanGraph(t *testing.T) {
 	file, err := os.Open("../../../testdata/terraform/shop.plan.json")

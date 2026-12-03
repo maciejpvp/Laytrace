@@ -18,9 +18,6 @@ import (
 type Adapter struct{}
 
 func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
-	if inventory != nil {
-		return graph.Graph{}, errors.New("Terraform plans do not support --costs")
-	}
 	if len(inputs) < 1 || len(inputs) > 2 {
 		return graph.Graph{}, errors.New("Terraform requires a plan JSON file and accepts one optional Terraform plan graph")
 	}
@@ -35,7 +32,7 @@ func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error),
 			return graph.Graph{}, err
 		}
 	}
-	return read(reader, dependencies)
+	return readPlan(reader, dependencies, previewSources{}, inventory)
 }
 
 type plan struct {
@@ -91,17 +88,18 @@ type resourceChange struct {
 	PreviousAddress string `json:"previous_address"`
 	Deposed         string `json:"deposed"`
 	Change          struct {
-		Actions []string `json:"actions"`
+		Actions         []string                   `json:"actions"`
+		Before          map[string]json.RawMessage `json:"before"`
+		After           map[string]json.RawMessage `json:"after"`
+		BeforeSensitive json.RawMessage            `json:"before_sensitive"`
+		AfterSensitive  json.RawMessage            `json:"after_sensitive"`
+		AfterUnknown    json.RawMessage            `json:"after_unknown"`
 	} `json:"change"`
 }
 
 var planVersion = regexp.MustCompile(`^1\.[0-9]+$`)
 
-func read(reader, dependencies io.Reader) (graph.Graph, error) {
-	return readPlan(reader, dependencies, previewSources{})
-}
-
-func readPlan(reader, dependencies io.Reader, sources previewSources) (graph.Graph, error) {
+func readPlan(reader, dependencies io.Reader, sources previewSources, inventory *cost.Inventory) (graph.Graph, error) {
 	var doc plan
 	decoder := json.NewDecoder(reader)
 	var extra json.RawMessage
@@ -132,10 +130,10 @@ func readPlan(reader, dependencies io.Reader, sources previewSources) (graph.Gra
 		// Native HCL preserves instance selectors that the DOT graph broadens.
 		locals[name] = refs
 	}
-	return doc.buildGraph(locals, sources)
+	return doc.buildGraph(locals, sources, inventory)
 }
 
-func (doc plan) buildGraph(locals map[string][]string, sources previewSources) (graph.Graph, error) {
+func (doc plan) buildGraph(locals map[string][]string, sources previewSources, inventory *cost.Inventory) (graph.Graph, error) {
 	before, after := map[string]resource{}, map[string]resource{}
 	if err := doc.Prior.Values.Root.collect(before); err != nil {
 		return graph.Graph{}, err
@@ -201,7 +199,13 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources) (
 	addPriorDependencies(before, beforeIDs, &links)
 	addPlannedDependencies(after, doc.Config.Root, nodes, locals, sources, &links)
 	g.Normalize()
-	return g, g.Validate()
+	if err := g.Validate(); err != nil {
+		return g, err
+	}
+	if inventory != nil {
+		doc.collectCosts(inventory, before, after, beforeIDs, nodes, changes)
+	}
+	return g, nil
 }
 
 func (m valueModule) collect(resources map[string]resource) error {

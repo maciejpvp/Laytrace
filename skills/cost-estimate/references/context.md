@@ -1,6 +1,6 @@
 # Laytrace CLI and trace cache
 
-Run from the target Git repository. The helper needs Python 3.9+ and a Laytrace CLI with `graph` and `query`. Use a current executable via `--cli` if the installed one lacks those commands. Select an existing local Pulumi export or synthesized CDK JSON template for the requested code state. Repeat `--input` for multiple stacks, using `STACK=FILE` when stack identity matters. You may pass `--graph FILE` instead when a normalized graph already exists. Confirm how each artifact was produced. The helper validates graph structure and coverage with Laytrace. Artifact provenance is supplied by the caller. A deployed preview may use a different baseline than the Git diff, so prepare each side with its own local snapshot. Keep artifacts in an ignored directory or outside the worktree.
+Run from the target Git repository. The helper needs Python 3.9+ and a Laytrace CLI with `graph` and `query`. Use a current executable via `--cli` if the installed one lacks those commands. Select an existing local Pulumi export, synthesized CDK JSON template, or Terraform plan exported with `terraform show -json` for the requested code state. For Pulumi and CDK, repeat `--input` for multiple stacks, using `STACK=FILE` when stack identity matters. For Terraform, pass the plan JSON as the first `--input` and optionally its dependency graph as the second. You may pass `--graph FILE` when a normalized graph already exists. Confirm how each artifact was produced. The helper validates graph structure and coverage with Laytrace. Artifact provenance is supplied by the caller. A deployed preview may use a different baseline than the Git diff, so prepare each side with its own local snapshot. Keep artifacts in an ignored directory or outside the worktree.
 
 ```sh
 python3 /path/to/cost-estimate/scripts/context.py prepare \
@@ -8,7 +8,7 @@ python3 /path/to/cost-estimate/scripts/context.py prepare \
   --provider aws-cdk --input Uploads=/path/to/after.template.json > /tmp/uploads-plan.json
 ```
 
-For Before pass `--side before --ref BASE` and the matching artifact. For a committed After also pass `--ref TARGET`. Keep UI/report output and provider operations separate. This helper runs local `graph` and `query` commands.
+For Before pass `--side before --ref BASE` and the matching artifact. For a committed After also pass `--ref TARGET`. When using Terraform, each artifact represents its revision through its planned resources and relationships. The returned graph includes both states, so use planned relationships when tracing a revision. Keep UI/report output and provider operations separate. This helper runs local `graph` and `query` commands.
 
 ## Read the plan
 

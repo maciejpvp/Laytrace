@@ -7,6 +7,7 @@ const providers = new Map([
   ['pulumi', { markers: ['Pulumi.yaml', 'Pulumi.yml'], costs: true }],
   ['aws-cdk', { markers: ['cdk.json'], costs: true }],
   ['terraform', {
+    costs: true,
     matches: name => !name.startsWith('.') && (name.endsWith('.tf') || name.endsWith('.tf.json')),
     requirement: 'a .tf or .tf.json file',
   }],

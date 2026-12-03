@@ -1,5 +1,6 @@
 import type { EdgeProps, ReactFlowProps } from '@xyflow/react'
 import { ReactFlow, useViewportStore } from '@xyflow/react'
+import { useId } from 'react'
 import { cn } from '../../lib/utils'
 import { Text } from '../../ui/text'
 import type { DiagramElementsOptions, DiagramNode, DiagramRelation } from './diagram-elements'
@@ -55,15 +56,32 @@ export function DiagramCanvas(props: DiagramCanvasProps) {
 }
 
 function DiagramEdge({ id, data, style, markerEnd, interactionWidth }: EdgeProps<DiagramRelation>) {
+  const coverId = useId()
   const visible = useViewportStore(({ transform, width, height }) =>
     data && (data.underlay || data.stream || data.route.label)
       ? routeVisibility(data.route, transform, width, height, data.dense, data.highlighted)
       : 0,
   )
   if (!data) return null
-  const { route } = data
+  const { route, cover } = data
   return (
-    <g opacity={data.opacity} pointerEvents={data.retiring ? 'none' : undefined}>
+    <g opacity={data.opacity} pointerEvents={data.retiring ? 'none' : undefined} mask={cover && `url(#${coverId})`}>
+      {cover && (
+        <defs>
+          <mask id={coverId} maskUnits="userSpaceOnUse" {...cover.bounds}>
+            <rect {...cover.bounds} fill="white" />
+            {cover.groups.map(({ id, bounds, opacity, clipPath }) => (
+              <rect
+                key={id}
+                {...bounds}
+                style={{ rx: 'var(--radius-lg)', clipPath: clipPath && `${clipPath} fill-box` }}
+                fill="black"
+                fillOpacity={0.9 * (opacity ?? 1)}
+              />
+            ))}
+          </mask>
+        </defs>
+      )}
       <FlowPath
         id={id}
         path={roundedRoute(route)}

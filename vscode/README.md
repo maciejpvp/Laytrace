@@ -1,6 +1,6 @@
 # Laytrace — Infrastructure Diagrams
 
-Generate an interactive infrastructure diagram from a Pulumi preview, AWS CDK diff, or Terraform plan in VS Code. Explore dependencies and review planned changes before you deploy. Pulumi and AWS CDK projects can also show estimated AWS costs.
+Generate an interactive infrastructure diagram from a Pulumi preview, AWS CDK diff, or Terraform plan in VS Code. Explore dependencies, review planned changes, and estimate AWS costs before you deploy.
 
 ![AWS architecture diagram showing planned changes and dependencies for a Lambda function](https://raw.githubusercontent.com/maciejpvp/Laytrace/main/docs/images/demo-flow.png)
 

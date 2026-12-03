@@ -122,7 +122,7 @@ func (b *modelBuilder) replaceMetric(metric *Metric, meters []Meter, input strin
 
 func (b *modelBuilder) defaults() {
 	resource, item := b.resource, b.item
-	switch resource.Type {
+	switch resource.modelType() {
 	case "AWS::Lambda::Function", "aws:lambda/function:Function":
 		b.lambda()
 	case "AWS::Lambda::Alias", "AWS::Lambda::Version", "aws:lambda/alias:Alias",
@@ -264,7 +264,7 @@ func archSuffix(arch string) string {
 func (b *modelBuilder) lambdaProvisioned() {
 	r := b.resource
 	config := r.object("ProvisionedConcurrencyConfig", "provisionedConcurrencyConfig")
-	if r.Type == "aws:lambda/provisionedConcurrencyConfig:ProvisionedConcurrencyConfig" {
+	if r.modelType() == "aws:lambda/provisionedConcurrencyConfig:ProvisionedConcurrencyConfig" {
 		config = r
 	} else if !r.explicit("ProvisionedConcurrencyConfig", "provisionedConcurrencyConfig") {
 		return
@@ -336,7 +336,7 @@ func (b *modelBuilder) dynamoDB() {
 			throughput = r
 		}
 		b.capacity(prefix, throughput)
-		value, _ := r.property("GlobalSecondaryIndexes", "globalSecondaryIndexes")
+		value, exists := r.property("GlobalSecondaryIndexes", "globalSecondaryIndexes")
 		if indexes, ok := value.([]any); ok {
 			for _, index := range indexes {
 				properties, _ := index.(map[string]any)
@@ -346,7 +346,7 @@ func (b *modelBuilder) dynamoDB() {
 				}
 				b.capacity(prefix, entry)
 			}
-		} else if value != nil {
+		} else if exists {
 			b.item.Monthly.missing("DynamoDB index throughput is unresolved.")
 		}
 	default:
@@ -368,11 +368,14 @@ func (b *modelBuilder) capacity(prefix string, r Resource) {
 
 func (b *modelBuilder) eventBridge() {
 	r := b.resource
-	switch r.Type {
+	switch r.modelType() {
 	case "aws:cloudwatch/eventRule:EventRule", "AWS::Events::Rule":
 		// Rules on custom buses are covered by the bus. A rule on the implicit default
 		// bus does not tell us whether incoming events are AWS or custom.
-		if r.explicit("ScheduleExpression", "scheduleExpression") {
+		if expression, configured := r.property("ScheduleExpression", "scheduleExpression"); configured {
+			if expression == nil {
+				b.item.Usage.missing("The EventBridge schedule is unresolved.")
+			}
 			return
 		}
 		if r.stringOr("default", "EventBusName", "eventBusName") == "default" {
@@ -387,7 +390,7 @@ func isSupportingResource(r Resource) bool {
 	if r.Service == "iam" {
 		return true
 	}
-	switch r.Type {
+	switch r.modelType() {
 	case "AWS::CDK::Metadata", "Custom::S3BucketNotifications", "aws:s3/bucketNotification:BucketNotification",
 		"AWS::EC2::VPC", "AWS::EC2::Subnet", "AWS::EC2::InternetGateway", "AWS::EC2::VPCGatewayAttachment",
 		"AWS::EC2::RouteTable", "AWS::EC2::Route", "AWS::EC2::SubnetRouteTableAssociation", "AWS::EC2::SecurityGroup",

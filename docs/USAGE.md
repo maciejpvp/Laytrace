@@ -177,7 +177,7 @@ laytrace render --provider=terraform \
 laytrace query --input graph.json --changed
 ```
 
-Terraform reports cover topology and planned changes. Cost estimates are available for Pulumi and AWS CDK.
+Add `--costs` to Terraform `preview` or `render` to compare AWS costs before and after the plan. Laytrace uses the region recorded on each resource or in its ARN when available. Set `--cost-region` to control the fallback for resources whose region is unavailable.
 
 Repeat `--input` to combine Pulumi exports or CDK templates. For Pulumi stack references, pass each file as `--input org/project/stack=FILE` using the exact target identity from `StackReference`. For CDK, use `--input STACK=FILE` to override the stack name inferred from the filename.
 

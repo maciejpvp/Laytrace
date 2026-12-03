@@ -11,6 +11,8 @@ import { activationProps } from './activation-props'
 import { pipeAppearance, pipePaint } from './connection-paint'
 import type { FlowPaintLayer } from './flow-path'
 import { CARD, GROUP_HEADER_HEIGHT } from './layout/dimensions'
+import { edgeCover } from './layout/edge-cover'
+import type { EdgeCover, GroupCover } from './layout/edge-cover'
 import { isDenseScene } from './layout/route-visibility'
 import { edgeKey } from './layout/scene-motion.ts'
 import type { MoveCard } from './use-scene-motion'
@@ -24,7 +26,6 @@ const edgeMarker: EdgeMarker = {
 }
 
 const edgeInteractionWidth = 18
-const diagramLayers = { group: 0, edge: 1, node: 2 }
 
 const styles = {
   edge: 'group cursor-pointer outline-none transition-opacity duration-(--motion-feedback) ease-(--motion-standard)',
@@ -59,6 +60,7 @@ export type DiagramNode = Node<DiagramItemData, 'resource'>
 type RelationData = {
   index: number
   route: Route
+  cover?: EdgeCover
   dense: boolean
   highlighted: boolean
   wireClassName: string
@@ -180,6 +182,18 @@ export const buildDiagramElements = ({
   }
 
   // Layout gives absolute positions in parent-first order. React Flow expects child offsets.
+  // React Flow raises children above their parents even in manual z-index mode.
+  const groupLayers = new Map<string, number>()
+  let edgeLayer = 1
+  for (const id of layout.positions.keys()) {
+    const item = current.items.get(id)!
+    if (!item.expanded) continue
+    const layer = (groupLayers.get(item.parent?.id ?? '') ?? -1) + 1
+    groupLayers.set(id, layer)
+    edgeLayer = Math.max(edgeLayer, layer + 1)
+  }
+
+  const groupCovers: GroupCover[] = []
   const nodes = [...layout.positions].map<DiagramNode>(([id, position]) => {
     const item = current.items.get(id)!
     const parentId = item.parent?.id
@@ -194,9 +208,14 @@ export const buildDiagramElements = ({
       const left = Math.max(0, parent.x - position.x)
       clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`
     }
-    let zIndex: number = diagramLayers.node
-    if (scene.dragging === id) zIndex++
-    else if (item.expanded) zIndex = diagramLayers.group
+    if (item.expanded) {
+      groupCovers.push({
+        id,
+        bounds: { x: position.x, y: position.y, width: position.width, height: position.height },
+        opacity: fading,
+        clipPath,
+      })
+    }
 
     return {
       id,
@@ -211,7 +230,7 @@ export const buildDiagramElements = ({
         { type: 'source', position: Position.Right, x: CARD.width, y: CARD.height / 2 },
         { type: 'target', position: Position.Left, x: 0, y: CARD.height / 2 },
       ],
-      zIndex,
+      zIndex: groupLayers.get(id) ?? edgeLayer + (scene.dragging === id ? 2 : 1),
       data: {
         item,
         workflowUsage: workflowUsage?.get(id),
@@ -239,7 +258,9 @@ export const buildDiagramElements = ({
     const selected = (workflowPath || !selection?.item) && relatedEdges[index]
     const muted = !onlyConnections && (selection || workflowPath) && !relatedEdges[index]
     const inferred = originals.some((original) => original.evidence.some(({ source }) => source === 'cost-workflow'))
-    const title = `${current.items.get(from)!.name} → ${current.items.get(to)!.name}`
+    const source = current.items.get(from)!
+    const target = current.items.get(to)!
+    const title = `${source.name} → ${target.name}`
     const description = flowDescriptions([edge])
       .map(({ label }) => label)
       .join(', ')
@@ -252,7 +273,7 @@ export const buildDiagramElements = ({
         source: from,
         target: to,
         type: 'relation',
-        zIndex: diagramLayers.edge,
+        zIndex: edgeLayer,
         ariaRole: 'button',
         focusable: !retiring,
         ariaLabel: `${title}, ${relationNames[kind]}, ${description}, ${countLabel(originals.length, 'connection')}`,
@@ -279,6 +300,7 @@ export const buildDiagramElements = ({
           retiring,
           opacity: motion?.edgeOpacity.get(index),
           route,
+          cover: edgeCover(route, source, target, groupCovers),
           underlay: inferred ? undefined : paint.underlay,
           stream: inferred ? undefined : paint.stream,
           wireClassName: clsx(styles.wire, selected && styles.selectedWire),

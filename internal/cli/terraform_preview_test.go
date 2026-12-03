@@ -145,4 +145,14 @@ esac
 			t.Fatal("failed Terraform preview replaced a report")
 		}
 	}
+
+	write("cost-plan.json", terraformCostPlan)
+	t.Setenv("LAYTRACE_TEST_FIXTURE", "cost-plan.json")
+	t.Setenv("PLAN_EXIT", "2")
+	t.Setenv("SHOW_MODE", "")
+	t.Setenv("GRAPH_MODE", "")
+	stderr.Reset()
+	checkTerraformCostReport(t, cli, &stderr, "preview", "--no-open")
+	assertPreviewStages(t, stderr.String(), 6, append(stages[:4], "Estimating costs", "Saving the report")...)
+	checkPrivate()
 }

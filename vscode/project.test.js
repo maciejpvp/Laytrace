@@ -107,7 +107,7 @@ test('builds preview arguments and sends existing assumptions to the CLI for val
   assert.deepEqual((await previewInvocation(root, 'aws-cdk', false, true)).args, ['preview', '--provider=aws-cdk', '--no-open']);
 });
 
-test('recognizes Terraform project files and builds preview arguments without AWS cost flags', async t => {
+test('recognizes Terraform project files and builds optional AWS cost arguments', async t => {
   const root = await workspace(t);
   const project = path.join(root, 'infra');
   await fs.mkdir(path.join(project, 'directory.tf'), { recursive: true });
@@ -121,10 +121,14 @@ test('recognizes Terraform project files and builds preview arguments without AW
   await fs.writeFile(config, '{}');
   assert.deepEqual(await providersAt(project), ['terraform']);
   assert.equal(await defaultProject(root, config), project);
-  assert.deepEqual(await previewInvocation(project, 'terraform', true, true), {
+  assert.deepEqual(await previewInvocation(project, 'terraform', false, true), {
     args: ['preview', '--provider=terraform', '--no-open'],
     report: path.join(project, 'laytrace.html'),
   });
+  assert.deepEqual((await previewInvocation(project, 'terraform', true, true)).args, [
+    'preview', '--provider=terraform', '--no-open', '--costs', '--cost-assumptions',
+    path.join(project, 'cost-assumptions.json'),
+  ]);
 });
 
 test('copies a project-specific prompt with absolute paths to packaged resources', () => {

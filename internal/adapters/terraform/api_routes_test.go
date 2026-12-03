@@ -178,7 +178,7 @@ func readRoutePlan(t *testing.T, config string, resources []resource, dot string
 	if dot == "" {
 		g, err = read(strings.NewReader(plan), nil)
 	} else {
-		g, err = readPlan(strings.NewReader(plan), strings.NewReader(dot), sources)
+		g, err = readPlan(strings.NewReader(plan), strings.NewReader(dot), sources, nil)
 	}
 	if err != nil {
 		t.Fatal(err)

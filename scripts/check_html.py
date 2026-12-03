@@ -324,8 +324,13 @@ try {
     // An in-flight transition can briefly move cards across the previous routes.
     await wait(320);
     const boxes=[...document.querySelectorAll('[data-item]')].map(item=>{const node=item.closest('.react-flow__node'),matrix=new DOMMatrix(node.style.transform);return {id:item.dataset.item,x:matrix.e,y:matrix.f,w:item.offsetWidth,h:item.offsetHeight};});
+    const layer=element=>Number(getComputedStyle(element).zIndex);
+    const groupLayer=Math.max(-Infinity,...[...document.querySelectorAll('[data-toggle][aria-expanded=true]')].map(toggle=>layer(toggle.closest('.react-flow__node'))));
+    const cardLayer=Math.min(Infinity,...[...document.querySelectorAll('[data-item]:not(.group-header)')].map(item=>layer(item.closest('.react-flow__node'))));
     const ports=new Set();
     for(const edge of document.querySelectorAll('[data-edge]')){
+      const edgeLayer=layer(edge.ownerSVGElement);
+      assert(edgeLayer>groupLayer&&edgeLayer<cardLayer,'A connection is below a group background or above a resource card');
       const wire=edge.querySelector('.wire'),d=wire.getAttribute('d');
       if(edge.getAttribute('aria-hidden')!=='true')
         assert(edge.querySelector('.react-flow__edge-interaction')?.getAttribute('d')===d,'Visible and clickable paths diverged');

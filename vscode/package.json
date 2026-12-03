@@ -2,7 +2,7 @@
   "name": "laytrace-iac",
   "displayName": "Laytrace — Infrastructure Diagrams",
   "icon": "media/icon.png",
-  "description": "Generate interactive diagrams from Pulumi previews, AWS CDK diffs, and Terraform plans. Review infrastructure changes and estimate AWS costs for Pulumi and AWS CDK.",
+  "description": "Review infrastructure changes and estimate AWS costs from Pulumi previews, AWS CDK diffs, and Terraform plans.",
   "version": "0.0.0",
   "publisher": "maciejpvp",
   "license": "MIT",

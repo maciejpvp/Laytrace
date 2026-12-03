@@ -27,9 +27,6 @@ func (Adapter) PreviewStages(bool) []string {
 }
 
 func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
-	if inventory != nil {
-		return graph.Graph{}, errors.New("Terraform plans do not support --costs")
-	}
 	if advance != nil {
 		advance()
 	}
@@ -91,7 +88,7 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 		return graph.Graph{}, preview.CommandError(ctx, err, "Terraform graph",
 			"Check that the Terraform workspace and its provider plugins are initialized.", "")
 	}
-	g, err := readPlan(result, bytes.NewReader(dependencies), readPreviewSources("."))
+	g, err := readPlan(result, bytes.NewReader(dependencies), readPreviewSources("."), inventory)
 	if err != nil {
 		return graph.Graph{}, fmt.Errorf("cannot read Terraform preview result: %w", err)
 	}

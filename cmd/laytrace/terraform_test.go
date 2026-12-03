@@ -68,17 +68,9 @@ func TestTerraformReports(t *testing.T) {
 		t.Fatalf("unexpected Terraform query: %v: %s", err, output)
 	}
 
-	for _, test := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"preview", "--provider=terraform", "--no-open", "--output", htmlPath, "--costs"}, "do not support --costs"},
-		{[]string{"render", "--provider=terraform", "--input", fixture, "--output", htmlPath, "--costs"}, "do not support --costs"},
-		{[]string{"graph", "--provider=terraform", "--input", fixture, "--input", fixture, "--output", graphPath}, "expected a Terraform dependency graph"},
-	} {
-		if output, err := run(test.args...); err == nil || !bytes.Contains(output, []byte(test.want)) {
-			t.Fatalf("%s: expected %q: %v: %s", test.args[0], test.want, err, output)
-		}
+	if output, err := run("graph", "--provider=terraform", "--input", fixture, "--input", fixture, "--output", graphPath); err == nil ||
+		!bytes.Contains(output, []byte("expected a Terraform dependency graph")) {
+		t.Fatalf("expected a Terraform dependency graph error: %v: %s", err, output)
 	}
 	if output, err := run("graph", "--provider=terraform", "--input", fixture, "--input", "../../testdata/terraform/shop.plan.dot", "--output", graphPath); err != nil {
 		t.Fatalf("graph with Terraform dependencies: %v: %s", err, output)
