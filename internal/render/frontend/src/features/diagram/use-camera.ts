@@ -6,6 +6,7 @@ import type { DiagramNode, DiagramRelation } from './diagram-elements'
 
 import { useCallback, useRef } from 'react'
 import { motionPresets, navigationDuration } from '../../lib/motion'
+import { CARD, GROUP_HEADER_HEIGHT } from './layout/dimensions'
 export const cameraConfig = {
   mobileMaxWidth: 620,
   mobileInitialWidth: 520,
@@ -102,15 +103,38 @@ export const useCamera = (
     flow.current.zoomTo(Math.min(cameraConfig.maxZoom, Math.max(cameraConfig.minZoom, zoom)), viewportMotion())
   }
 
-  const center = (position: Position, expanded: boolean) => {
-    if (!flow.current || !stage.current) return
-    const width = stage.current.clientWidth
-    const zoom = Math.max(flow.current.getZoom(), width / Math.max(cameraConfig.minimumCenterWidth, width))
-    flow.current.setCenter(
-      position.x + position.width / 2,
-      position.y + (expanded ? 24 : position.height / 2),
-      { zoom, ...viewportMotion() },
-    )
+  const center = (position: Position, expanded: boolean, panel?: HTMLElement | null) => {
+    const canvas = stage.current
+    const instance = flow.current
+    if (!instance || !canvas) return
+    const x = position.x + position.width / 2
+    const y = position.y + (expanded ? 24 : position.height / 2)
+    const zoomFor = (width: number) => Math.max(instance.getZoom(), width / Math.max(cameraConfig.minimumCenterWidth, width))
+    if (!panel) {
+      instance.setCenter(x, y, { zoom: zoomFor(canvas.clientWidth), ...viewportMotion() })
+      return
+    }
+
+    const viewport = canvas.getBoundingClientRect()
+    const inspector = canvas.parentElement?.querySelector<HTMLElement>('#inspector')
+    const dock = inspector?.closest('.report-inspector-slot')
+    // Measure the inspector's full width while its dock is opening.
+    const width = inspector && dock && getComputedStyle(dock).position !== 'absolute'
+      ? canvas.parentElement!.clientWidth - inspector.offsetWidth
+      : viewport.width
+    let zoom = zoomFor(width)
+    let coveredTop = 0
+    const bounds = panel.getBoundingClientRect()
+    const cardHalfWidth = Math.min(position.width, CARD.width) * zoom / 2
+    if (bounds.right > viewport.left + width / 2 - cardHalfWidth) {
+      coveredTop = bounds.bottom - viewport.top
+      const height = expanded ? GROUP_HEADER_HEIGHT : position.height
+      zoom = Math.min(zoom, Math.max(cameraConfig.minZoom, (viewport.height - coveredTop - 16) / height))
+    }
+    const next = { x: width / 2 - x * zoom, y: (viewport.height + coveredTop) / 2 - y * zoom, zoom }
+    const motion = viewportMotion()
+    instance.setViewport(next, motion)
+    if (!motion.duration) showZoom(null, next)
   }
 
   return { fit, frameWorkflow, zoom, center, init, showZoom, flow }

@@ -20,7 +20,7 @@ import { activeEdges, buildHierarchy, collapsedServiceAncestor, defaultTopology,
 
 const diagramElement = (
   root: HTMLElement | null,
-  field: 'item' | 'toggle' | 'edge-id',
+  field: 'item' | 'toggle' | 'edge-id' | 'change-resource',
   value: string,
 ) => {
   if (!root) return
@@ -68,13 +68,18 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   const stage = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const zoomLabel = useRef<HTMLOutputElement>(null)
-  const reveal = useRef<string | null>(null)
+  const reveal = useRef<{ id: string; fromChanges?: boolean } | null>(null)
   const toggleFocus = useRef<string | null>(null)
   const layoutAnchor = useRef<string | null>(null)
   const restoreOrigin = useRef<InspectorOrigin | null>(null)
   const findOpener = (origin: InspectorOrigin | null) => {
-    if (typeof origin !== 'string')
-      return origin && diagramElement(stage.current, 'edge-id', origin.edge)
+    if (origin && typeof origin !== 'string') {
+      if ('edge' in origin) return diagramElement(stage.current, 'edge-id', origin.edge)
+      const row = diagramElement(stage.current, 'change-resource', origin.changeResource)
+      if (row?.getClientRects().length) return row
+      origin = origin.changeResource
+    }
+    if (origin === null) return
     const item = tree.resourceItems.get(origin) ?? tree.items.get(origin)
     const collapsed = collapsedServiceAncestor(item, expanded)
     const opener = diagramElement(stage.current, 'item', collapsed?.id ?? origin)
@@ -142,10 +147,11 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     fittedPath.current = activePath
     fittedScope.current = isolatedScope
     if (reveal.current) {
-      const id = reveal.current
+      const { id, fromChanges } = reveal.current
       reveal.current = null
       const position = scene.layout.positions.get(id)
-      if (position) camera.center(position, scene.current.items.get(id)?.expanded ?? false)
+      const panel = fromChanges ? stage.current?.querySelector<HTMLElement>('#change-summary') : undefined
+      if (position) camera.center(position, scene.current.items.get(id)?.expanded ?? false, panel)
     }
     if (toggleFocus.current) {
       diagramElement(stage.current, 'toggle', toggleFocus.current)?.focus({ preventScroll: true })
@@ -181,7 +187,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     const group = collapsedServiceAncestor(item, next)
     if (target === tree && group && !current.items.has(itemId))
       layoutAnchor.current = group.id
-    reveal.current = center ? itemId : null
+    reveal.current = center ? { id: itemId } : null
     if (target !== tree) setMode('infra')
     if (next.size !== alreadyExpanded.size)
       setExpansions((previous) => ({ ...previous, [key]: next }))
@@ -198,6 +204,20 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     const page = resourcePage(item, tree.edges)
     if (trigger) inspector.navigate(page, trigger)
     else inspector.open(page, item.id)
+  }
+
+  const openChangedResource = (id: string) => {
+    cancelPointerOpen()
+    if (selection?.item?.node?.id === id) {
+      inspector.close()
+      return
+    }
+    const item = revealOnDiagram(id)
+    if (!item) return
+    reveal.current = { id: item.id, fromChanges: true }
+    setDetailsViewId(undefined)
+    setIsolatedId(undefined)
+    open(resourcePage(item, tree.edges), { changeResource: id })
   }
 
   const sceneTree = scene?.tree
@@ -249,6 +269,11 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
       layoutFailed,
       isEmpty: graph.nodes.length === 0,
       noFlow: !activePath && graph.nodes.length > 0 && mode === 'flow' && !tree.flowIDs.size,
+      resourceChanges: {
+        available: infra.resourceItems,
+        selected: (pendingItem ?? selection)?.item?.node?.id,
+        onResource: openChangedResource,
+      },
       canvas: scene && {
         flow: camera.flow,
         init: camera.init,

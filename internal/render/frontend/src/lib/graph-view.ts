@@ -22,13 +22,25 @@ export const countLabel = (count: number, word: string) => `${count} ${word}${co
 export const serviceIconSrc = (service: Service | null | undefined, icons: ServiceIcons) =>
   service?.icon && Object.hasOwn(icons, service.icon) ? icons[service.icon] : undefined
 
-const changesByStatus = (nodes: Iterable<Resource | undefined>) => {
+export const changesByStatus = (nodes: Iterable<Resource | undefined>) => {
   const counts = new Map<Change, number>()
   for (const node of nodes) {
     const change = node?.change ?? 'unchanged'
     counts.set(change, (counts.get(change) || 0) + 1)
   }
   return counts
+}
+
+export const shortResourceType = ({ type, provider, service }: Pick<Resource, 'type' | 'provider' | 'service'>) => {
+  let name = type.split(/[:/]/).at(-1) || type
+  for (const prefix of [provider, service?.replaceAll('-', '_')]) {
+    if (prefix && name.startsWith(prefix + '_')) name = name.slice(prefix.length + 1)
+  }
+  return name.replaceAll('_', ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/\bapi\b/gi, 'API')
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
 }
 
 const formatChanges = (counts: ReadonlyMap<Change, number>, compact = false) =>

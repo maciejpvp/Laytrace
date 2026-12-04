@@ -11,7 +11,7 @@ type PageState = {
 
 export type InspectorPage = PageState & ({ item: HierarchyItem; links: GraphEdge[] } | { item?: undefined })
 
-export type InspectorOrigin = string | { edge: string }
+export type InspectorOrigin = string | { edge: string } | { changeResource: string }
 export type OpenResource = (id: string, trigger?: HTMLButtonElement) => void
 export type OpenRelation = (edge: GraphEdge, trigger: HTMLButtonElement) => void
 

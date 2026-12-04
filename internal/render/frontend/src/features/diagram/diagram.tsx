@@ -21,6 +21,7 @@ type DiagramProps = {
   layoutFailed: boolean
   legend: ComponentProps<typeof ConnectionLegend>
   canvas?: ComponentProps<typeof DiagramCanvas>
+  resourceChanges: Pick<ComponentProps<typeof ChangeSummary>, 'available' | 'selected' | 'onResource'>
   toolbar: Omit<ComponentProps<typeof Toolbar>, 'setTopology' | 'onClearWorkflow' | 'costControl' | 'inert'>
   mapControls: ComponentProps<typeof MapControls>
   onTopologyChange: (side: Topology) => void
@@ -42,7 +43,7 @@ const stageStyles = {
 const MemoizedDiagramCanvas = memo(DiagramCanvas)
 
 export function Diagram({
-  stage, isEmpty, noFlow, layoutFailed, legend, canvas, toolbar, mapControls,
+  stage, isEmpty, noFlow, layoutFailed, legend, canvas, resourceChanges, toolbar, mapControls,
   onTopologyChange, onClearWorkflow, inspector, inspectorModal, costs, costControl, costMaximized,
 }: DiagramProps) {
   const [hoveredResource, setHoveredResource] = useState<string>()
@@ -61,7 +62,7 @@ export function Diagram({
         <Box as="main" id="stage" aria-label="Interactive infrastructure diagram" className={stageStyles.stage} inert={inspectorModal} {...stage}>
           {canvas && <MemoizedDiagramCanvas {...canvas} hoveredItem={hoveredItem} />}
           <ChangeSummary resources={toolbar.report.nodes} icons={toolbar.icons}
-            representatives={representatives} onHover={setHoveredResource} onItem={canvas?.onItem} />
+            onHover={setHoveredResource} {...resourceChanges} />
           <AnimatePresence initial={false}>
             {(layoutFailed || isEmpty || noFlow) && (
               <m.p key={layoutFailed ? 'layout-error' : emptyMessage}
