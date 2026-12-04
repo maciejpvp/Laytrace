@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { layoutDiagram } from '../src/features/diagram/layout/elk-layout.ts'
 import { roundedRoute } from '../src/features/diagram/layout/layout-model.ts'
+import { crossingGaps, routeBoxes, routeTraffic } from '../src/features/diagram/layout/route-traffic.ts'
 import { buildHierarchy, projectGraph } from '../src/lib/graph-projection.ts'
 import { GROUP_HEADER_HEIGHT } from '../src/features/diagram/layout/dimensions.ts'
 
@@ -106,6 +107,72 @@ test('parallel connections have separate ports, routes and labels', async () => 
     new Set(routes.map((route) => route.label?.text)),
     new Set(['triggers', 'connects_to', 'depends_on']),
   )
+  const wires = routeBoxes(routes)
+  for (const { label } of routes) {
+    const { left, top } = label!.style
+    const width = measureText(label!.text)
+    assert.ok(wires.every((wire) =>
+      left >= wire.x + wire.width || left + width <= wire.x ||
+      top >= wire.y + wire.height || top + 16 <= wire.y,
+    ), 'Caption covers a wire')
+  }
+})
+
+test('reroutes an avoidable crossing in both layout directions', async () => {
+  const view = createView({
+    nodes: ['a', 'b', 'c', 'd', 'e'].map((id) => node(id)),
+    edges: [
+      edge('a', 'd'), edge('a', 'e'), edge('b', 'd'),
+      edge('b', 'e'), edge('e', 'c'), edge('d', 'c'),
+    ],
+  })
+  for (const direction of ['RIGHT', 'DOWN'] as const) {
+    const result = await layoutDiagram(view, measureText, direction)
+    assertClearRoutes(view, result)
+    const { layout, routes } = result
+    const traffic = routeTraffic(routes)
+    const ports = new Set<string>()
+    for (const [index, route] of routes.entries()) {
+      assert.deepEqual(traffic.score(index, route!).slice(0, 2), [0, 0])
+      const { from, to } = view.edges[index]
+      for (const [id, point] of [[from, route!.points[0]], [to, route!.points.at(-1)!]] as const) {
+        const key = JSON.stringify([id, point])
+        assert.ok(!ports.has(key), 'Routes share a port')
+        ports.add(key)
+      }
+      for (const { x, y } of route!.points) {
+        assert.ok(x >= layout.left! && x <= layout.left! + layout.width)
+        assert.ok(y >= layout.top! && y <= layout.top! + layout.height)
+      }
+    }
+  }
+})
+
+test('marks remaining crossings in a dense graph and keeps every connection', async () => {
+  const sources = ['a', 'b', 'c'], targets = ['d', 'e', 'f']
+  const view = createView({
+    nodes: [...sources, ...targets].map((id) => node(id)),
+    edges: sources.flatMap((from) => targets.map((to) => edge(from, to))),
+  })
+  const result = await layoutDiagram(view, measureText)
+  assertClearRoutes(view, result)
+  assert.ok(crossingGaps(view.edges, result.routes).size > 0)
+})
+
+test('gives the gap to the lower priority wire and keeps it away from arrowheads', () => {
+  const view = createView({
+    nodes: ['horizontal', 'vertical', 'end'].map((id) => node(id)),
+    edges: [edge('horizontal', 'end', 'depends_on'), edge('vertical', 'end', 'triggers')],
+  })
+  const horizontal = view.edges.findIndex(({ from }) => from === 'horizontal')
+  const routes = view.edges.map(({ from }) => from === 'horizontal'
+    ? { points: [{ x: 0, y: 40 }, { x: 80, y: 40 }], d: 'M0 40 H80' }
+    : { points: [{ x: 40, y: 0 }, { x: 40, y: 80 }], d: 'M40 0 V80' })
+  assert.deepEqual([...crossingGaps(view.edges, routes).keys()], [horizontal])
+  routes[horizontal] = { points: [{ x: 0, y: 40 }, { x: 43, y: 40 }], d: 'M0 40 H43' }
+  assert.deepEqual([...crossingGaps(view.edges, routes).keys()], [1 - horizontal])
+  routes[1 - horizontal] = { points: [{ x: 40, y: 0 }, { x: 40, y: 43 }], d: 'M40 0 V43' }
+  assert.equal(crossingGaps(view.edges, routes).size, 0)
 })
 
 test('empty graph has no positions or routes', async () => {

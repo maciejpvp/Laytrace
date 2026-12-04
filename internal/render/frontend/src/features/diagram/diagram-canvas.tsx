@@ -1,12 +1,14 @@
 import type { EdgeProps, ReactFlowProps } from '@xyflow/react'
 import { ReactFlow, useViewportStore } from '@xyflow/react'
-import { useId } from 'react'
+import { useId, useMemo } from 'react'
 import { cn } from '../../lib/utils'
 import { Text } from '../../ui/text'
 import type { DiagramElementsOptions, DiagramNode, DiagramRelation } from './diagram-elements'
 import { buildDiagramElements } from './diagram-elements'
 import { FlowPath } from './flow-path'
+import { routePaintBounds } from './layout/edge-cover'
 import { roundedRoute } from './layout/layout-model.ts'
+import { crossingGaps } from './layout/route-traffic'
 import { routeLayers, routeVisibility } from './layout/route-visibility'
 import { DiagramItem } from './resource-card'
 import { cameraConfig } from './use-camera'
@@ -34,7 +36,10 @@ type DiagramCanvasProps = DiagramElementsOptions & {
 }
 
 export function DiagramCanvas(props: DiagramCanvasProps) {
-  const { nodes, edges, onEdgeClick, dense } = buildDiagramElements(props)
+  const { current, routes, motion, dragging } = props.scene
+  const gaps = useMemo(() => motion || dragging ? undefined : crossingGaps(current.edges, routes),
+    [current.edges, routes, motion, dragging])
+  const { nodes, edges, onEdgeClick, dense } = buildDiagramElements(props, gaps)
 
   return (
     <ReactFlow<DiagramNode, DiagramRelation>
@@ -63,14 +68,15 @@ function DiagramEdge({ id, data, style, markerEnd, interactionWidth }: EdgeProps
       : 0,
   )
   if (!data) return null
-  const { route, cover } = data
+  const { route, cover, gaps } = data
+  const bounds = cover?.bounds ?? (gaps && routePaintBounds(route))
   return (
-    <g opacity={data.opacity} pointerEvents={data.retiring ? 'none' : undefined} mask={cover && `url(#${coverId})`}>
-      {cover && (
+    <g opacity={data.opacity} pointerEvents={data.retiring ? 'none' : undefined} mask={bounds && `url(#${coverId})`}>
+      {bounds && (
         <defs>
-          <mask id={coverId} maskUnits="userSpaceOnUse" {...cover.bounds}>
-            <rect {...cover.bounds} fill="white" />
-            {cover.groups.map(({ id, bounds, opacity, clipPath }) => (
+          <mask id={coverId} maskUnits="userSpaceOnUse" {...bounds}>
+            <rect {...bounds} fill="white" />
+            {cover?.groups.map(({ id, bounds, opacity, clipPath }) => (
               <rect
                 key={id}
                 {...bounds}
@@ -79,6 +85,7 @@ function DiagramEdge({ id, data, style, markerEnd, interactionWidth }: EdgeProps
                 fillOpacity={0.9 * (opacity ?? 1)}
               />
             ))}
+            {gaps?.map((gap) => <rect key={`${gap.x},${gap.y}`} {...gap} fill="black" />)}
           </mask>
         </defs>
       )}
@@ -93,7 +100,11 @@ function DiagramEdge({ id, data, style, markerEnd, interactionWidth }: EdgeProps
         stream={visible & routeLayers.paint ? data.stream : undefined}
         overlay={
           Boolean(visible & routeLayers.label) && route.label && (
-            <Text className={data.labelClassName} data-edge-label={data.index} style={{ ...route.label.style, opacity: data.opacity }}>
+            <Text
+              className={data.labelClassName}
+              data-edge-label={data.index}
+              style={{ ...route.label.style, opacity: data.opacity, zIndex: data.labelLayer }}
+            >
               {route.label.text}
             </Text>
           )

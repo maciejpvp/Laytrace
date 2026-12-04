@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildHierarchy, projectGraph } from '../src/lib/graph-projection.ts'
 import { layoutDiagram } from '../src/features/diagram/layout/elk-layout.ts'
+import { crossingGaps, routeTraffic } from '../src/features/diagram/layout/route-traffic.ts'
 import { canPlace, motionFrame, moveCard, placementKey, positionScene, revealInPlace, translateScene } from '../src/features/diagram/layout/scene-motion.ts'
 import type { Graph } from '../src/lib/graph.types.ts'
 import type { Scene } from '../src/features/diagram/layout/layout-model.ts'
@@ -22,6 +23,15 @@ const scene = async (expanded: Set<string>, resourceId?: string): Promise<Scene>
   return { ...await layoutDiagram(current, measure), current, tree }
 }
 
+const assertSeparateRoutes = ({ current, routes }: Scene) => {
+  const traffic = routeTraffic(routes)
+  for (const [index, route] of routes.entries()) {
+    assert.ok(route)
+    assert.deepEqual(traffic.score(index, route).slice(0, 2), [0, 0])
+  }
+  assert.equal(crossingGaps(current.edges, routes).size, 0)
+}
+
 test('a revealed resource slides out from its collapsed service card', async () => {
   const closed = await scene(tree.initialExpanded)
   const view = projectGraph(tree, 'infra', new Set(), tree.initialExpanded, 'b')
@@ -30,7 +40,7 @@ test('a revealed resource slides out from its collapsed service card', async () 
   const groupBox = closed.layout.positions.get(group)!
   for (const [id, position] of closed.layout.positions)
     assert.deepEqual(revealed.layout.positions.get(id), position)
-  assert.ok(revealed.routes.every(Boolean))
+  assertSeparateRoutes(revealed)
   const firstFrame = motionFrame(closed, revealed, 0)
   const childBox = firstFrame.layout.positions.get('b')!
   assert.equal(childBox.x, groupBox.x)
@@ -83,6 +93,6 @@ test('manual placement follows the port, rejects collisions and reapplies a save
   const saved = new Map([[placementKey('a', parent), { x: point.x - owner.x, y: point.y - owner.y }]])
   const manuallyPlaced = positionScene(auto, saved, measure)
   assert.equal(manuallyPlaced.layout.positions.get('a')!.x, point.x)
-  assert.ok(manuallyPlaced.routes.every(Boolean))
+  assertSeparateRoutes(manuallyPlaced)
   assert.equal(positionScene(await scene(new Set(tree.items.keys())), saved, measure).layout.positions.get('a')!.x, point.x)
 })

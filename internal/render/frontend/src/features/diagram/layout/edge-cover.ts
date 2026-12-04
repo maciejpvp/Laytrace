@@ -15,6 +15,20 @@ export type EdgeCover = { bounds: Box; groups: GroupCover[] }
 // Include corner curves, stroke decorations, and the arrowhead.
 const paintPadding = 16
 
+export function routePaintBounds({ points }: Route): Box {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+  for (const { x, y } of points) {
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x)
+    bottom = Math.max(bottom, y)
+  }
+  return {
+    x: left - paintPadding, y: top - paintPadding,
+    width: right - left + 2 * paintPadding, height: bottom - top + 2 * paintPadding,
+  }
+}
+
 const intersects = (box: Box, left: number, top: number, right: number, bottom: number) =>
   right >= box.x && left <= box.x + box.width && bottom >= box.y && top <= box.y + box.height
 
@@ -43,12 +57,5 @@ export function edgeCover(
     segments.some(({ left, top, right, bottom }) => intersects(bounds, left, top, right, bottom)))
   if (!crossed.length) return
 
-  let x = Infinity, y = Infinity, rightmost = -Infinity, bottommost = -Infinity
-  for (const { left, top, right, bottom } of segments) {
-    x = Math.min(x, left)
-    y = Math.min(y, top)
-    rightmost = Math.max(rightmost, right)
-    bottommost = Math.max(bottommost, bottom)
-  }
-  return { bounds: { x, y, width: rightmost - x, height: bottommost - y }, groups: crossed }
+  return { bounds: routePaintBounds(route), groups: crossed }
 }

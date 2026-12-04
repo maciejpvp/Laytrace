@@ -6,16 +6,16 @@ import { CARD, GROUP_HEADER_HEIGHT, edgeCaptionHeight, edgeCaptionPadding } from
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { edgeCaption, isFlow } from '../../../lib/graph-projection.ts'
 import { flowStages } from '../../../lib/flow-stages.ts'
-import { routeEdges } from './positioned-routing.ts'
-import { labelRoutes } from './scene-motion.ts'
+import { routeEdges, simplifyRoute } from './positioned-routing.ts'
+import { labelRoutes, layoutBounds } from './scene-motion.ts'
 
 const elkSpacing = {
-  'elk.spacing.nodeNode': '20',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '28',
-  'elk.spacing.edgeEdge': '8',
-  'elk.layered.spacing.edgeEdgeBetweenLayers': '8',
-  'elk.spacing.edgeNode': '8',
-  'elk.spacing.portPort': '14',
+  'elk.spacing.nodeNode': '36',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '52',
+  'elk.spacing.edgeEdge': '14',
+  'elk.layered.spacing.edgeEdgeBetweenLayers': '14',
+  'elk.spacing.edgeNode': '14',
+  'elk.spacing.portPort': '16',
 }
 
 const elkOptions = {
@@ -31,7 +31,7 @@ const elkOptions = {
 
 const elkGroupOptions = {
   ...elkSpacing,
-  'elk.padding': `[top=${GROUP_HEADER_HEIGHT + 20},left=20,bottom=20,right=20]`,
+  'elk.padding': `[top=${GROUP_HEADER_HEIGHT + 28},left=28,bottom=28,right=28]`,
 }
 
 const elk = new ELK()
@@ -55,23 +55,25 @@ const toRoute = (edge: ElkExtendedEdge, text: string, reversed: boolean): Route 
   let section = sections.find((entry) => !entry.incomingSections?.length)
   if (!section) return null
 
-  const points: ElkPoint[] = []
+  const raw: ElkPoint[] = []
   const byId = new Map(sections.map((entry) => [entry.id, entry]))
   while (section) {
     for (const point of [section.startPoint, ...(section.bendPoints ?? []), section.endPoint]) {
       const next = toPoint(point)
-      const previous = points.at(-1)
-      if (!previous || !samePoint(previous, next)) points.push(next)
+      const previous = raw.at(-1)
+      if (!previous || !samePoint(previous, next)) raw.push(next)
     }
     const next: string | undefined = section.outgoingSections?.[0]
     section = next ? byId.get(next) : undefined
   }
   if (
-    points.length < 2 ||
-    points.slice(1).some((point, index) => point.x !== points[index].x && point.y !== points[index].y)
+    raw.length < 2 ||
+    raw.slice(1).some((point, index) => point.x !== raw[index].x && point.y !== raw[index].y)
   )
     return null
 
+  const points = simplifyRoute(raw)
+  if (points.length < 2) return null
   if (reversed) points.reverse()
   const d = points
     .map((point, index) => {
@@ -167,14 +169,12 @@ export const layoutDiagram = async (
   }
   result.children?.forEach((node) => place(node, 0))
 
-  let routes = Array<Route | null>(view.edges.length).fill(null)
+  const retained = Array<Route | null>(view.edges.length).fill(null)
   for (const edge of result.edges ?? []) {
     const index = Number(edge.id)
-    routes[index] = toRoute(edge, captions[index], reversed.has(index))
+    retained[index] = toRoute(edge, captions[index], reversed.has(index))
   }
-  const layout = { positions, width: result.width ?? 0, height: result.height ?? 0 }
-  const missing = routes.some((route) => !route)
-  if (missing) routes = routeEdges(view, layout, routes, true)
-  if (missing || deferredLabels) routes = labelRoutes(view, layout, routes, measureText)
-  return { layout, routes }
+  const routes = routeEdges(view, layoutBounds(positions), retained)
+  const layout = layoutBounds(positions, routes)
+  return { layout, routes: labelRoutes(view, layout, routes, measureText) }
 }

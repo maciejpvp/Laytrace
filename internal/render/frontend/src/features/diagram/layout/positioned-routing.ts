@@ -1,6 +1,8 @@
 import type { GraphView } from '../../../lib/graph.types.ts'
 import type { Layout, Point, Route, Size } from './layout-model.ts'
+import type { Wire } from './route-traffic.ts'
 import { GROUP_HEADER_HEIGHT } from './dimensions.ts'
+import { compareTraffic, LANE_GAP, routeTraffic } from './route-traffic.ts'
 
 type Box = Point & Size
 type Obstacle = Box & { id: string }
@@ -11,10 +13,9 @@ type SegmentCost = (a: Point, b: Point) => number
 
 const ROUTE_GAP = 8,
   PORT_LENGTH = 10,
-  PORT_SPACING = 14,
+  PORT_SPACING = 16,
   PORT_INSET = 12,
-  BEND_COST = 24,
-  CROSSING_COST = 384
+  BEND_COST = 24
 function crosses(a: Point, b: Point, box: Box) {
   if (a.y === b.y)
     return (
@@ -94,7 +95,7 @@ function portsFor(
   layout: Layout,
   id: string,
   obstacles: Obstacle[],
-  occupied: Set<string>,
+  occupied: ReadonlyMap<string, number>,
   degree: number,
 ) {
   const box = layout.positions.get(id)!,
@@ -155,7 +156,7 @@ class RouteQueue {
     return first
   }
 }
-function simplify(points: Point[]) {
+export function simplifyRoute(points: Point[]) {
   const result: Point[] = []
   for (const p of points) {
     const last = result.at(-1),
@@ -207,7 +208,8 @@ function routeEdge(
   obstacles: ReturnType<typeof routingObstacles>,
   starts: Port[],
   goals: Port[],
-  trafficCost?: SegmentCost,
+  trafficCost: SegmentCost,
+  tracks?: Record<Axis, number[]>,
 ) {
   if (!starts.length || !goals.length) return null
   const coordinates = (axis: Axis) =>
@@ -216,6 +218,7 @@ function routeEdge(
         ...obstacles.coordinates(axis),
         ...starts.map((port) => port.stub[axis]),
         ...goals.map((port) => port.stub[axis]),
+        ...(tracks?.[axis] ?? []),
       ]),
     ].sort((a, b) => a - b)
   const xs = coordinates('x'),
@@ -225,6 +228,8 @@ function routeEdge(
     point = (i: number) => ({ x: xs[i % width], y: ys[Math.floor(i / width)] })
   const goalAt = new Map(goals.map((p) => [index(p.stub), p])),
     size = xs.length * ys.length * 2
+  // shortcut: bound optional reroutes on dense graphs, keep the current path when the search runs out.
+  if (tracks && size > 200_000) return null
   const distance = new Float64Array(size).fill(Infinity),
     parent = new Int32Array(size).fill(-1),
     roots = new Map<number, Port>(),
@@ -244,10 +249,12 @@ function routeEdge(
   }
   let best = null,
     bestCost = Infinity
+  let expanded = 0
   while (queue.values.length) {
     const entry = queue.pop()
     if (entry.score >= bestCost) break
     if (entry.cost !== distance[entry.state]) continue
+    if (tracks && expanded++ === 1200) break
     const state = entry.state,
       i = state >> 1,
       axis = state % 2,
@@ -302,75 +309,43 @@ function routeEdge(
   }
   const start = roots.get(state)!
   reverse.push(start.stub)
-  return svgRoute(simplify([start.point, ...reverse.reverse(), best.goal.point]))
-}
-function routingTraffic() {
-  type Line = { position: number; low: number; high: number }
-  const lines: Record<Axis, Line[]> = { x: [], y: [] }
-  const shared = { x: new Map<number, Line[]>(), y: new Map<number, Line[]>() }
-  const add = ({ points }: Route) => {
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1],
-        b = points[i],
-        axis = a.x === b.x ? 'x' : 'y'
-      const normal = axis === 'x' ? 'y' : 'x'
-      const line = {
-        position: a[axis],
-        low: Math.min(a[normal], b[normal]),
-        high: Math.max(a[normal], b[normal]),
-      }
-      lines[axis].push(line)
-      if (!shared[axis].has(line.position)) shared[axis].set(line.position, [])
-      shared[axis].get(line.position)!.push(line)
-    }
-  }
-  const cost = (a: Point, b: Point) => {
-    const axis = a.x === b.x ? 'x' : 'y',
-      normal = axis === 'x' ? 'y' : 'x'
-    const position = a[axis],
-      low = Math.min(a[normal], b[normal]),
-      high = Math.max(a[normal], b[normal])
-    let total = 0
-    for (const line of shared[axis].get(position) ?? [])
-      total += 3 * Math.max(0, Math.min(high, line.high) - Math.max(low, line.low))
-    for (const line of lines[normal])
-      if (line.position >= low && line.position < high && position > line.low && position < line.high)
-        total += CROSSING_COST
-    return total
-  }
-  return { add, cost }
+  return svgRoute(simplifyRoute([start.point, ...reverse.reverse(), best.goal.point]))
 }
 // Reserve both ends so arrowheads never share a landing point with another wire.
 export function routeEdges(
   view: GraphView,
   layout: Layout,
   retained: readonly (Route | null)[] = [],
-  avoidTraffic = false,
 ): (Route | null)[] {
   if (!view.edges.length) return []
+  const routes = view.edges.map((_, index) => retained[index] ?? null)
   const geometry = obstacleGeometry(view, layout)
-  const endpoints = new Map<string, { degree: number; occupied: Set<string>; groups: string[] }>()
-  const traffic = avoidTraffic ? routingTraffic() : null
+  const endpoints = new Map<string, { degree: number; occupied: Map<string, number>; groups: string[] }>()
+  const traffic = routeTraffic(routes)
   for (const { from, to } of view.edges)
     for (const id of [from, to]) {
-      if (!endpoints.has(id))
-        endpoints.set(id, { degree: 0, occupied: new Set(), groups: routingGroups(view, id) })
+      if (!endpoints.has(id)) endpoints.set(id, { degree: 0, occupied: new Map(), groups: routingGroups(view, id) })
       endpoints.get(id)!.degree++
     }
-  for (const [index, route] of retained.entries()) {
-    if (!route) continue
+
+  const reserve = (index: number, route: Route, count: 1 | -1) => {
     const { from, to } = view.edges[index]
-    traffic?.add(route)
-    endpoints.get(from)!.occupied.add(portKey(route.points[0]))
-    endpoints.get(to)!.occupied.add(portKey(route.points.at(-1)!))
+    for (const [id, point] of [[from, route.points[0]], [to, route.points.at(-1)!]] as const) {
+      const { occupied } = endpoints.get(id)!
+      const key = portKey(point)
+      const next = (occupied.get(key) ?? 0) + count
+      if (next === 0) occupied.delete(key)
+      else occupied.set(key, next)
+    }
   }
+  routes.forEach((route, index) => { if (route) reserve(index, route, 1) })
+
   // Reuse the last geometry without retaining a cache for every pair of groups.
   let obstacles: ReturnType<typeof routingObstacles> | undefined
   let previousGroupKey: string | undefined
-  return view.edges.map((edge, index) => {
-    if (retained[index]) return retained[index]
-    const from = endpoints.get(edge.from)!,
-      to = endpoints.get(edge.to)!
+  const findRoute = (index: number, tracks?: Record<Axis, number[]>) => {
+    const edge = view.edges[index]
+    const from = endpoints.get(edge.from)!, to = endpoints.get(edge.to)!
     const groups = [...new Set([...from.groups, ...to.groups])].sort()
     const groupKey = JSON.stringify(groups)
     if (!obstacles || groupKey !== previousGroupKey) {
@@ -379,36 +354,54 @@ export function routeEdges(
     }
     const startSides = portsFor(view, layout, edge.from, obstacles.boxes, from.occupied, from.degree)
     const goalSides = portsFor(view, layout, edge.to, obstacles.boxes, to.occupied, to.degree)
-    const preferred = (sides: Generator<Port, undefined>[]): Port[][] =>
-      sides.map((side) => {
-        const first = side.next().value
-        if (!first) return []
-        const second = traffic ? side.next().value : undefined
-        return second ? [first, second] : [first]
-      })
-    const firstStarts = preferred(startSides),
-      firstGoals = preferred(goalSides)
-    const starts = firstStarts.flat(),
-      goals = firstGoals.flat()
+    const preferred = (sides: Generator<Port, undefined>[]) =>
+      sides.map((side) => [side.next().value, side.next().value].filter((port) => port !== undefined))
+    const firstStarts = preferred(startSides), firstGoals = preferred(goalSides)
+    const starts = firstStarts.flat(), goals = firstGoals.flat()
+    const cost: SegmentCost = (a, b) => traffic.cost(index, a, b)
     const remaining = (sides: Generator<Port, undefined>[], first: Port[][]) =>
       sides.flatMap((side, i) => [...first[i], ...side])
-    const route =
-      straightRoute(obstacles.boxes, starts, goals, traffic?.cost) ||
-      routeEdge(obstacles, starts, goals, traffic?.cost) ||
-      routeEdge(
-        obstacles,
-        remaining(startSides, firstStarts),
-        remaining(goalSides, firstGoals),
-        traffic?.cost,
-      )
-    if (route) {
-      traffic?.add(route)
-      from.occupied.add(portKey(route.points[0]))
-      to.occupied.add(portKey(route.points.at(-1)!))
+    return straightRoute(obstacles.boxes, starts, goals, cost) ??
+      routeEdge(obstacles, starts, goals, cost, tracks) ??
+      (tracks ? null : routeEdge(obstacles, remaining(startSides, firstStarts), remaining(goalSides, firstGoals), cost))
+  }
+
+  const save = (index: number, route: Route) => {
+    routes[index] = route
+    reserve(index, route, 1)
+    traffic.set(index, route)
+  }
+  for (let index = 0; index < routes.length; index++) {
+    if (routes[index]) continue
+    const route = findRoute(index)
+    if (route) save(index, route)
+  }
+
+  const conflicts = routes.flatMap((route, index) => {
+    if (!route) return []
+    const score = traffic.score(index, route)
+    return score.some(Boolean) ? [{ index, score }] : []
+  }).sort((a, b) => compareTraffic(b.score, a.score) || b.index - a.index)
+
+  for (const { index } of conflicts.slice(0, 24)) {
+    const current = routes[index]!
+    const nearby = new Set<Wire>()
+    const score = traffic.score(index, current, nearby)
+    if (!nearby.size) continue
+    const tracks: Record<Axis, number[]> = { x: [], y: [] }
+    for (const { axis, line, low, high } of [...nearby].slice(0, 12)) {
+      tracks[axis].push(line - LANE_GAP, line + LANE_GAP)
+      tracks[axis === 'x' ? 'y' : 'x'].push(low - LANE_GAP, high + LANE_GAP)
     }
-    return route
-  })
+
+    reserve(index, current, -1)
+    const candidate = findRoute(index, tracks)
+    if (candidate && compareTraffic(traffic.score(index, candidate), score) < 0) save(index, candidate)
+    else reserve(index, current, 1)
+  }
+  return routes
 }
+
 function labelIntersects(a: Box, b: Box) {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 }
@@ -421,48 +414,36 @@ export function placeEdgeLabel(points: Point[], width: number, height: number, o
       return { a, b, horizontal: a.y === b.y, length: Math.abs(a.x - b.x) + Math.abs(a.y - b.y) }
     })
     .sort((a, b) => b.length - a.length)
-  for (const fallback of [false, true])
-    for (const segment of segments) {
-      const { a, b, horizontal } = segment,
-        axis = horizontal ? 'x' : 'y',
-        normal = horizontal ? 'y' : 'x',
+  for (const gap of [4, 12, 24])
+    for (const { a, b, horizontal } of segments) {
+      const axis = horizontal ? 'x' : 'y',
         size = horizontal ? width : height,
-        other = horizontal ? height : width
-      const low = Math.min(a[axis], b[axis]),
+        normal = horizontal ? 'y' : 'x',
+        other = horizontal ? height : width,
+        low = Math.min(a[axis], b[axis]),
         high = Math.max(a[axis], b[axis]),
         middle = (low + high) / 2
-      const locations = [
-        middle,
-        ...obstacles.flatMap((box) => [
-          box[axis] - size / 2 - 4,
-          box[axis] + (horizontal ? box.width : box.height) + size / 2 + 4,
-        ]),
-      ]
-        .filter((value) =>
-          segment.length < size ? value === middle : value >= low + size / 2 && value <= high - size / 2,
+
+      for (const near of [a[normal] - gap - other, a[normal] + gap]) {
+        const blockers = obstacles.filter((box) =>
+          box[normal] < near + other && box[normal] + box[horizontal ? 'height' : 'width'] > near &&
+          box[axis] < Math.max(high, middle + size / 2) &&
+          box[axis] + box[horizontal ? 'width' : 'height'] > Math.min(low, middle - size / 2),
         )
-        .sort((x, y) => Math.abs(x - middle) - Math.abs(y - middle))
-      const gaps = fallback
-        ? [
-            ...new Set(
-              obstacles
-                .flatMap((box) => [
-                  a[normal] - box[normal] + 4,
-                  box[normal] + (horizontal ? box.height : box.width) - a[normal] + 4,
-                ])
-                .filter((gap) => gap > 4),
-            ),
-          ].sort((x, y) => x - y)
-        : [4]
-      for (const gap of gaps)
-        for (const location of locations)
-          for (const side of [-1, 1]) {
-            const near = a[normal] + (side < 0 ? -gap - other : gap)
-            const box = horizontal
-              ? { x: location - width / 2, y: near, width, height }
-              : { x: near, y: location - height / 2, width, height }
-            if (!obstacles.some((obstacle) => labelIntersects(box, obstacle))) return box
-          }
+        const centers = [
+          middle,
+          ...blockers.flatMap((box) => [
+            box[axis] - size / 2,
+            box[axis] + box[horizontal ? 'width' : 'height'] + size / 2,
+          ]).filter((value) => value >= low + size / 2 && value <= high - size / 2),
+        ].sort((x, y) => Math.abs(x - middle) - Math.abs(y - middle))
+        for (const center of centers) {
+          const box = horizontal
+            ? { x: center - width / 2, y: near, width, height }
+            : { x: near, y: center - height / 2, width, height }
+          if (!blockers.some((blocker) => labelIntersects(box, blocker))) return box
+        }
+      }
     }
   return null
 }

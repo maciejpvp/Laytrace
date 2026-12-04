@@ -2,6 +2,7 @@ import { edgeCaption } from '../../../lib/graph-projection.ts'
 import type { GraphView, ProjectedEdge } from '../../../lib/graph.types.ts'
 import type { Layout, Point, Position, Route, Scene } from './layout-model.ts'
 import { placeEdgeLabel, routeEdges } from './positioned-routing.ts'
+import { routeBoxes } from './route-traffic.ts'
 
 import { CARD, GROUP_HEADER_HEIGHT, edgeCaptionHeight, edgeCaptionPadding } from './dimensions.ts'
 export const edgeKey = (edge: ProjectedEdge) => JSON.stringify([edge.from, edge.kind, edge.to, edge.state])
@@ -13,7 +14,7 @@ const overlaps = (a: Bounds, b: Bounds, gap = 0) =>
   a.x < b.x + b.width + gap && a.x + a.width + gap > b.x &&
   a.y < b.y + b.height + gap && a.y + a.height + gap > b.y
 
-export const layoutBounds = (positions: Layout['positions']): Layout => {
+export const layoutBounds = (positions: Layout['positions'], routes: readonly (Route | null)[] = []): Layout => {
   if (!positions.size) return { positions, width: 0, height: 0 }
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
   for (const box of positions.values()) {
@@ -22,6 +23,13 @@ export const layoutBounds = (positions: Layout['positions']): Layout => {
     right = Math.max(right, box.x + box.width)
     bottom = Math.max(bottom, box.y + box.height)
   }
+  for (const route of routes)
+    for (const { x, y } of route?.points ?? []) {
+      left = Math.min(left, x)
+      top = Math.min(top, y)
+      right = Math.max(right, x)
+      bottom = Math.max(bottom, y)
+    }
   return { positions, left, top, width: right - left, height: bottom - top }
 }
 
@@ -32,7 +40,7 @@ export const translateScene = (scene: Scene, delta: Point): Scene => {
   ))
   return {
     ...scene,
-    layout: layoutBounds(positions),
+    layout: { ...scene.layout, positions, left: (scene.layout.left ?? 0) + delta.x, top: (scene.layout.top ?? 0) + delta.y },
     routes: scene.routes.map((route) => {
       if (!route) return null
       const points = route.points.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y }))
@@ -80,19 +88,23 @@ export const positionScene = (scene: Scene, saved: ReadonlyMap<string, Point>, m
     moved = true
   }
   if (!moved) return scene
-  const layout = layoutBounds(positions)
-  const routes = routeEdges(scene.current, layout)
+  const routes = routeEdges(scene.current, layoutBounds(positions))
   if (routes.some((route, index) => !route && scene.routes[index])) return scene
+  const layout = layoutBounds(positions, routes)
   return { ...scene, layout, routes: labelRoutes(scene.current, layout, routes, measure) }
 }
 
 export const labelRoutes = (view: GraphView, layout: Layout, routes: (Route | null)[], measure: (text: string) => number) => {
+  const captions = view.edges.map(edgeCaption)
+  if (!captions.some(Boolean)) return routes
   const obstacles: Bounds[] = [...layout.positions].map(([id, box]) =>
     view.items.get(id)?.expanded ? { ...box, height: GROUP_HEADER_HEIGHT } : box,
   )
+  obstacles.push(...routeBoxes(routes))
   return routes.map((route, index) => {
     if (!route) return null
-    const text = edgeCaption(view.edges[index])
+    const text = captions[index]
+    if (!text) return route
     const width = measure(text) + 2 * edgeCaptionPadding
     const height = edgeCaptionHeight + 2 * edgeCaptionPadding
     const old = route.label?.text === text ? {
@@ -100,7 +112,7 @@ export const labelRoutes = (view: GraphView, layout: Layout, routes: (Route | nu
       width, height, depth: 0,
     } : undefined
     const box = old && !obstacles.some((obstacle) => overlaps(old, obstacle)) ? old
-      : text && placeEdgeLabel(route.points, width, height, obstacles)
+      : placeEdgeLabel(route.points, width, height, obstacles)
     if (!box) return { ...route, label: undefined }
     obstacles.push(box)
     return { ...route, label: { text, style: { left: box.x + edgeCaptionPadding, top: box.y + edgeCaptionPadding } } }
@@ -150,7 +162,8 @@ export const revealInPlace = (base: Scene, view: GraphView, id: string, measure:
   })
   let routes = routeEdges(view, layout, retained)
   if (routes.some((route) => !route)) routes = routeEdges(view, layout)
-  return { ...base, current: view, layout, routes: labelRoutes(view, layout, routes, measure) }
+  if (routes.some((route) => !route)) return
+  return { ...base, current: view, layout: layoutBounds(positions, routes), routes: labelRoutes(view, layout, routes, measure) }
 }
 
 // Keep the existing route's bends. Only its leads need extra elbows when a port moves.

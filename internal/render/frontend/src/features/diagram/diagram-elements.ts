@@ -4,7 +4,7 @@ import { clsx } from 'clsx'
 import type { CSSProperties, KeyboardEvent, MouseEvent, RefObject } from 'react'
 import type { GraphEdge, ProjectedItem, ResourcesById, ServiceIcons } from '../../lib/graph.types'
 import type { WorkflowCostShare } from '../costs/workflow-table'
-import type { Route, Scene, Size } from './layout/layout-model'
+import type { Point, Route, Scene, Size } from './layout/layout-model'
 import { flowDescriptions } from '../../lib/graph-projection.ts'
 import { countLabel, relationNames } from '../../lib/graph-view'
 import { activationProps } from './activation-props'
@@ -61,12 +61,14 @@ type RelationData = {
   index: number
   route: Route
   cover?: EdgeCover
+  gaps?: (Point & Size)[]
   dense: boolean
   highlighted: boolean
   wireClassName: string
   underlay?: readonly FlowPaintLayer[]
   stream?: FlowPaintLayer
   labelClassName: string
+  labelLayer: number
   opacity?: number
   retiring: boolean
 }
@@ -113,7 +115,7 @@ export const buildDiagramElements = ({
   canIsolate,
   onEdges,
   toggle,
-}: DiagramElementsOptions) => {
+}: DiagramElementsOptions, gaps: ReadonlyMap<number, (Point & Size)[]> | undefined) => {
   const { current, layout, routes, motion } = scene
   const dense = isDenseScene(scene)
   const related = new Set(selection?.item ? selection.links : selection?.edges)
@@ -301,10 +303,12 @@ export const buildDiagramElements = ({
           opacity: motion?.edgeOpacity.get(index),
           route,
           cover: edgeCover(route, source, target, groupCovers),
+          gaps: gaps?.get(index),
           underlay: inferred ? undefined : paint.underlay,
           stream: inferred ? undefined : paint.stream,
           wireClassName: clsx(styles.wire, selected && styles.selectedWire),
           labelClassName: clsx(styles.edgeLabel, muted && styles.mutedEdge),
+          labelLayer: edgeLayer,
         },
       },
     ]
