@@ -114,27 +114,54 @@ esac
 verify_metadata() {
   case "$channel" in
     apt)
-      curl -fsSL "$base/apt/dists/stable/InRelease" -o "$work/InRelease" &&
-        cmp "$work/InRelease" "$work/repo/apt/dists/stable/InRelease" &&
-        gpgv --keyring "$work/repo/apt/laytrace.gpg" "$work/InRelease"
+      curl -fsSL "$base/apt/dists/stable/InRelease" -o "$work/InRelease" || return 1
+      if ! cmp -s "$work/InRelease" "$work/repo/apt/dists/stable/InRelease"; then
+        echo "Public APT InRelease differs from $branch in $target."
+        return 1
+      fi
+      gpgv --keyring "$work/repo/apt/laytrace.gpg" "$work/InRelease"
       ;;
     rpm)
       for arch in aarch64 x86_64; do
         curl -fsSL "$base/rpm/$arch/repodata/repomd.xml" -o "$work/repomd.xml" &&
-          curl -fsSL "$base/rpm/$arch/repodata/repomd.xml.asc" -o "$work/repomd.xml.asc" &&
-          cmp "$work/repomd.xml" "$work/repo/rpm/$arch/repodata/repomd.xml" &&
-          gpg --batch --verify "$work/repomd.xml.asc" "$work/repomd.xml" || return 1
+          curl -fsSL "$base/rpm/$arch/repodata/repomd.xml.asc" -o "$work/repomd.xml.asc" || return 1
+        if ! cmp -s "$work/repomd.xml" "$work/repo/rpm/$arch/repodata/repomd.xml"; then
+          echo "Public RPM metadata for $arch differs from $branch in $target."
+          return 1
+        fi
+        if ! gpg --batch --verify "$work/repomd.xml.asc" "$work/repomd.xml"; then
+          echo "RPM metadata signature verification failed for $arch."
+          return 1
+        fi
       done
       ;;
   esac
 }
+
+verify_publication() {
+  curl -fsSL "$url" -o "$work/public" || return 1
+  if ! cmp -s "$work/public" "$work/repo/$path"; then
+    if [[ $channel == apt || $channel == rpm ]]; then
+      local published
+      published=$(head -c 80 "$work/public")
+      echo "Expected $version at $url."
+      if [[ $published =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "Pages currently serves $published. Check the deployment in https://github.com/maciejpvp/$target/actions."
+      fi
+    else
+      echo "Public file at $url differs from the generated file for $tag."
+    fi
+    return 1
+  fi
+  verify_metadata
+}
 for attempt in {1..30}; do
-  if curl --fail --silent --location "$url" -o "$work/public" &&
-    cmp -s "$work/public" "$work/repo/$path" && verify_metadata; then
+  if verify_publication >"$work/verification.log" 2>&1; then
     echo "- $channel: $tag ([$channel]($url))" >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
   sleep 10
 done
-echo "::error::$url did not serve $tag within five minutes."
+cat "$work/verification.log"
+echo "::error::Public verification for $channel $tag failed after five minutes. See the failed check above."
 exit 1

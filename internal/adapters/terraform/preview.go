@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"laytrace/internal/adapters/preview"
 	"laytrace/internal/cost"
 	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
+	"laytrace/internal/preview"
 )
 
 func (Adapter) PreviewStages(bool) []string {
