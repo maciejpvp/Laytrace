@@ -12,6 +12,7 @@ import { useSceneMotion } from './use-scene-motion'
 
 export const useDiagramLayout = (tree: Hierarchy, current: GraphView, context: GraphView, liftedId: string | undefined, anchor: RefObject<string | null>, workflow: boolean) => {
   const [result, setResult] = useState<{ current: GraphView; scene?: Scene; fixed?: boolean; workflow?: boolean; failed?: boolean }>()
+  const [attempt, setAttempt] = useState(0)
   const contextScene = useRef<Scene>(undefined)
   const client = useMemo(() => createLayoutClient(() => new LayoutWorker()), [])
   const measureText = useMemo(() => {
@@ -55,8 +56,12 @@ export const useDiagramLayout = (tree: Hierarchy, current: GraphView, context: G
       },
     )
     return () => controller.abort()
-  }, [client, tree, current, context, liftedId, measureText, settled, workflow])
+  }, [attempt, client, tree, current, context, liftedId, measureText, settled, workflow])
 
   const layoutPending = result?.current !== current
-  return { scene, moveCard, layoutPending, layoutFailed: !layoutPending && Boolean(result?.failed) }
+  const retryLayout = () => {
+    setResult(undefined)
+    setAttempt((previous) => previous + 1)
+  }
+  return { scene, moveCard, layoutPending, layoutFailed: !layoutPending && Boolean(result?.failed), retryLayout }
 }

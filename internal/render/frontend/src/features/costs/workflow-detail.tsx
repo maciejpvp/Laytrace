@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DetailSection, DetailSections, Metadata } from '../../components/detail-sections'
+import { DetailSection, DetailSections } from '../../components/detail-sections'
 import type { Topology } from '../../lib/graph.types'
 import { Button } from '../../ui/button'
 import { Checkbox } from '../../ui/checkbox'
@@ -62,30 +62,34 @@ export function WorkflowDetail({ row, current, report, side, onEdit, onGraph, ba
   }
 
   return (
-    <section className="space-y-3" aria-label="Selected workflow">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <h3 className="text-sm font-semibold leading-tight wrap-anywhere">{row.workflow.label}</h3>
-        <div className="flex flex-wrap items-center gap-2">
-          <Label className="flex min-h-8 items-center gap-2 text-xs">
+    <section className="space-y-2" aria-label={`Workflow details for ${row.workflow.label}`}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <h3 className="text-xs font-semibold">Cost breakdown</h3>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Label className="flex min-h-7 items-center gap-1.5 text-xs">
             <Checkbox checked={colorByCost} onCheckedChange={(checked) => setColorByCost(checked === true)} />
             Color graph by cost
           </Label>
-          <Button type="button" size="sm" variant="outline" onClick={onGraph}>Show graph</Button>
+          <Button type="button" size="sm" variant="outline" className="h-7" onClick={onGraph}>Show graph</Button>
         </div>
       </div>
       {row.state ? <>
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 max-w-96 flex-1 [&>dl]:mb-0">
-            <Metadata rows={[
-              [workflowBasisLabels[basis], formatEstimate(total, basis === 'one')],
-              ['Runs / month', row.runs === null ? 'Unknown' : quantityFormat.format(row.runs)],
-            ]} />
-          </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <dl className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+            <div className="flex items-baseline gap-1">
+              <dt className="text-muted-foreground">{workflowBasisLabels[basis]}</dt>
+              <dd className="font-semibold">{formatEstimate(total, basis === 'one')}</dd>
+            </div>
+            <div className="flex items-baseline gap-1">
+              <dt className="text-muted-foreground">Runs / month</dt>
+              <dd>{row.runs === null ? 'Unknown' : quantityFormat.format(row.runs)}</dd>
+            </div>
+          </dl>
           <WorkflowBasisSelect label="Breakdown basis" value={basis} onChange={setBasis} />
         </div>
         <WorkflowTableControls filter={filter} onChange={setFilter} />
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Workflow operations">
-          <table className="w-full">
+          <table className="w-full text-xs">
             <thead className="border-y text-xs text-muted-foreground"><tr>
               <th scope="col" className={leftCellClass}>Step / Operation</th>
               <th scope="col" className={rightCellClass}>Quantity</th><th scope="col" className={rightCellClass}>Cost</th>
@@ -99,7 +103,9 @@ export function WorkflowDetail({ row, current, report, side, onEdit, onGraph, ba
             </tbody>)}
             {!grouped && operations.length > 0 && <tbody>{operations.map(renderOperation)}</tbody>}
             {!steps.length && !operations.length && (
-              <tbody><tr><td colSpan={3} className={leftCellClass}>No operations found.</td></tr></tbody>
+              <tbody><tr><td colSpan={3} className={`${leftCellClass} text-muted-foreground`}>
+                {row.steps.length ? 'No operations match the current filters.' : 'No operations recorded.'}
+              </td></tr></tbody>
             )}
           </table>
         </div>

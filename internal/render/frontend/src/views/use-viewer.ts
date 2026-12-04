@@ -130,7 +130,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   const scopedGraph = useMemo(() => detailsScope
     ? { ...graph, nodes: graph.nodes.filter(({ id }) => current.representatives.has(id)) }
     : graph, [detailsScope, graph, current])
-  const { scene, moveCard, layoutPending, layoutFailed } = useDiagramLayout(
+  const { scene, moveCard, layoutPending, layoutFailed, retryLayout } = useDiagramLayout(
     tree, current, context, onlyConnections ? undefined : projectedFocusId, layoutAnchor, Boolean(activePath),
   )
   const camera = useCamera(stage, zoomLabel, scene, Boolean(activePath))
@@ -267,6 +267,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
       },
       legend: legendProps,
       layoutFailed,
+      retryLayout,
       isEmpty: graph.nodes.length === 0,
       noFlow: !activePath && graph.nodes.length > 0 && mode === 'flow' && !tree.flowIDs.size,
       resourceChanges: {

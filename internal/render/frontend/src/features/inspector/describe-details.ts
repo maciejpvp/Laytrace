@@ -37,8 +37,8 @@ const endpointRows = ({ from, to }: GraphEdge, byId: ResourcesById, icons: Servi
     ['Target', to],
   ].map(([label, id]) => {
     const resource = byId.get(id)!
-    const { stack, type, change } = resource
-    return [label, `${stack || 'No stack'} · ${type} · ${changeLabels[change ?? 'unchanged']}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
+    const { name, stack, type, change } = resource
+    return [label, `${name} · ${stack || 'No stack'} · ${type} · ${changeLabels[change ?? 'unchanged']}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
   })
 
 const groupEvidence = (evidence: Evidence[], byId: ResourcesById) => {
@@ -67,12 +67,9 @@ export const describeEdges = ({ edges, byId, icons }: EdgeDetailsProps) => {
     .sort()
     .reverse()
   const evidenceCount = edges.reduce((sum, edge) => sum + edge.evidence.length, 0)
-  const rows: MetadataRow[] = [
-    ['Type', groups.map((group) => group.name).join(' · ')],
-    ['Evidence', `${countLabel(edges.length, 'connection')} · ${countLabel(evidenceCount, 'evidence item')}`],
-  ]
-  if (edges.length === 1) rows.push(...endpointRows(edges[0], byId, icons))
+  const rows: MetadataRow[] = [['Evidence', countLabel(evidenceCount, 'evidence item')]]
   if (states.length) rows.push(['Topology', states.map((state) => topologyNames[state]).join(' · ')])
+  const endpoints = edges.length === 1 ? endpointRows(edges[0], byId, icons) : []
 
   const sections = groups.map(({ kind, name, relations }) => ({
     kind,
@@ -85,7 +82,7 @@ export const describeEdges = ({ edges, byId, icons }: EdgeDetailsProps) => {
     topology: states.length > 1 && edge.state && topologyNames[edge.state],
     evidence: groupEvidence(edge.evidence, byId),
   })
-  return { rows, sections, toEntry, defaultSections: groups.length === 1 ? [groups[0].kind] : [] }
+  return { rows, endpoints, sections, toEntry, defaultSections: groups.length === 1 ? [groups[0].kind] : [] }
 }
 
 export type ResourceDetailsOptions = {
@@ -103,7 +100,11 @@ export const describeResource = ({ item, links, byId, onResource, onEdges }: Res
     ['Change', changeSummary(item, byId), undefined, item.node?.change && `change-${item.node.change}`],
   ]
   if (!item.node) rows.unshift(['Type', item.service?.name || 'Resource group'])
-  for (const { name, relations } of groups) rows.push([name, String(relations.length)])
+  const technical: MetadataRow[] = item.node ? [
+    ['Resource name', item.node.name],
+    ['Resource type', item.node.type],
+    ['Resource ID', item.node.id],
+  ] : []
   const resourceGroup = item.group
     ? {
         title: `Resources in group (${item.members.size})`,
@@ -128,5 +129,5 @@ export const describeResource = ({ item, links, byId, onResource, onEdges }: Res
     onClick: (event: MouseEvent<HTMLButtonElement>) => onEdges(edge, event.currentTarget),
   })
 
-  return { rows, resourceGroup, relations, toRow }
+  return { rows, technical, resourceGroup, relations, toRow }
 }

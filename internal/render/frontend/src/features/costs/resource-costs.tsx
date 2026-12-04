@@ -17,7 +17,7 @@ import { CatalogRates, CostStatusTooltip } from './estimate-details'
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const signedCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', signDisplay: 'exceptZero' })
-const cell = 'px-2 py-2 text-right align-top tabular-nums'
+const cell = 'px-2 py-1.5 text-right align-top tabular-nums'
 const metrics = [
   { id: 'monthly', label: 'Monthly' },
   { id: 'usage', label: 'Per 1M' },
@@ -91,17 +91,16 @@ export function ResourceCosts({ report, icons, mode, setMode, scenario, setScena
     return { rows: sortedRows, total }
   }, [report, scenario])
   const compare = mode === 'Compare'
+  const regionContext = ['USD', report.regions?.join(', '), report.fallback && `Fallback region ${report.fallback}`]
+    .filter(Boolean).join(' · ')
   let assumptionsSide: Topology | undefined
   if (mode === 'Before') assumptionsSide = 'before'
   if (mode === 'After') assumptionsSide = 'after'
 
   return (
     <>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          USD{report.regions?.length ? ' · ' + report.regions.join(', ') : ''}
-          {report.fallback && ` · Fallback region ${report.fallback}`}
-        </p>
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="min-w-0 truncate text-xs text-muted-foreground" title={regionContext}>{regionContext}</p>
         {report.before && (
           <div role="group" aria-label="Cost comparison" className={segmentedControlClass}>
             {modes.map((choice) => (
@@ -119,13 +118,14 @@ export function ResourceCosts({ report, icons, mode, setMode, scenario, setScena
       <div role="region" aria-label="AWS cost table" className="relative">
         <AnimatePresence initial={false} mode="popLayout">
           <MotionContent key={mode}>
-            <table className="w-full border-collapse text-sm">
+            <table className="w-full border-collapse text-xs">
               {compare && <><colgroup span={1} /><colgroup span={3} /><colgroup span={3} /></>}
               <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
                 <tr>
-                  <th rowSpan={compare ? 2 : 1} scope="col" className="min-w-28 p-2 text-left">Service</th>
+                  <th rowSpan={compare ? 2 : 1} scope="col" className="min-w-24 px-2 py-1.5 text-left">Service</th>
                   {metrics.map(({ id, label }) => (
-                    <th key={id} scope={compare ? 'colgroup' : 'col'} colSpan={compare ? 3 : 1} className={cell}>{label}</th>
+                    <th key={id} scope={compare ? 'colgroup' : 'col'} colSpan={compare ? 3 : 1}
+                      className={compare ? 'px-2 py-1.5 text-center' : cell}>{label}</th>
                   ))}
                 </tr>
                 {compare && (
@@ -137,13 +137,17 @@ export function ResourceCosts({ report, icons, mode, setMode, scenario, setScena
                 )}
               </thead>
               <tbody>
+                <tr className="border-b bg-muted/50 font-semibold">
+                  <th scope="row" className="px-2 py-1.5 text-left align-top">Total</th>
+                  <CostCells mode={mode} {...total} />
+                </tr>
                 {sorted.map(({ service, display, before, after }) => {
                   const icon = serviceIconSrc({ ...display, icon: service }, icons)
                   return (
                     <tr key={service} className="border-b transition-colors duration-(--motion-hover) ease-(--motion-standard) hover:bg-accent/50">
-                      <th scope="row" className="p-2 text-left align-top font-medium">
-                        <span className="flex items-center gap-2">
-                          {icon ? <img src={icon} alt="" className="size-5 shrink-0" /> : <Icon icon={DollarSign} size={16} />}
+                      <th scope="row" className="px-2 py-1.5 text-left align-top font-medium">
+                        <span className="flex items-center gap-1.5">
+                          {icon ? <img src={icon} alt="" className="size-4 shrink-0" /> : <Icon icon={DollarSign} size={14} />}
                           {display.name}
                         </span>
                       </th>
@@ -155,9 +159,6 @@ export function ResourceCosts({ report, icons, mode, setMode, scenario, setScena
                   <tr><td colSpan={compare ? 7 : 3} className="p-2 text-muted-foreground">No AWS resources found.</td></tr>
                 )}
               </tbody>
-              <tfoot className="font-semibold">
-                <tr><th scope="row" className="p-2 text-left align-top">Total</th><CostCells mode={mode} {...total} /></tr>
-              </tfoot>
             </table>
           </MotionContent>
         </AnimatePresence>

@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowRight, ChevronRight } from 'lucide-react'
-import { type MouseEventHandler, type ReactNode, Fragment } from 'react'
+import { ArrowRight, ChevronRight } from 'lucide-react'
+import type { MouseEventHandler, ReactNode } from 'react'
 import { DetailSection, DetailSections, Metadata } from '../../components/detail-sections'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
-import { changeLabels, countLabel } from '../../lib/graph-view'
+import { changeIndicators, countLabel, shortResourceType } from '../../lib/graph-view'
 import type { EdgeKind, GraphEdge, ResourcesById, ServiceIcons } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -14,57 +14,48 @@ import { Text } from '../../ui/text'
 import type { EdgeDetailsProps, EvidenceGroup, ResourceDetailsOptions } from './describe-details'
 import { describeEdges, describeResource, inspectorServiceIconSrc } from './describe-details'
 import { type Endpoint, groupBySharedEndpoint, groupDependenciesByService } from './relation-groups'
+import type { OpenResource } from './use-inspector'
 
 const styles = {
-  dependencyTitle: 'flex min-w-0 flex-wrap items-center gap-1.5 [&_img]:size-4',
-  rows: 'divide-y',
-  row: 'connection-item block h-auto min-h-8 w-full rounded-none px-1.5 py-1.5 text-left text-xs whitespace-normal wrap-anywhere',
-  memberRow: 'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2',
-  rowName: 'block min-w-0 font-semibold leading-snug select-text',
-  relationEndpoint: 'flex min-w-0 items-center gap-1.5 [&_img]:size-4',
-  rowCaption: 'block text-xs leading-snug text-muted-foreground',
-  relationCaption: 'mt-0.5 block pl-5 text-xs leading-snug text-muted-foreground',
-  note: 'mb-2 text-xs leading-relaxed text-muted-foreground',
-  connections: 'space-y-2',
-  connection: 'space-y-2',
-  connectionTitle: 'text-sm font-semibold',
-  evidenceGroup: 'space-y-1 border-t px-1.5 py-2',
-  evidenceTitle: 'text-xs font-semibold',
-  evidenceDetails: 'text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground',
-  evidenceList: 'space-y-1.5 text-xs text-muted-foreground',
-  evidenceEntry: 'rounded-sm bg-muted px-2 py-1.5',
-  evidenceProperty:
-    'mt-1 block font-mono whitespace-pre-wrap text-foreground',
+  metadata: '[&>dl>div]:grid-cols-[auto_minmax(0,1fr)]',
+  dependencyTitle: 'flex min-w-0 items-center gap-1.5 [&_img]:size-4 [&_.service-icon]:size-4',
+  row: 'connection-item block h-auto min-h-8 w-full rounded-sm px-1.5 py-1 text-left text-xs',
+  memberRow: 'grid grid-cols-[1rem_0.75rem_minmax(0,1fr)_auto_auto] items-center gap-1.5 [&_.service-icon]:size-4',
+  rowName: 'block min-w-0 truncate font-medium',
+  relationEndpoint: 'flex min-w-0 items-center gap-1.5 [&_.service-icon]:size-4',
+  rowCaption: 'block min-w-0 truncate text-[11px] leading-4 text-muted-foreground',
+  note: 'mb-1.5 text-xs text-muted-foreground',
+  connection: 'border-b py-1.5 last:border-0',
+  connectionTitle: 'text-xs font-semibold',
+  evidenceGroup: 'space-y-1 border-t py-1.5 text-xs first:border-0',
+  evidenceDetails: 'whitespace-pre-wrap wrap-anywhere text-muted-foreground',
+  evidenceProperty: 'block font-mono whitespace-pre-wrap wrap-anywhere text-foreground',
 }
 
 export function ResourceDetails({ icons, ...props }: ResourceDetailsOptions & { icons: ServiceIcons }) {
   const { byId } = props
-  const { rows, resourceGroup, relations, toRow } = describeResource(props)
+  const { rows, technical, resourceGroup, relations, toRow } = describeResource(props)
   const renderRows = (edges: GraphEdge[], shared?: Endpoint) => (
     <RelationRows edges={edges} byId={byId} icons={icons} shared={shared} toRow={toRow} />
   )
   return (
     <>
-      <Metadata rows={rows} />
-      {relations.length > 0 && <Text as="h3" className="px-1.5 py-1 text-sm font-semibold">Connections</Text>}
+      <InspectorMetadata rows={rows} />
       <DetailSections type="multiple" defaultValue={relations.filter(({ kind }) => kind !== 'contains').map(({ kind }) => kind)}>
         {resourceGroup && (
           <DetailSection value="members" title={resourceGroup.title}>
-            <Box className={styles.rows}>
+            <Box>
               {resourceGroup.entries.map(({ id, resource, onClick }) => (
-                <DetailRow key={id} onClick={onClick}>
+                <DetailRow key={id} onClick={onClick} title={`${resource.name} · ${resource.type}`}>
                   <Text className={styles.memberRow}>
                     <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-                    <Text className="min-w-0">
-                      <Text data-member-id={id} className={styles.rowName}>
-                        <ResourceName name={resource.name} />
-                      </Text>
-                      <Text className={styles.rowCaption}>
-                        {resource.type}
-                        {resource.change && resource.change !== 'unchanged' && ` · ${changeLabels[resource.change]}`}
-                      </Text>
+                    <Text className={`text-center change-${resource.change ?? 'unchanged'}`} title={changeIndicators[resource.change ?? 'unchanged'].name}>
+                      <span aria-hidden="true">{changeIndicators[resource.change ?? 'unchanged'].symbol}</span>
+                      <span className="sr-only">{changeIndicators[resource.change ?? 'unchanged'].name}</span>
                     </Text>
-                    <Icon icon={ChevronRight} className="size-4 text-muted-foreground" />
+                    <Text data-member-id={id} className={styles.rowName}>{resource.name}</Text>
+                    <Text className={`${styles.rowCaption} max-w-24`}>{shortResourceType(resource)}</Text>
+                    <Icon icon={ChevronRight} className="size-3.5 text-muted-foreground" />
                   </Text>
                 </DetailRow>
               ))}
@@ -78,20 +69,42 @@ export function ResourceDetails({ icons, ...props }: ResourceDetailsOptions & { 
             </ConnectionGroups>
           </DetailSection>
         ))}
+        {!!technical.length && (
+          <DetailSection value="technical" title="Technical details">
+            <InspectorMetadata rows={technical} />
+          </DetailSection>
+        )}
       </DetailSections>
     </>
   )
 }
 
-export function EdgeDetails(props: EdgeDetailsProps) {
-  const { byId, icons } = props
-  const { rows, sections, toEntry, defaultSections } = describeEdges(props)
+export function EdgeDetails({ onResource, ...props }: EdgeDetailsProps & { onResource: OpenResource }) {
+  const { byId, icons, edges } = props
+  const { rows, endpoints, sections, toEntry, defaultSections } = describeEdges(props)
   const renderEntries = (edges: GraphEdge[], shared?: Endpoint) => (
     <ConnectionEntries edges={edges} byId={byId} icons={icons} shared={shared} toEntry={toEntry} />
   )
   return (
     <>
-      <Metadata rows={rows} />
+      <InspectorMetadata rows={rows} />
+      {edges.length === 1 && <List aria-label="Connection endpoints" className="mb-1">
+        {(['from', 'to'] as const).map((side) => {
+          const resource = byId.get(edges[0][side])!
+          return (
+            <ListItem key={side}>
+              <DetailRow onClick={(event) => onResource(resource.id, event.currentTarget)} title={`${resource.name} · ${resource.type}`}>
+                <Text className="grid grid-cols-[2.75rem_1rem_minmax(0,1fr)_auto] items-center gap-1.5 [&_.service-icon]:size-4">
+                  <Text className={styles.rowCaption}>{side === 'from' ? 'Source' : 'Target'}</Text>
+                  <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
+                  <Text className={styles.rowName}>{resource.name}</Text>
+                  <Icon icon={ChevronRight} className="size-3.5 text-muted-foreground" />
+                </Text>
+              </DetailRow>
+            </ListItem>
+          )
+        })}
+      </List>}
       <DetailSections type="multiple" defaultValue={defaultSections}>
         {sections.map(({ kind, title, note, edges }) => (
           <DetailSection key={kind} value={kind} title={title}>
@@ -103,20 +116,29 @@ export function EdgeDetails(props: EdgeDetailsProps) {
             </ConnectionGroups>
           </DetailSection>
         ))}
+        {!!endpoints.length && <DetailSection value="endpoints" title="Endpoint details">
+          <InspectorMetadata rows={endpoints} />
+        </DetailSection>}
       </DetailSections>
     </>
   )
 }
 
+function InspectorMetadata({ rows }: Parameters<typeof Metadata>[0]) {
+  return <Box className={styles.metadata}><Metadata rows={rows} /></Box>
+}
+
 function DetailRow({
   children,
   onClick,
+  title,
 }: {
   children: ReactNode
   onClick: MouseEventHandler<HTMLButtonElement>
+  title?: string
 }) {
   return (
-    <Button variant="ghost" onClick={onClick} className={`inspector-row ${styles.row}`}>
+    <Button type="button" variant="ghost" onClick={onClick} title={title} className={`inspector-row ${styles.row}`}>
       {children}
     </Button>
   )
@@ -149,10 +171,11 @@ function DependencyGroups({ edges, byId, icons, children }: {
       {groups.map(({ key, from, to, edges }) => (
         <DetailSection key={key} value={key} title={
           <Text className={styles.dependencyTitle}>
-            <ServiceIcon icon={inspectorServiceIconSrc(from, icons)} />{from.name}
-            <Icon icon={ArrowRight} className="size-4 text-muted-foreground" />
+            <ServiceIcon icon={inspectorServiceIconSrc(from, icons)} /><span className="truncate" title={from.name}>{from.name}</span>
+            <Icon icon={ArrowRight} className="size-3 shrink-0 text-muted-foreground" />
             <Text className="sr-only"> to </Text>
-            <ServiceIcon icon={inspectorServiceIconSrc(to, icons)} />{to.name} ({edges.length})
+            <ServiceIcon icon={inspectorServiceIconSrc(to, icons)} /><span className="truncate" title={to.name}>{to.name}</span>
+            <Text className="shrink-0 text-muted-foreground" title={countLabel(edges.length, 'connection')}>{edges.length}</Text>
           </Text>
         }>
           {children(edges)}
@@ -180,11 +203,9 @@ function RelationGroups({ edges, byId, icons, children }: {
             <DetailSection key={key} value={key} title={
               <Text className={styles.relationEndpoint}>
                 <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-                <Text className="min-w-0">
-                  <Text className={styles.rowName}><ResourceName name={resource.name} /></Text>
-                  <Text className={styles.rowCaption}>
-                    {endpoint === 'from' ? 'Source' : 'Target'} · {countLabel(edges.length, 'connection')}
-                  </Text>
+                <Text className={styles.rowName} title={resource.name}>{resource.name}</Text>
+                <Text className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+                  {endpoint === 'from' ? 'Source' : 'Target'} · {edges.length}
                 </Text>
               </Text>
             }>
@@ -206,16 +227,18 @@ function RelationRows({ edges, byId, icons, shared, toRow }: {
   toRow: ReturnType<typeof describeResource>['toRow']
 }) {
   return (
-    <Box className={styles.rows}>
+    <Box>
       {edges.map((edge) => {
         const { descriptions, summary, onClick } = toRow(edge)
         return (
-          <DetailRow key={JSON.stringify([edge.from, edge.to, edge.state])} onClick={onClick}>
-            <RelationEndpoints edge={edge} byId={byId} icons={icons} shared={shared} />
-            <Text className="flex items-end justify-between gap-2">
-              <Text className={styles.relationCaption}>{descriptions && `${descriptions} · `}{summary}</Text>
-              <Icon icon={ChevronRight} className="size-3.5 text-muted-foreground" />
+          <DetailRow key={JSON.stringify([edge.from, edge.to, edge.state])} onClick={onClick}
+            title={`${byId.get(edge.from)!.name} → ${byId.get(edge.to)!.name} · ${descriptions ? descriptions + ' · ' : ''}${summary}`}>
+            <Text className="flex min-w-0 items-center justify-between gap-1.5">
+              <RelationEndpoints edge={edge} byId={byId} icons={icons} shared={shared} />
+              <Icon icon={ChevronRight} className="size-3.5 shrink-0 text-muted-foreground" />
             </Text>
+            {descriptions && <Text className={styles.rowCaption}>{descriptions}</Text>}
+            <Text className="sr-only">{summary}</Text>
           </DetailRow>
         )
       })}
@@ -234,7 +257,7 @@ function RelationEndpoints({ edge, byId, icons, shared }: {
     return (
       <Text className={styles.relationEndpoint}>
         <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-        <Text className={styles.rowName}><ResourceName name={resource.name} /></Text>
+        <Text className={styles.rowName} title={resource.name}>{resource.name}</Text>
       </Text>
     )
   }
@@ -242,12 +265,12 @@ function RelationEndpoints({ edge, byId, icons, shared }: {
   if (shared) return endpoint(shared === 'from' ? 'to' : 'from')
 
   return (
-    <>
+    <Text className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5">
       {endpoint('from')}
-      <Icon icon={ArrowDown} className="my-0.5 ml-0.5 block size-3 text-muted-foreground" />
+      <Icon icon={ArrowRight} className="size-3 text-muted-foreground" />
       <Text className="sr-only"> to </Text>
       {endpoint('to')}
-    </>
+    </Text>
   )
 }
 
@@ -259,7 +282,7 @@ function ConnectionEntries({ edges, byId, icons, shared, toEntry }: {
   toEntry: ReturnType<typeof describeEdges>['toEntry']
 }) {
   return (
-    <Box className={styles.connections}>
+    <Box>
       {edges.map((edge) => {
         const { endpoints, topology, evidence } = toEntry(edge)
         return (
@@ -269,11 +292,11 @@ function ConnectionEntries({ edges, byId, icons, shared, toEntry }: {
                 <Text as="h3" className={styles.connectionTitle}>
                   <RelationEndpoints edge={edge} byId={byId} icons={icons} shared={shared} />
                 </Text>
-                <Metadata rows={endpoints} />
+                <InspectorMetadata rows={endpoints} />
               </>
             )}
             {topology && <Text as="p" className={styles.note}>{topology}</Text>}
-            <Evidence groups={evidence} />
+            {evidence.length ? <Evidence groups={evidence} /> : <Text as="p" className={styles.note}>No evidence recorded.</Text>}
           </Box>
         )
       })}
@@ -283,41 +306,30 @@ function ConnectionEntries({ edges, byId, icons, shared, toEntry }: {
 
 function Evidence({ groups }: { groups: EvidenceGroup[] }) {
   return groups.map(({ key, label, details, entries }) => (
-      <Box key={key} className={styles.evidenceGroup}>
-        {label && (
-          <Text as="h4" className={styles.evidenceTitle}>
-            {label}
-          </Text>
-        )}
-        {details && (
-          <Text as="p" className={styles.evidenceDetails}>
-            {details}
-          </Text>
-        )}
-        <List className={styles.evidenceList}>
-          {entries.map(({ source, resource, property }, index) => (
-            <ListItem key={index} className={styles.evidenceEntry}>
-              {source}
-              {resource && <Box>Configured by: {resource}</Box>}
-              <Text as="code" className={styles.evidenceProperty}>
-                {property}
-              </Text>
-            </ListItem>
-          ))}
-        </List>
-      </Box>
-    ))
+    <Box key={key} className={styles.evidenceGroup}>
+      {label && <Text as="h4" className="font-semibold">{label}</Text>}
+      {details && <Text as="p" className={styles.evidenceDetails}>{details}</Text>}
+      {label || details ? (
+        <details data-motion-details>
+          <summary className="cursor-pointer rounded-sm py-1 text-muted-foreground hover:bg-accent">
+            Technical evidence ({entries.length})
+          </summary>
+          <EvidenceEntries entries={entries} />
+        </details>
+      ) : <EvidenceEntries entries={entries} />}
+    </Box>
+  ))
 }
 
-function ResourceName({ name }: { name: string }) {
+function EvidenceEntries({ entries }: Pick<EvidenceGroup, 'entries'>) {
   return (
-    <>
-      {name.split(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/).map((part, index) => (
-        <Fragment key={index}>
-          {index > 0 && <wbr />}
-          {part}
-        </Fragment>
+    <List className="space-y-1 border-l pl-2">
+      {entries.map(({ source, resource, property }, index) => (
+        <ListItem key={index}>
+          <Text as="code" className={styles.evidenceProperty}>{property}</Text>
+          <Text className="text-[11px] text-muted-foreground">{source}{resource && ` · Configured by ${resource}`}</Text>
+        </ListItem>
       ))}
-    </>
+    </List>
   )
 }

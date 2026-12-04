@@ -77,8 +77,8 @@ export function FeeDetails({ fee, priced, rates, runs, onEdit }: {
   onEdit: (key: string, value: string) => void
 }) {
   return (
-    <div className="border-t py-2">
-      <div className="flex justify-between gap-3">
+    <div className="border-t py-1.5">
+      <div className="flex justify-between gap-2 text-xs">
         <span className="break-words font-medium">{fee.label}</span>
         <span className="text-right tabular-nums">{formatEstimate(priced.estimate, true)}</span>
       </div>
@@ -92,31 +92,34 @@ export function FeeDetails({ fee, priced, rates, runs, onEdit }: {
       )}
       {fee.note && <p className="mt-1 text-xs text-muted-foreground">{fee.note}</p>}
       <Issues reasons={priced.estimate.missing} />
-      {priced.uses.map((use, index) => {
-        const conversion = fee.uses[index]?.multiplier
-        const [service, region, sku, ...unitParts] = use.rate.split('/')
-        const unit = unitParts.join('/')
-        return (
-          <div key={use.rate + index} className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
-            <p>{service} · {region} · SKU {sku}</p>
-            <p>
-              {fee.factors.length > 0 && fee.quantity !== null && runs !== null && (
-                <>{fee.factors.map((factor) => quantityFormat.format(factor.value ?? 0)).join(' × ')}
-                  {conversion !== undefined && conversion !== 1 && ' × ' + quantityFormat.format(conversion)}
-                  {runs !== 1 && ' × ' + quantityFormat.format(runs)} = </>)}
-              {quantityFormat.format(use.units)} {unit}
-            </p>
-            {use.pool > 0 && (
+      {(priced.uses.length > 0 || Boolean(fee.evidence?.length)) && <details data-motion-details className="mt-1 text-xs">
+        <summary className="cursor-pointer rounded-sm py-1 text-muted-foreground hover:bg-accent">Rates and evidence</summary>
+        {priced.uses.map((use, index) => {
+          const conversion = fee.uses[index]?.multiplier
+          const [service, region, sku, ...unitParts] = use.rate.split('/')
+          const unit = unitParts.join('/')
+          return (
+            <div key={use.rate + index} className="mt-2 space-y-1 break-words text-xs text-muted-foreground">
+              <p>{service} · {region} · SKU {sku}</p>
               <p>
-                Rate tiers {use.units !== use.pool && '('}<TierFormula pool={use.pool} tiers={rates[use.rate]} />
-                {use.units !== use.pool && <>) × ({quantityFormat.format(use.units)} ÷ {quantityFormat.format(use.pool)})</>}
-                {' = ' + dollars.format(use.amount)}
+                {fee.factors.length > 0 && fee.quantity !== null && runs !== null && (
+                  <>{fee.factors.map((factor) => quantityFormat.format(factor.value ?? 0)).join(' × ')}
+                    {conversion !== undefined && conversion !== 1 && ' × ' + quantityFormat.format(conversion)}
+                    {runs !== 1 && ' × ' + quantityFormat.format(runs)} = </>)}
+                {quantityFormat.format(use.units)} {unit}
               </p>
-            )}
-          </div>
-        )
-      })}
-      <Sources evidence={fee.evidence} />
+              {use.pool > 0 && (
+                <p>
+                  Rate tiers {use.units !== use.pool && '('}<TierFormula pool={use.pool} tiers={rates[use.rate]} />
+                  {use.units !== use.pool && <>) × ({quantityFormat.format(use.units)} ÷ {quantityFormat.format(use.pool)})</>}
+                  {' = ' + dollars.format(use.amount)}
+                </p>
+              )}
+            </div>
+          )
+        })}
+        <Sources evidence={fee.evidence} />
+      </details>}
     </div>
   )
 }

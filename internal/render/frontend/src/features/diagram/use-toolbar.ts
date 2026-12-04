@@ -4,6 +4,7 @@ import type { SearchFacet, SearchFilters } from './search-resources'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { activeEdges } from '../../lib/graph-projection.ts'
+import { shortResourceType } from '../../lib/graph-view'
 import { indexResources, searchFacets, searchResources } from './search-resources'
 
 export type ToolbarOptions = {
@@ -58,6 +59,11 @@ export const useToolbar = ({
   const searching = panel === 'results' && hasSearch
   const matches = useMemo(() => hasSearch ? searchResources(entries, query, searchFilters) : [],
     [hasSearch, entries, query, searchFilters])
+  const nameCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const { name } of matches) counts.set(name, (counts.get(name) ?? 0) + 1)
+    return counts
+  }, [matches])
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1)
   const page = pagination?.graph === graph ? Math.min(pagination.index, lastPage) : 0
   const offset = page * pageSize
@@ -153,13 +159,14 @@ export const useToolbar = ({
       offset,
       total: matches.length,
       changePage: (index: number) => setPagination({ graph, index }),
-      results: matches.slice(offset, offset + pageSize).map(({ node: { id, name, stack, type }, service }) => ({
-        id,
-        name,
+      results: matches.slice(offset, offset + pageSize).map(({ node, name, service }) => ({
+        id: node.id,
+        name: node.name,
         service,
-        description: stack ? `${type} · ${stack}` : type,
+        context: (nameCounts.get(name) ?? 0) > 1 && node.stack ? node.stack : shortResourceType(node),
+        title: [node.name, node.type, node.stack].filter(Boolean).join(' · '),
         onClick: () => {
-          onResource(id)
+          onResource(node.id)
           setPanel(null)
         },
       })),

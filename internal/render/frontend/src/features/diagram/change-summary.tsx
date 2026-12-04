@@ -4,25 +4,17 @@ import { memo, useMemo, useState } from 'react'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
 import type { Change, Resource, Service, ServiceIcons } from '../../lib/graph.types'
-import { changesByStatus, countLabel, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
+import { changeIndicators, changesByStatus, countLabel, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
 import { Accordion } from '../../ui/accordion'
 import { Button } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 
 type ChangedResource = Resource & { change: Change }
 
-const operations = {
-  create: { symbol: '+', name: 'Create' },
-  update: { symbol: '~', name: 'Update' },
-  delete: { symbol: '−', name: 'Delete' },
-  replace: { symbol: '±', name: 'Replace' },
-  unchanged: { symbol: '=', name: 'Unchanged' },
-} satisfies Record<Change, { symbol: string; name: string }>
-
 const focus = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
 
 function Operation({ change, count }: { change: Change; count?: number }) {
-  const { symbol, name } = operations[change]
+  const { symbol, name } = changeIndicators[change]
   const label = count === undefined ? name : `${name} ${countLabel(count, 'resource')}`
   return (
     <span className={`shrink-0 text-center font-medium change-${change}`} title={label}>
@@ -105,7 +97,7 @@ export function ChangeSummary({ resources, icons, available, selected, onHover, 
         onClick={() => { setOpen(!open); onHover(undefined) }}
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-foreground">Resource changes</span>
-        {(Object.keys(operations) as Change[]).map((change) => {
+        {(Object.keys(changeIndicators) as Change[]).map((change) => {
           const count = counts.get(change)
           return count && change !== 'unchanged' ? <Operation key={change} change={change} count={count} /> : null
         })}

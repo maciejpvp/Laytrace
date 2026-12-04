@@ -147,7 +147,13 @@ try {
     await until(()=>dock()&&resize(),'Rapid toggles did not reopen costs');
     assert(view()===camera&&stage.clientHeight<height,'Reopening costs reset the view');
     const tabs=[...dock().querySelectorAll('[aria-label="Cost view"] button')];
+    assert(dock().querySelector('table tbody tr th')?.textContent==='Total','Monthly service total is not first');
     await click(tabs[1]);
+    const workflowSearch=dock().querySelector('[aria-label="Search workflows"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(workflowSearch,'no-matching-workflow');
+    await dispatch(workflowSearch,new Event('input',{bubbles:true}));
+    assert(!dock().querySelector('[data-workflow]')&&dock().textContent.includes('No workflows match'),'Workflow filter has no empty state');
+    await click([...dock().querySelectorAll('button')].find(button=>button.textContent==='Reset filters'));
     const row=dock().querySelector('[data-workflow]');
     await click(row);
     assert(row.getAttribute('aria-expanded')==='true'&&document.querySelector('[data-workflow-detail]:not([inert])'),'Selecting a workflow did not open its details');
@@ -191,37 +197,37 @@ try {
     await expectScope('stack:app');
     await clickAt(document.querySelector('[data-edge]'),0,0);
     assert(inspector()&&title()==='source → target','Connection details did not open');
+    await click($('details').querySelector('[aria-label="Connection endpoints"] button'));
+    assert(inspector()&&title()==='source'&&back(),'Source endpoint did not navigate to the resource');
+    await click(back());
+    assert(inspector()&&title()==='source → target','Back did not restore the connection');
     expectReduced();
     await click(close());
     expectReduced();
     await leave();
   }else if(location.search.includes('mixed-changes')){
     const changeSummary=$('change-summary');
-    const changeTrigger=trigger(changeSummary);
+    const changeTrigger=changeSummary.querySelector(':scope > button');
     assert(changeTrigger.getAttribute('aria-expanded')==='false'&&changeTrigger.querySelector('svg'),'Change summary has no collapsed chevron');
     const summaryWidth=changeSummary.offsetWidth;
     const checkWidth=()=>assert(changeSummary.offsetWidth===summaryWidth,'Change summary changed width during a transition');
-    const collapsedHeight=changeSummary.offsetHeight;
-    const heights=new Set([collapsedHeight]);
-    changeTrigger.click();
-    await until(()=>{
-      checkWidth();
-      heights.add(changeSummary.offsetHeight);
-      return changeSummary.querySelector('[data-slot="accordion-content"] > div')?.style.height==='auto';
-    },'Change summary did not finish opening');
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      assert(heights.size>2,'Change summary skipped the opening height transition');
-    }
-    const changeRows=[...changeSummary.querySelectorAll('li')];
+    await click(changeTrigger);
+    checkWidth();
+    const changeRows=[...changeSummary.querySelectorAll('button[data-change-resource]')];
     const services=[...changeSummary.querySelectorAll('h3')].map(heading=>heading.textContent);
     assert(services.some(name=>name.includes('SQS'))&&services.some(name=>name.includes('Lambda')),'Change details are missing service groups');
     assert(changeRows.length===graph.nodes.length&&graph.nodes.every(node=>changeRows.some(row=>
-      row.textContent.includes(node.name)&&row.textContent.includes(node.type)&&row.textContent.includes(node.stack))),
+      row.textContent.includes(node.name)&&row.lastElementChild.title===node.type))
+      &&changeSummary.querySelector('[title="preview"]'),
     'Change details are missing resource names, types or stacks');
+    await click(changeSummary.querySelector('[aria-label="Collapse all service groups"]'));
+    assert(!changeSummary.querySelector('button[data-change-resource]'),'Collapsing groups retained resource rows');
+    await click(changeSummary.querySelector('[aria-label="Expand all service groups"]'));
+    assert(changeSummary.querySelectorAll('button[data-change-resource]').length===graph.nodes.length,'Expanding groups lost rows');
     await click(changeTrigger);
     await until(()=>{
       checkWidth();
-      return !changeSummary.querySelector('li');
+      return changeTrigger.getAttribute('aria-expanded')==='false'&&!$('change-summary-content').getClientRects().length;
     },'Change summary did not collapse');
     for(const mode of ['flow-view','infra-view']){
       await click($(mode));
@@ -554,8 +560,8 @@ try {
       const resource=graph.nodes.find(node=>node.id===name.dataset.memberId);
       const button=name.closest('button');
       assert(resource&&name.textContent===resource.name,'Group row lost the full resource name');
-      assert(button.textContent.includes(resource.type),'Group row is missing the resource type');
-      assert(name.scrollWidth<=name.clientWidth+1,'Resource name overflows its row');
+      assert(button.title.includes(resource.type),'Group row is missing the full resource type');
+      assert(name.getBoundingClientRect().right<=button.getBoundingClientRect().right,'Resource name overflows its row');
     }
     const memberNameElement=memberNames.find(name=>graph.nodes.some(node=>!node.stackRoot&&node.id===name.dataset.memberId));
     if(memberNameElement){
@@ -663,7 +669,7 @@ try {
     if(outsideFlow){
       $('search').value=outsideFlow.name;await dispatch($('search'),new Event('input',{bubbles:true}));
       const result=[...$('results').querySelectorAll('button')].find(b=>b.dataset.resource===outsideFlow.id);
-      assert(result?.textContent.includes(outsideFlow.type),'Search result does not identify the resource type');
+      assert(result?.title.includes(outsideFlow.type),'Search result does not identify the full resource type');
       await click(result);
       assert($('infra-view').getAttribute('aria-pressed')==='true'&&inspector()&&title()===outsideFlow.name,'Search did not reveal the resource in Infrastructure');
       await click(close());
@@ -679,7 +685,7 @@ try {
     }
     await click($('infra-view'));
     assert($('summary').textContent.startsWith(graph.nodes.length+' / '+graph.nodes.length),'Incorrect Infrastructure count');
-    if(graph.nodes.every(n=>n.change==='create'))assert($('stage').textContent.includes('+ create '+graph.nodes.length),'Incorrect create count');
+    if(graph.nodes.every(n=>n.change==='create'))assert($('change-summary').textContent.includes('+'+graph.nodes.length),'Incorrect create count');
     const infraViewport=view();
     const serviceGroups=[...document.querySelectorAll('[data-service]')];
     for(const group of serviceGroups){
@@ -742,6 +748,8 @@ try {
     const rendered=[...document.querySelectorAll('[data-edge]')];
     const kindLabels={triggers:'Events / invocations',connects_to:'Configuration references',depends_on:'Deployment dependencies'};
     const kindLabel=edge=>kindLabels[[...edge.classList].find(kind=>kindLabels[kind])];
+    const relationshipSections=()=>accordionItems().filter(section=>
+      Object.values(kindLabels).some(label=>trigger(section).textContent.startsWith(label)));
     if(location.search.includes('parallel')){
       assert(rendered.length===3,'Missing parallel arrows');
       const appearance=new Set(rendered.map(edge=>{
@@ -769,7 +777,8 @@ try {
         const target=document.elementFromPoint(screen.x,screen.y);
         assert(target?.closest('[data-edge]')===edge,'Parallel tip cannot be clicked independently');
         await clickAt(target,screen.x,screen.y);
-        assert(inspector()&&accordionItems().length===1&&trigger(accordionItems()[0]).textContent.startsWith(kindLabel(edge)),'Tip opened the wrong relationship');
+        const sections=relationshipSections();
+        assert(inspector()&&sections.length===1&&trigger(sections[0]).textContent.startsWith(kindLabel(edge)),'Tip opened the wrong relationship');
         await click(close());
       }
       const path=rendered[0].querySelector('.wire');
@@ -798,7 +807,7 @@ try {
         if(expected.size<2)continue;
         const expectedCount=matches.reduce((count,g)=>count+(+g.dataset.count),0);
         await dispatch(target,event);
-        assert(inspector()&&title()==='Connections at this point ('+expectedCount+')','Shared route lost original connections: expected '+expectedCount+', got '+title());
+        assert(inspector()&&title()==='Connections ('+expectedCount+')','Shared route lost original connections: expected '+expectedCount+', got '+title());
         for(const kind of expected){
           const section=accordionItems().find(section=>trigger(section).textContent.startsWith(kind));
           assert(section&&!opened(section),'Shared route lost a collapsed relationship type');
@@ -808,7 +817,8 @@ try {
         }
         await click(close());
         await dispatch(edge,new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
-        assert(trigger(accordionItems()[0]).textContent.startsWith(kindLabel(edge))&&accordionItems().length===1,'Keyboard did not inspect the focused relationship');
+        const sections=relationshipSections();
+        assert(sections.length===1&&trigger(sections[0]).textContent.startsWith(kindLabel(edge)),'Keyboard did not inspect the focused relationship');
         await click(close());
         break shared;
       }
@@ -910,7 +920,7 @@ try {
     await click($('filter-button'));assert(!$('filters').hidden,'Filter popover failed');
     if(graph.edges.some(edge=>edge.state)){
       const select=$('topology'),cameraBeforeSwitch=view();
-      assert(select.labels[0].textContent==='Connections','Preview filter should describe its scope');
+      assert(select.labels[0].textContent==='Connection snapshot','Preview filter should describe its scope');
       for(const state of ['before','after']){
         select.value=state;
         await dispatch(select,new Event('change',{bubbles:true}));

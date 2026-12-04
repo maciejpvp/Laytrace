@@ -90,10 +90,12 @@ export function CostWindow({
               }
             }}>
             {resizable && <ResizeHandle panelId="report-cost-window" axis="height" label="Resize costs" />}
-            <header className="flex min-h-9 shrink-0 items-center gap-1 border-b px-3">
-              <h2 id="cost-title" className="font-semibold">AWS cost estimate</h2>
+            <header className="flex min-h-10 shrink-0 items-center gap-1 border-b px-2.5">
+              <h2 id="cost-title" className="min-w-0 truncate text-sm font-semibold">AWS cost estimate</h2>
               <EstimateInfo report={report} />
-              {totals?.monthly.missing.length ? <span className="text-xs text-muted-foreground">Partial monthly estimate</span> : null}
+              {totals?.monthly.missing.length ? <span className="truncate text-xs text-cost-warning" title="Monthly estimate coverage">
+                {totals.monthly.priced ? 'Partial estimate' : 'Estimate unavailable'}
+              </span> : null}
               <Button type="button" size="icon-xs" variant="ghost" className="ml-auto"
                 aria-label={maximized ? 'Restore costs' : 'Maximize costs'} title={maximized ? 'Restore costs' : 'Maximize costs'} onClick={onMaximize}>
                 <Icon icon={maximized ? Minimize : Maximize} size={15} />

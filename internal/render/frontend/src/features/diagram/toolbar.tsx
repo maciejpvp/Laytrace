@@ -1,4 +1,4 @@
-import { SlidersHorizontal, Sun } from 'lucide-react'
+import { SlidersHorizontal, Sun, X } from 'lucide-react'
 import type { RefObject } from 'react'
 import lockupDark from '../../assets/brand/lockup-dark.svg?inline'
 import lockupLight from '../../assets/brand/lockup-light.svg?inline'
@@ -29,9 +29,9 @@ const styles = {
   context: 'min-w-0 truncate border-l pl-3 text-xs text-muted-foreground max-[700px]:hidden',
   provenance: 'flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground max-[900px]:hidden',
   actions: 'flex min-w-0 items-center justify-end gap-1.5 max-[700px]:gap-0.5',
-  filters: 'top-full right-2 mt-1 w-[min(320px,calc(100%-1rem))] space-y-3 p-3 text-sm',
-  dependencies: 'flex items-center gap-2',
-  topology: 'space-y-1.5',
+  filters: 'top-full right-2 mt-1 w-[min(320px,calc(100%-1rem))] max-h-[60dvh] text-xs',
+  dependencies: 'flex min-h-8 items-center gap-2',
+  topology: 'flex min-h-8 flex-wrap items-center justify-between gap-2',
   note: 'text-xs text-muted-foreground',
 }
 const topologyOptions = [
@@ -49,6 +49,7 @@ export function Toolbar({ onClearWorkflow, onExitDetailsView, theme, toggleTheme
   const context = props.report.previewProvider === 'terraform' ? 'Terraform' :
     stacks.length > 1 ? `${stacks.length} stacks` : stacks[0] ?? 'Infrastructure report'
   const scopeAction = onClearWorkflow ?? onExitDetailsView
+  const scopeLabel = onClearWorkflow ? 'Exit workflow' : 'Exit Details View'
 
   return (
     <Box as="header" aria-label="Diagram tools" className={styles.toolbar} inert={inert}>
@@ -78,8 +79,9 @@ export function Toolbar({ onClearWorkflow, onExitDetailsView, theme, toggleTheme
         )}
         {scopeAction && (
           <Button id={onClearWorkflow ? undefined : 'exit-details-view'} type="button" size="sm" variant="ghost"
-            className="h-7 gap-1 px-2 max-lg:hidden" onClick={scopeAction}>
-            {onClearWorkflow ? 'Exit workflow' : 'Exit Details View'}
+            className="h-7 gap-1 px-2 max-lg:size-7 max-lg:p-0" title={scopeLabel} onClick={scopeAction}>
+            <Icon icon={X} className="size-3.5" />
+            <span className="max-lg:sr-only">{scopeLabel}</span>
           </Button>
         )}
       </Box>
@@ -95,7 +97,7 @@ export function Toolbar({ onClearWorkflow, onExitDetailsView, theme, toggleTheme
         </Button>
       </Box>
       <DiagramFilters {...filterProps} showTopology={filterProps.showTopology && !onExitDetailsView}
-        scopeAction={scopeAction} workflow={Boolean(onClearWorkflow)} theme={theme} toggleTheme={toggleTheme} />
+        theme={theme} toggleTheme={toggleTheme} />
     </Box>
   )
 }
@@ -110,14 +112,9 @@ function DiagramFilters({
   topology,
   changeTopology,
   simulated,
-  scopeAction,
-  workflow,
   theme,
   toggleTheme,
-}: ReturnType<typeof useToolbar>['filterProps'] & ReturnType<typeof useTheme> & {
-  scopeAction?: () => void
-  workflow: boolean
-}) {
+}: ReturnType<typeof useToolbar>['filterProps'] & ReturnType<typeof useTheme>) {
   return (
     <Box
       as="section"
@@ -126,49 +123,49 @@ function DiagramFilters({
       data-motion-popover hidden={!filtersOpen} inert={!filtersOpen}
       className={cn(overlayPanelClass, styles.filters)}
     >
-      <Text as="h2" className="font-semibold">
-        Diagram view
+      <Text as="h2" className="sticky top-0 flex h-9 items-center border-b bg-card px-2.5 font-semibold">
+        Diagram filters
       </Text>
-      <Box className={styles.dependencies}>
-        <Checkbox
-          id="dependencies"
-          checked={dependencies}
-          disabled={dependenciesDisabled}
-          onCheckedChange={setDependencies}
-        />
-        <Label htmlFor="dependencies">Deployment dependencies</Label>
-      </Box>
-      {connectionScope && (
+      <Box className="space-y-0.5 px-2.5 py-1">
         <Box className={styles.dependencies}>
           <Checkbox
-            id="resource-connections"
-            checked={connectionScope.checked}
-            onCheckedChange={(checked) => connectionScope.change(checked === true)}
+            id="dependencies"
+            checked={dependencies}
+            disabled={dependenciesDisabled}
+            onCheckedChange={setDependencies}
           />
-          <Label htmlFor="resource-connections">Show only connections to this selection</Label>
+          <Label htmlFor="dependencies">Deployment dependencies</Label>
         </Box>
-      )}
-      <Box id="topology-label" hidden={!showTopology} className={styles.topology}>
-        <Label htmlFor="topology">Connections</Label>
-        <NativeSelect id="topology" value={topology} onChange={changeTopology}>
-          {topologyOptions.map(({ value, label }) => (
-            <NativeSelectOption key={value} value={value}>
-              {label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        {connectionScope && (
+          <Box className={styles.dependencies}>
+            <Checkbox
+              id="resource-connections"
+              checked={connectionScope.checked}
+              onCheckedChange={(checked) => connectionScope.change(checked === true)}
+            />
+            <Label htmlFor="resource-connections">Connections to selection</Label>
+          </Box>
+        )}
+        <Box id="topology-label" hidden={!showTopology} className={styles.topology}>
+          <Label htmlFor="topology">Connection snapshot</Label>
+          <NativeSelect id="topology" size="sm" value={topology} onChange={changeTopology}>
+            {topologyOptions.map(({ value, label }) => (
+              <NativeSelectOption key={value} value={value}>
+                {label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Box>
+        <Button type="button" size="sm" variant="ghost" className="min-[361px]:hidden"
+          aria-pressed={theme === 'light'} onClick={toggleTheme}><Icon icon={Sun} /> Light mode</Button>
+        <Text as="p" id="simulation-note" hidden={!simulated} className={`py-1 ${styles.note}`}>
+          Simulation uses mocked provider responses. “+ create” means comparison with an empty state.
+        </Text>
+        <details className="border-t py-1">
+          <summary className="cursor-pointer rounded-sm py-1 text-muted-foreground hover:bg-accent">About deployment dependencies</summary>
+          <Text as="p" className={`pb-1 ${styles.note}`}>Deployment dependencies show deployment order. Flow shows configured connections and events.</Text>
+        </details>
       </Box>
-      {scopeAction && <Button type="button" size="sm" variant="outline" className="lg:hidden" onClick={scopeAction}>
-        {workflow ? 'Exit workflow' : 'Exit Details View'}
-      </Button>}
-      <Button type="button" size="sm" variant="ghost" className="min-[361px]:hidden"
-        aria-pressed={theme === 'light'} onClick={toggleTheme}><Icon icon={Sun} /> Light mode</Button>
-      <Text as="p" className={styles.note}>
-        Deployment dependencies show ordering without implying a direction for data flow.
-      </Text>
-      <Text as="p" id="simulation-note" hidden={!simulated} className={styles.note}>
-        Simulation uses mocked provider responses. “+ create” means comparison with an empty state.
-      </Text>
     </Box>
   )
 }

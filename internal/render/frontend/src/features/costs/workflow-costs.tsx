@@ -1,5 +1,5 @@
 import { AnimatePresence, m, useIsPresent } from 'motion/react'
-import { ChevronDown, ChevronRight, X } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Fragment, useLayoutEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { DetailSection, DetailSections } from '../../components/detail-sections'
@@ -57,12 +57,15 @@ function WorkflowServices({ current, other, previous, report, icons, onEdit, sid
   return (
     <div className="space-y-3">
       <div role="region" aria-label="Service costs">
-        <table className="w-full">
+        <table className="w-full text-xs">
           <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
             <tr><th scope="col" className={leftCellClass}>Service</th><th scope="col" className={rightCellClass}>Fixed</th>
               <th scope="col" className={rightCellClass}>Usage</th><th scope="col" className={rightCellClass}>Monthly</th></tr>
           </thead>
           <tbody>
+            <tr className="border-b bg-muted/50 font-semibold">
+              <th scope="row" className={leftCellClass}>Total</th>{renderCosts(current.totals, previous?.totals.monthly)}
+            </tr>
             {rows.map(({ service, display }) => {
               const icon = display && serviceIconSrc({ ...display, icon: service }, icons)
               const before = previous && (previous.services.get(service)?.monthly ?? missingServiceBefore)
@@ -81,9 +84,6 @@ function WorkflowServices({ current, other, previous, report, icons, onEdit, sid
             })}
             {!rows.length && <tr><td colSpan={4} className={leftCellClass}>No modeled service costs.</td></tr>}
           </tbody>
-          <tfoot className="font-semibold">
-            <tr><th scope="row" className={leftCellClass}>Total</th>{renderCosts(current.totals, previous?.totals.monthly)}</tr>
-          </tfoot>
         </table>
       </div>
       {(current.shared.length > 0 || current.baseline.length > 0) && (
@@ -168,7 +168,7 @@ export function WorkflowCosts({
 
   return (
     <>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-card px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b bg-card px-2.5 py-1">
         <div className={segmentedControlClass} role="group" aria-label="Cost view">
           {(['services', 'workflows'] as const).map((choice) => (
             <SegmentButton key={choice} type="button" size="sm" group="cost-view" pressed={tab === choice} onClick={() => setTab(choice)}>
@@ -185,7 +185,7 @@ export function WorkflowCosts({
         </div>}
         <div className="ml-auto flex max-w-full flex-wrap items-center gap-1">
           <label className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            Monthly active users
+            <span title="Monthly active users">Monthly users</span>
             <Input type="number" className="h-7 w-24 text-sm tabular-nums" min={0} max={maxWorkflowInput} step="any"
               value={current.users ?? ''} placeholder="Unknown" onChange={(event) => onEdit('users', event.currentTarget.value)} />
           </label>
@@ -201,12 +201,10 @@ export function WorkflowCosts({
         {tab === 'workflows' && (
           <m.div className="shrink-0 overflow-hidden" initial="closed" animate="open" exit="closed"
             variants={disclosureVariants} transition={filterTransition}>
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-3 py-1.5">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-2.5 py-1">
               <WorkflowTableControls list filter={listFilter} onChange={setListFilter}>
                 <WorkflowBasisSelect label="Workflow cost basis" value={listBasis} onChange={setListBasis} />
               </WorkflowTableControls>
-              {selection && <Button type="button" size="sm" variant="ghost" className="h-7 text-xs text-primary"
-                onClick={clear}><Icon icon={X} size={14} /> Clear workflow</Button>}
             </div>
           </m.div>
         )}
@@ -245,7 +243,7 @@ function WorkflowList({ current, previous, onSelect, filter, basis, selected, se
   if (selected && !rows.includes(selected)) rows.unshift(selected)
 
   return (
-    <table className="w-full min-w-[26rem]" aria-label="Workflow costs">
+    <table className="w-full min-w-[24rem] text-xs" aria-label="Workflow costs">
       <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground shadow-[inset_0_-1px_0_var(--border)]">
         <tr>
           <th scope="col" className={leftCellClass}>Workflow</th>
@@ -267,9 +265,10 @@ function WorkflowList({ current, previous, onSelect, filter, basis, selected, se
                 <th scope="row" className="p-0 text-left">
                   <Button ref={expanded ? selectedButton : undefined} data-workflow={id} type="button" variant="ghost" size="sm"
                     aria-expanded={expanded} aria-controls={expanded ? `workflow-detail-${id}` : undefined} onClick={() => onSelect(id)}
-                    className={cn('h-auto min-h-8 w-full justify-start whitespace-normal px-2 py-1 text-left wrap-anywhere', expanded && 'text-primary')}>
+                    title={entry.workflow.label}
+                    className={cn('h-8 w-full min-w-0 justify-start gap-1 px-2 text-left text-xs', expanded && 'text-primary')}>
                     <Icon icon={expanded ? ChevronDown : ChevronRight} size={14} />
-                    {entry.workflow.label}
+                    <span className="min-w-0 max-w-36 truncate sm:max-w-96">{entry.workflow.label}</span>
                   </Button>
                 </th>
                 <EstimateCell value={entry.state ? entry.one.total : { ...zero, priced: false }} precise />
@@ -282,7 +281,9 @@ function WorkflowList({ current, previous, onSelect, filter, basis, selected, se
             </Fragment>
           )
         })}
-        {!rows.length && <tr><td colSpan={4} className={leftCellClass}>No workflows found.</td></tr>}
+        {!rows.length && <tr><td colSpan={4} className={`${leftCellClass} text-muted-foreground`}>
+          {current.workflows.size ? 'No workflows match the current filters.' : 'No workflows found.'}
+        </td></tr>}
       </tbody>
     </table>
   )
@@ -296,7 +297,7 @@ function WorkflowDetailRow({ id, children }: { id: string; children: ReactNode }
     <m.tr data-workflow-detail={id} id={`workflow-detail-${id}`} inert={!present} initial="closed" animate="open" exit="closed">
       <td colSpan={4} className="bg-background/40 p-0">
         <m.div className="overflow-hidden" variants={disclosureVariants} transition={transition}>
-          <div className="border-b p-3">{children}</div>
+          <div className="border-b p-2">{children}</div>
         </m.div>
       </td>
     </m.tr>

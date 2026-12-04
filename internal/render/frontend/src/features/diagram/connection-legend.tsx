@@ -18,7 +18,7 @@ const styles = {
   content: 'connection-legend-content items-center gap-1 text-xs text-muted-foreground',
   entries: 'flex items-center gap-2 max-[980px]:flex-col max-[980px]:items-stretch max-[980px]:gap-1',
   entry:
-    'flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-sm px-1 text-left text-xs whitespace-nowrap hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[pressed=false]:line-through aria-[pressed=false]:grayscale',
+    'flex min-h-7 w-full cursor-pointer items-center gap-1.5 rounded-sm px-1 text-left text-xs whitespace-nowrap hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[pressed=false]:text-muted-foreground aria-[pressed=false]:line-through aria-[pressed=false]:grayscale',
   sample: 'pointer-events-none h-3 w-8 shrink-0',
   note: 'text-xs text-muted-foreground min-[981px]:sr-only',
 }
@@ -42,7 +42,7 @@ export function ConnectionLegend({
       }}>
       <Button variant="ghost" size="xs" className={styles.trigger} aria-expanded={legendOpen}
         aria-controls="connection-legend" onClick={toggleLegend}>
-        Legend <Icon icon={ChevronUp} />
+        Legend{hiddenKinds.size > 0 && <span className="text-muted-foreground"> · {hiddenKinds.size} off</span>} <Icon icon={ChevronUp} />
       </Button>
       <Box id="connection-legend" className={styles.content} onKeyDown={(event) => {
         if (event.key === 'Escape' && legendOpen) {

@@ -23,8 +23,8 @@
         <div class="wizard-content">
           <section id="welcome" aria-labelledby="welcome-title" hidden>
             <p class="wizard-step">1 of 3 · Getting started</p>
-            <h1 id="welcome-title" tabindex="-1">See what changes before you deploy</h1>
-            <p>Laytrace turns Pulumi previews, AWS CDK diffs, and Terraform plans into interactive diagrams of your infrastructure changes.</p>
+            <h1 id="welcome-title" tabindex="-1">Get started with Laytrace</h1>
+            <p>Explore a sample report or generate one from a Pulumi, AWS CDK, or Terraform project.</p>
             <div class="wizard-location">
               <img src="{{statusImage}}" width="180" height="32" alt="Laytrace button at the right end of the status bar">
               <p>Reopen Laytrace from the bottom-right of VS Code or run <strong>Laytrace: Open</strong> in the Command Palette.</p>
@@ -36,8 +36,8 @@
           </section>
           <section id="demo" aria-labelledby="demo-title" hidden>
             <p class="wizard-step">2 of 3 · Sample report</p>
-            <h1 id="demo-title" tabindex="-1">Explore a real report</h1>
-            <p>Open the sample in a new editor tab. Search for a resource, select it to inspect its planned change, or switch to Infrastructure to see how resources connect.</p>
+            <h1 id="demo-title" tabindex="-1">Explore the sample report</h1>
+            <p>Search for a resource, review its changes, or switch to Infrastructure to inspect deployment dependencies.</p>
             <p class="field-help">The sample works offline without an AWS account or project.</p>
             <div class="row wizard-actions">
               <button class="primary" id="wizard-sample" type="button">Open sample report</button>
@@ -60,7 +60,6 @@
       <header class="settings-heading">
         <p class="wizard-step" id="project-step" hidden>3 of 3 · Your project</p>
         <h1 id="intro-title" tabindex="-1">Generate infrastructure report</h1>
-        <p>Preview changes from a local Pulumi, AWS CDK, or Terraform project.</p>
       </header>
       <form id="settings" aria-labelledby="intro-title">
         <section class="settings-section" aria-labelledby="project-title">
@@ -114,10 +113,10 @@
         <section class="settings-section" aria-labelledby="output-title">
           <div>
             <h2 id="output-title">Output</h2>
-            <p class="field-help">Runs your project’s preview without deploying resources.</p>
+            <p class="field-help">Preview only. Resources are not deployed.</p>
           </div>
           <div class="section-controls">
-            <p id="preview-help" class="field-help">Saves <code>laytrace.html</code> in the project folder and opens it in a separate editor tab.</p>
+            <p id="preview-help" class="field-help">Opens <code>laytrace.html</code> from your project folder.</p>
             <div class="row">
               <button id="generate" type="submit" class="primary" aria-describedby="preview-help availability" disabled>Generate report</button>
               <button id="open-report" type="button" hidden>Open report</button>

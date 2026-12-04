@@ -6,6 +6,7 @@ import { MotionContent } from '../../components/motion-content'
 import { ResizeHandle } from '../../components/resize-handle'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
+import { shortResourceType } from '../../lib/graph-view'
 import type { ResourcesById, ServiceIcons } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -20,12 +21,10 @@ import type { InspectorPage, OpenRelation, OpenResource, useInspector } from './
 
 const styles = {
   dialog: 'report-inspector flex min-h-0 shrink-0 flex-col border-l bg-card outline-none',
-  chrome: 'flex min-h-9 shrink-0 items-center gap-1 border-b px-3',
-  label: 'min-w-0 flex-1 text-xs font-semibold text-muted-foreground',
-  body: 'relative min-h-0 overflow-auto overscroll-contain px-3 pb-3 text-sm wrap-anywhere',
-  identity: 'space-y-1 border-b py-3',
-  titleRow: 'flex items-start gap-2 [&_.service-icon]:size-5',
-  title: 'min-w-0 text-base leading-snug font-semibold wrap-anywhere',
+  chrome: 'flex min-h-11 shrink-0 items-center gap-2 border-b px-2.5 [&_.service-icon]:size-5',
+  label: 'block truncate text-[11px] leading-4 text-muted-foreground',
+  body: 'relative min-h-0 flex-1 overflow-auto overscroll-contain px-2.5 pb-2 text-sm wrap-anywhere',
+  title: 'truncate text-sm leading-4 font-semibold',
 }
 
 type ResourceWorkflowLinks = {
@@ -36,7 +35,7 @@ type ResourceWorkflowLinks = {
 function getPageTitle(page: InspectorPage | undefined, byId: ResourcesById) {
   if (!page) return
   if (page.item) return page.item.name
-  if (page.edges.length !== 1) return `Connections at this point (${page.edges.length})`
+  if (page.edges.length !== 1) return `Connections (${page.edges.length})`
   const [{ from, to }] = page.edges
   return `${byId.get(from)!.name} → ${byId.get(to)!.name}`
 }
@@ -67,6 +66,9 @@ export function DetailsDialog({
 }) {
   const { pages, body, closeButton, back, close, restoreGraphFocus } = inspector
   const page = pages.at(-1)
+  const title = getPageTitle(page, byId)
+  const node = page?.item?.node
+  const label = getPageLabel(page)
 
   return (
     <AnimatePresence>
@@ -97,7 +99,13 @@ export function DetailsDialog({
                     <Icon icon={ArrowLeft} />
                   </Button>
                 )}
-                <Text id="inspector-label" className={styles.label}>{getPageLabel(page)}</Text>
+                {node && <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(node), icons)} />}
+                <Box className="min-w-0 flex-1">
+                  <DialogTitle className={styles.title} title={title}>{title}</DialogTitle>
+                  <Text id="inspector-label" className={styles.label} title={node?.type}>
+                    {node ? shortResourceType(node) : label}
+                  </Text>
+                </Box>
                 <DialogClose asChild>
                   <Button id="clear-selection" ref={closeButton} variant="ghost" size="icon-xs" aria-label="Close details" title="Close details">
                     <Icon icon={X} />
@@ -105,13 +113,6 @@ export function DetailsDialog({
                 </DialogClose>
               </Box>
               <Box id="details" ref={body} className={styles.body}>
-                <Box className={styles.identity}>
-                  <Box className={styles.titleRow}>
-                    {page?.item?.node && <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(page.item.node), icons)} />}
-                    <DialogTitle className={styles.title}>{getPageTitle(page, byId)}</DialogTitle>
-                  </Box>
-                  {page?.item?.node && <Text as="p" className="text-xs text-muted-foreground">{page.item.node.type}</Text>}
-                </Box>
                 <AnimatePresence initial={false} mode="popLayout">
                   {pages.map((entry, index) => (
                     <MotionContent key={JSON.stringify([index, entry.item?.id, entry.edges.map(({ from, to, kind, state }) => [from, to, kind, state])])}
@@ -129,7 +130,7 @@ export function DetailsDialog({
                           {entry.item.node && resourceWorkflows && <ResourceWorkflows {...resourceWorkflows} id={entry.item.node.id} />}
                         </>
                       ) : (
-                        <EdgeDetails edges={entry.edges} byId={byId} icons={icons} />
+                        <EdgeDetails edges={entry.edges} byId={byId} icons={icons} onResource={onResource} />
                       )}
                     </MotionContent>
                   ))}
@@ -148,12 +149,12 @@ function ResourceWorkflows({ forResource, onSelect, id }: ResourceWorkflowLinks 
   if (!workflows.length) return null
 
   return (
-    <section aria-label="Resource cost workflows" className="mt-3 space-y-1 border-t pt-2">
-      <h3 className="font-medium">Cost workflows</h3>
+    <section aria-label="Resource cost workflows" className="mt-2 border-t pt-1.5">
+      <h3 className="px-1 text-xs font-semibold">Cost workflows</h3>
       {workflows.map((entry) => (
-        <Button key={entry.id} type="button" size="sm" variant="ghost" className="h-auto w-full justify-start whitespace-normal text-left"
+        <Button key={entry.id} type="button" size="sm" variant="ghost" className="h-7 w-full min-w-0 justify-start px-1 text-left text-xs" title={entry.label}
           onClick={() => onSelect(entry.id)}>
-          {entry.label}
+          <span className="truncate">{entry.label}</span>
         </Button>
       ))}
     </section>

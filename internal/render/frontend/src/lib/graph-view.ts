@@ -15,6 +15,14 @@ export const changeLabels = {
   unchanged: 'unchanged',
 }
 
+export const changeIndicators = {
+  create: { symbol: '+', name: 'Create' },
+  update: { symbol: '~', name: 'Update' },
+  delete: { symbol: '−', name: 'Delete' },
+  replace: { symbol: '±', name: 'Replace' },
+  unchanged: { symbol: '=', name: 'Unchanged' },
+} satisfies Record<Change, { symbol: string; name: string }>
+
 export const topologyNames = { before: 'Before changes', after: 'After changes' }
 
 export const countLabel = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`

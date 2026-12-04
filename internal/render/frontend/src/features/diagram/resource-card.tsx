@@ -2,7 +2,7 @@ import type { NodeProps } from '@xyflow/react'
 import { Handle, Position } from '@xyflow/react'
 import { ServiceIcon } from '../../components/service-icon'
 import { isAppSyncAPI, serviceFor } from '../../lib/graph-projection.ts'
-import { changeLabels, countLabel, groupChanges, serviceIconSrc } from '../../lib/graph-view'
+import { changeLabels, countLabel, groupChanges, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
 import { cn } from '../../lib/utils'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -165,7 +165,7 @@ const getCardPresentation = ({
   else if (connectionGroup) type = 'CONNECTED SERVICES'
   else if (item.service) type = 'SERVICE'
   else if (item.group) type = 'GROUP'
-  else type = item.node.type.split(':').at(-1)
+  else type = shortResourceType(item.node)
   const open = activationProps<HTMLButtonElement>((event) => {
     const pointer = canIsolate && event.type === 'click' && event.detail > 0
     onItem(item.id, pointer ? 'pointer' : undefined)

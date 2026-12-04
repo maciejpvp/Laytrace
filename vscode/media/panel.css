@@ -29,14 +29,14 @@ body {
   font-size: 12px;
 }
 
-#wizard { padding: clamp(16px, 5vw, 48px) 16px; }
+#wizard { padding: 16px; }
 
 .report-settings {
   max-width: 76rem;
   padding: 0 clamp(16px, 3vw, 32px);
 }
 
-.settings-heading, .settings-section { padding-block: 20px; }
+.settings-heading, .settings-section { padding-block: 12px; }
 .settings-heading h1 {
   margin: 0;
   font-size: 20px;
@@ -50,7 +50,7 @@ body {
 .settings-section {
   display: grid;
   grid-template-columns: minmax(9rem, 0.3fr) minmax(0, 1fr);
-  gap: clamp(16px, 4vw, 48px);
+  gap: clamp(12px, 3vw, 32px);
   align-items: start;
   border-top: 1px solid var(--color-border);
 }
@@ -68,7 +68,7 @@ body {
   align-items: center;
   width: min(100%, 1120px);
   margin: 0 auto;
-  padding: clamp(20px, 4vw, 48px);
+  padding: clamp(16px, 3vw, 28px);
   border: 1px solid var(--color-border);
   border-radius: 12px;
   background: var(--color-card);
@@ -82,7 +82,7 @@ body {
 }
 .wizard-content h1 {
   margin: 0 0 12px;
-  font-size: clamp(25px, 4vw, 42px);
+  font-size: clamp(21px, 3vw, 28px);
   font-weight: 650;
   line-height: 1.1;
   letter-spacing: -.025em;
@@ -99,7 +99,7 @@ body {
 }
 .wizard-location img { border-radius: 4px; }
 .wizard-location p { margin: 8px 0 0; }
-.wizard-actions { margin-top: 20px; }
+.wizard-actions { margin-top: 12px; }
 .wizard-preview {
   margin: 0;
   overflow: hidden;

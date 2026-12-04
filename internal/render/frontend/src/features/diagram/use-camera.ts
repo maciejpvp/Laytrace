@@ -109,12 +109,6 @@ export const useCamera = (
     if (!instance || !canvas) return
     const x = position.x + position.width / 2
     const y = position.y + (expanded ? 24 : position.height / 2)
-    const zoomFor = (width: number) => Math.max(instance.getZoom(), width / Math.max(cameraConfig.minimumCenterWidth, width))
-    if (!panel) {
-      instance.setCenter(x, y, { zoom: zoomFor(canvas.clientWidth), ...viewportMotion() })
-      return
-    }
-
     const viewport = canvas.getBoundingClientRect()
     const inspector = canvas.parentElement?.querySelector<HTMLElement>('#inspector')
     const dock = inspector?.closest('.report-inspector-slot')
@@ -122,11 +116,11 @@ export const useCamera = (
     const width = inspector && dock && getComputedStyle(dock).position !== 'absolute'
       ? canvas.parentElement!.clientWidth - inspector.offsetWidth
       : viewport.width
-    let zoom = zoomFor(width)
+    let zoom = Math.max(instance.getZoom(), width / Math.max(cameraConfig.minimumCenterWidth, width))
     let coveredTop = 0
-    const bounds = panel.getBoundingClientRect()
+    const bounds = panel?.getBoundingClientRect()
     const cardHalfWidth = Math.min(position.width, CARD.width) * zoom / 2
-    if (bounds.right > viewport.left + width / 2 - cardHalfWidth) {
+    if (bounds && bounds.right > viewport.left + width / 2 - cardHalfWidth) {
       coveredTop = bounds.bottom - viewport.top
       const height = expanded ? GROUP_HEADER_HEIGHT : position.height
       zoom = Math.min(zoom, Math.max(cameraConfig.minZoom, (viewport.height - coveredTop - 16) / height))

@@ -25,15 +25,14 @@ const styles = {
   searchFilterButton: 'h-8 gap-1 px-2 text-xs has-[>svg]:px-2',
   searchPanel:
     cn(overlayPanelClass, 'top-full right-0 mt-1 max-h-[min(55dvh,calc(100dvh-8rem))] min-[700px]:w-full min-[700px]:min-w-64 max-[700px]:inset-x-2 max-[700px]:top-[calc(100%+2.9rem)]'),
-  searchFilterHeader: 'sticky top-0 z-10 flex items-center justify-between gap-2 border-b bg-card px-3 py-2',
-  searchFacet: 'mx-3 my-2 min-w-0 border-b pb-2 last:border-0',
-  searchFacetTitle: 'py-1 text-xs font-semibold text-muted-foreground',
-  searchFacetRow: 'flex min-h-8 items-center gap-2 px-1',
-  searchFacetLabel: 'flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1',
+  searchFilterHeader: 'sticky top-0 z-10 flex min-h-9 items-center justify-between gap-2 border-b bg-card px-2.5',
+  searchFacet: 'mx-2.5 my-1.5 min-w-0 border-b pb-1 last:border-0',
+  searchFacetTitle: 'px-1 text-xs font-semibold text-muted-foreground',
+  searchFacetRow: 'flex min-h-7 items-center gap-2 rounded-sm px-1 hover:bg-accent/70',
+  searchFacetLabel: 'flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 text-xs [&_.service-icon]:size-4',
   result:
-    'flex h-auto w-full justify-start rounded-none border-b px-3 py-2 text-left whitespace-normal wrap-anywhere last:border-0 focus-visible:ring-inset',
-  resultDescription: 'mt-0.5 block text-xs text-muted-foreground',
-  resultCount: 'border-b px-3 py-2 text-xs text-muted-foreground',
+    'grid h-8 w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 rounded-none px-2.5 text-left text-xs focus-visible:ring-inset [&_.service-icon]:size-4',
+  resultDescription: 'max-w-24 truncate text-right text-[11px] text-muted-foreground',
 }
 
 const facetLabels = { service: 'Services', stack: 'Stacks', change: 'Changes' }
@@ -177,7 +176,7 @@ export function ResourceSearch({
                     onCheckedChange={(checked) => selectFilter(facet, value, checked === true)} />
                   <Label htmlFor={id} className={styles.searchFacetLabel}>
                     {service && <ServiceIcon icon={serviceIconSrc(service, icons)} />}
-                    <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
                     <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
                   </Label>
                 </div>
@@ -195,8 +194,8 @@ export function ResourceSearch({
           moveFocus(event.key, event.target)
         }}>
         {(searching || results.length > 0) && (
-          <Box className={paged ? styles.searchFilterHeader : undefined}>
-            <Text as="p" role="status" className={paged ? 'text-xs text-muted-foreground' : styles.resultCount}>
+          <Box className={styles.searchFilterHeader}>
+            <Text as="p" role="status" className="text-xs text-muted-foreground">
               {resultStatus}
             </Text>
             {paged && <Box className="flex gap-1">
@@ -207,15 +206,20 @@ export function ResourceSearch({
             </Box>}
           </Box>
         )}
-        {results.map(({ id, name, description, service, onClick }) => (
-          <Button type="button" key={id} data-resource={id} variant="ghost" className={styles.result} onClick={onClick}>
+        {results.map(({ id, name, context, title, service, onClick }) => (
+          <Button type="button" key={id} data-resource={id} variant="ghost" className={styles.result} onClick={onClick} title={title}>
             <ServiceIcon icon={serviceIconSrc(service, icons)} />
-            <span className="min-w-0">
-              {name}
-              <Text className={styles.resultDescription}>{description}</Text>
-            </span>
+            <span className="truncate">{name}</span>
+            <Text className={styles.resultDescription}>{context}</Text>
           </Button>
         ))}
+        {searching && total === 0 && (
+          <Box className="px-2.5 py-1.5 text-xs text-muted-foreground">
+            {activeCount
+              ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={clearFilters}>Clear filters</Button>
+              : 'Try a resource name, type, or stack.'}
+          </Box>
+        )}
       </Box>
     </Box>
   )

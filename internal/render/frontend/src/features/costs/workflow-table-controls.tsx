@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { useRef } from 'react'
 import { cn } from '../../lib/utils'
+import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { NativeSelect } from '../../ui/native-select'
 import { workflowBasisLabels } from './workflow-table'
@@ -23,11 +25,13 @@ export function WorkflowTableControls({ filter, onChange, list = false, children
   filter: WorkflowTableFilter; onChange: (filter: WorkflowTableFilter) => void; list?: boolean; children?: ReactNode
 }) {
   const searchLabel = list ? 'Search workflows' : 'Search operations'
+  const search = useRef<HTMLInputElement>(null)
+  const filtered = Boolean(filter.query || filter.pricing !== 'all' || filter.order !== 'report')
   return (
-    <div className={cn('flex flex-wrap items-center gap-2', list &&
+    <div className={cn('flex flex-wrap items-center gap-1.5', list &&
       'max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>[data-slot=native-select-wrapper]]:w-full')}>
-      <Input type="search" aria-label={searchLabel} placeholder={searchLabel}
-        className="h-8 w-56 max-w-full text-sm max-sm:w-full" value={filter.query}
+      <Input ref={search} type="search" aria-label={searchLabel} placeholder={searchLabel}
+        className="h-8 w-48 max-w-full text-xs max-sm:w-full" value={filter.query}
         onChange={(event) => onChange({ ...filter, query: event.currentTarget.value })} />
       <NativeSelect size="sm" aria-label={list ? 'Workflow pricing status' : 'Operation pricing status'} value={filter.pricing}
         onChange={(event) => onChange({ ...filter, pricing: event.currentTarget.value as PricingFilter })}>
@@ -37,6 +41,10 @@ export function WorkflowTableControls({ filter, onChange, list = false, children
         <option value="unpriced">Unpriced</option>
         {list && <option value="absent">Absent in this snapshot</option>}
       </NativeSelect>
+      {filtered && <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs" onClick={() => {
+        onChange(defaultWorkflowTableFilter)
+        search.current?.focus()
+      }}>Reset filters</Button>}
       {children}
       <NativeSelect size="sm" aria-label={list ? 'Sort workflows' : 'Sort operations'} value={filter.order}
         onChange={(event) => onChange({ ...filter, order: event.currentTarget.value as CostOrder })}>

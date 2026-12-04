@@ -1,4 +1,4 @@
-import { Minus, Plus } from 'lucide-react'
+import { Minus, Plus, TriangleAlert } from 'lucide-react'
 import type { ReactNode, RefObject } from 'react'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -37,11 +37,14 @@ export function MapControls({ provider, visible, total, omitted, unrouted, disab
 
   return (
     <footer className={styles.bar} aria-label="Diagram status" inert={inert}>
-      <Box className={styles.summary} title={details} aria-label={details}>
-        {provider && <Text className="max-sm:hidden">{provider} <span aria-hidden="true">· </span></Text>}
-        <Text id="summary">{counts} <span className="max-sm:hidden">resources</span></Text>
-        {omitted ? <Text id="omitted" className="ml-2 max-xl:hidden">Omitted references: {omitted}</Text> : null}
-        {unrouted ? <Text className="ml-2 max-xl:hidden">Unrouted connections: {unrouted}</Text> : null}
+      <Box className="flex min-w-0 items-center gap-1.5" title={details} aria-label={details}>
+        {Boolean(omitted || unrouted) && <Icon icon={TriangleAlert} className="size-3.5 shrink-0 text-cost-warning" />}
+        <Text className={styles.summary}>
+          {provider && <Text className="max-sm:hidden">{provider} <span aria-hidden="true">· </span></Text>}
+          <Text id="summary">{counts} <span className="max-sm:hidden">resources</span></Text>
+          {omitted ? <Text id="omitted" className="ml-2 max-xl:hidden">Omitted references: {omitted}</Text> : null}
+          {unrouted ? <Text className="ml-2 max-xl:hidden">Unrouted connections: {unrouted}</Text> : null}
+        </Text>
       </Box>
       {children ?? <Box />}
       <Box role="group" aria-label="Zoom" className={styles.zoom}>
@@ -54,7 +57,7 @@ export function MapControls({ provider, visible, total, omitted, unrouted, disab
           disabled={disabled} onClick={() => zoom(0.8)}>
           <Icon icon={Plus} />
         </Button>
-        <Button id="fit" size="xs" variant="ghost" className="ml-1" disabled={disabled} onClick={fit} title="Fit diagram">
+        <Button id="fit" size="xs" variant="ghost" className="ml-1" disabled={disabled} onClick={fit} title="Fit diagram" aria-label="Fit diagram">
           Fit
         </Button>
       </Box>

@@ -20,13 +20,13 @@ export function CatalogRates({ catalogs }: { catalogs: Record<string, Catalog[]>
   if (!services.length) return null
 
   return (
-    <details data-motion-details className="mt-3 border-t pt-2">
-      <summary className="cursor-pointer font-medium">AWS catalog rates</summary>
+    <details data-motion-details className="mt-2 border-t pt-1.5">
+      <summary className="cursor-pointer rounded-sm py-1 text-xs font-semibold hover:bg-accent">AWS catalog rates</summary>
       <p className="my-2 max-w-sm text-xs text-muted-foreground">
         Published prices per billing unit. Ranges show prices across AWS products and usage tiers.
       </p>
       {services.map(({ id, name, offers }) => (
-        <details data-motion-details key={id} className="border-t py-2 text-xs">
+        <details data-motion-details key={id} className="border-t py-1.5 text-xs">
           <summary className="cursor-pointer font-medium">{name}</summary>
           {offers.map((offer) => (
             <div key={(offer.code ?? '') + '/' + offer.region} className="mt-2">
