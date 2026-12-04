@@ -47,6 +47,7 @@ export type DiagramItemData = {
   icons: ServiceIcons
   selected: boolean
   muted: boolean
+  hovered: boolean
   visual?: CSSProperties
   retiring: boolean
   drag?: { moveCard: MoveCard; flow: DiagramFlowRef }
@@ -80,6 +81,7 @@ type DiagramFlowRef = RefObject<ReactFlowInstance<DiagramNode, DiagramRelation> 
 export type DiagramElementsOptions = {
   flow: DiagramFlowRef
   scene: Scene
+  hoveredItem?: string
   moveCard: MoveCard
   byId: ResourcesById
   icons: ServiceIcons
@@ -103,6 +105,7 @@ export type DiagramElementsOptions = {
 export const buildDiagramElements = ({
   flow,
   scene,
+  hoveredItem,
   moveCard,
   byId,
   icons,
@@ -249,6 +252,7 @@ export const buildDiagramElements = ({
         toggle,
         selected: selectedNodes.has(id),
         muted: !onlyConnections && Boolean((selection || workflowPath) && !visible.has(id)),
+        hovered: !retiring && id === hoveredItem,
       },
     }
   })

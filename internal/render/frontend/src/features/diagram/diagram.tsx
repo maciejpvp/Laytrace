@@ -1,6 +1,6 @@
 import { AnimatePresence, m } from 'motion/react'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import type { Topology } from '../../lib/graph.types'
 import { contentVariants, useMotionTransition } from '../../lib/motion'
 import { Box } from '../../ui/box'
@@ -45,6 +45,9 @@ export function Diagram({
   stage, isEmpty, noFlow, layoutFailed, legend, canvas, toolbar, mapControls,
   onTopologyChange, onClearWorkflow, inspector, inspectorModal, costs, costControl, costMaximized,
 }: DiagramProps) {
+  const [hoveredResource, setHoveredResource] = useState<string>()
+  const representatives = canvas?.scene.current.representatives
+  const hoveredItem = hoveredResource === undefined ? undefined : representatives?.get(hoveredResource)
   const transition = useMotionTransition('content')
   let emptyMessage = 'This file contains no resources.'
   if (onClearWorkflow) emptyMessage = 'No workflow resources in this snapshot.'
@@ -56,8 +59,9 @@ export function Diagram({
         costControl={costControl} inert={inspectorModal} />
       <Box className="report-diagram-row relative flex min-h-0 min-w-0 flex-1" inert={costMaximized}>
         <Box as="main" id="stage" aria-label="Interactive infrastructure diagram" className={stageStyles.stage} inert={inspectorModal} {...stage}>
-          {canvas && <MemoizedDiagramCanvas {...canvas} />}
-          <ChangeSummary resources={toolbar.report.nodes} icons={toolbar.icons} />
+          {canvas && <MemoizedDiagramCanvas {...canvas} hoveredItem={hoveredItem} />}
+          <ChangeSummary resources={toolbar.report.nodes} icons={toolbar.icons}
+            representatives={representatives} onHover={setHoveredResource} onItem={canvas?.onItem} />
           <AnimatePresence initial={false}>
             {(layoutFailed || isEmpty || noFlow) && (
               <m.p key={layoutFailed ? 'layout-error' : emptyMessage}

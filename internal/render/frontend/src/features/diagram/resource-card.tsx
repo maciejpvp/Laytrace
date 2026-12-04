@@ -20,14 +20,14 @@ const styles = {
   button:
     'nopan pointer-events-auto absolute inset-x-0 top-0 w-full cursor-pointer overflow-hidden text-left outline-2 outline-transparent transition-[opacity,background-color,border-color,outline-color] duration-(--motion-feedback) ease-(--motion-standard)',
   groupHeader: 'group-header',
-  header: 'header-bg flex items-center gap-2 rounded-t-lg px-3.5 hover:bg-accent/70 focus-visible:bg-accent',
+  header: 'header-bg flex items-center gap-2 rounded-t-lg px-3.5 hover:bg-accent/70 data-[hovered=true]:bg-accent/70 focus-visible:bg-accent',
   headerWithIcon: 'pl-2.5',
   selectedHeader: 'bg-accent',
   headerName: 'min-w-0 flex-1 truncate text-sm font-semibold',
   groupCount: 'shrink-0 pr-9 text-xs text-muted-foreground',
   node: 'node',
   mutedItem: 'muted opacity-60 focus-visible:opacity-100',
-  card: 'body flex h-full flex-col justify-center gap-1 rounded-lg bg-muted px-3.5 hover:bg-accent/40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+  card: 'body flex h-full flex-col justify-center gap-1 rounded-lg bg-muted px-3.5 hover:bg-accent/40 data-[hovered=true]:bg-accent/40 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
   supportCard: 'border-dashed',
   selectedCard: 'outline-solid outline-2 outline-offset-1 outline-primary',
   statusBorder: 'border border-input',
@@ -145,6 +145,7 @@ const getCardPresentation = ({
   icons,
   selected,
   muted,
+  hovered,
   onItem,
   canIsolate,
   toggle,
@@ -173,6 +174,7 @@ const getCardPresentation = ({
   return {
     buttonProps: {
       'data-item': item.id,
+      'data-hovered': hovered || undefined,
       'data-group': item.group ? item.id : undefined,
       'data-service': connectionGroup ? undefined : item.service?.id,
       'data-connection-group': connectionGroup ? '' : undefined,

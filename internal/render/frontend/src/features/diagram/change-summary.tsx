@@ -12,7 +12,13 @@ const detailsMotion = {
   open: { y: 0 },
 }
 
-export function ChangeSummary({ resources, icons }: { resources: Resource[]; icons: ServiceIcons }) {
+export function ChangeSummary({ resources, icons, representatives, onHover, onItem }: {
+  resources: Resource[]
+  icons: ServiceIcons
+  representatives?: ReadonlyMap<string, string>
+  onHover: (id: string | undefined) => void
+  onItem?: (id: string) => void
+}) {
   const transition = useMotionTransition('content')
   const { summary, groups } = useMemo(() => {
     const groups = new Map<string, { service: Service; resources: (Resource & { change: Change })[] }>()
@@ -35,7 +41,7 @@ export function ChangeSummary({ resources, icons }: { resources: Resource[]; ico
   return (
     <section id="change-summary" aria-label="Resource changes"
       className="absolute top-3 left-3 z-10 max-h-[calc(100%-1.5rem)] w-max max-w-[min(24rem,calc(100%-1.5rem))] cursor-auto touch-auto overflow-auto overscroll-contain rounded-sm border bg-card text-xs text-muted-foreground tabular-nums [scrollbar-gutter:stable] [&_[data-slot=accordion-content]]:[contain:inline-size]">
-      <DetailSections type="multiple">
+      <DetailSections type="multiple" onValueChange={(open) => { if (!open.length) onHover(undefined) }}>
         <DetailSection value="changes" title={`${summary} · all resources`}>
           <m.div variants={detailsMotion} transition={transition}>
             {groups.map(({ service, resources }) => (
@@ -45,15 +51,28 @@ export function ChangeSummary({ resources, icons }: { resources: Resource[]; ico
                   {service.name} · {countLabel(resources.length, 'resource')}
                 </h3>
                 <ul className="mt-1 divide-y">
-                  {resources.map(({ id, name, type, stack, change }) => (
-                    <li key={id} className="py-1 wrap-anywhere">
-                      <div className="flex justify-between gap-2">
-                        <span className="font-medium text-foreground">{name}</span>
-                        <span className={`shrink-0 change-${change}`}>{changeLabels[change]}</span>
-                      </div>
-                      <div>{type}{stack && ` · ${stack}`}</div>
-                    </li>
-                  ))}
+                  {resources.map(({ id, name, type, stack, change }) => {
+                    const item = representatives?.get(id)
+                    return (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          className="block w-full rounded-sm py-1 text-left wrap-anywhere enabled:cursor-pointer enabled:hover:bg-accent focus-visible:outline-ring"
+                          disabled={item === undefined}
+                          aria-haspopup={item === undefined ? undefined : 'dialog'}
+                          onPointerEnter={() => onHover(item === undefined ? undefined : id)}
+                          onPointerLeave={() => onHover(undefined)}
+                          onClick={() => { if (item !== undefined) onItem?.(item) }}
+                        >
+                          <span className="flex justify-between gap-2">
+                            <span className="font-medium text-foreground">{name}</span>
+                            <span className={`shrink-0 change-${change}`}>{changeLabels[change]}</span>
+                          </span>
+                          <span className="block">{type}{stack && ` · ${stack}`}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             ))}
