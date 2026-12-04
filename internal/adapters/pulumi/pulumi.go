@@ -2,15 +2,14 @@
 package pulumi
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"strings"
+
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
-	"slices"
-	"strings"
 )
 
 // Only fields allowed to influence the public graph are decoded.
@@ -38,7 +37,7 @@ type step struct {
 	New *resource `json:"newState"`
 }
 
-func id(urn string) string { sum := sha256.Sum256([]byte(urn)); return hex.EncodeToString(sum[:]) }
+func id(urn string) string { return adapter.ResourceID(urn) }
 
 // Source optionally supplies the fully qualified stack name missing from exports.
 type Source struct {
@@ -56,9 +55,11 @@ func ReadSources(sources ...Source) (graph.Graph, error) {
 
 func readSources(inventory *cost.Inventory, sources ...Source) (graph.Graph, error) {
 	b := graphBuilder{
-		graph:   graph.Graph{SchemaVersion: 1, Nodes: []graph.Node{}, Edges: []graph.Edge{}},
-		nodeIDs: map[string]string{}, roots: map[string]string{}, edges: map[edgeKey]int{},
-		multi: len(sources) > 1,
+		graph:   adapter.NewGraph(),
+		nodeIDs: map[string]string{},
+		roots:   map[string]string{},
+		edges:   make(adapter.EdgeIndex),
+		multi:   len(sources) > 1,
 	}
 	if len(sources) == 0 {
 		return b.graph, errors.New("at least one input is required")
@@ -78,8 +79,8 @@ func readSources(inventory *cost.Inventory, sources ...Source) (graph.Graph, err
 	if inventory != nil {
 		b.collectCosts(inventory)
 	}
-	b.graph.Normalize()
-	return b.graph, b.graph.Validate()
+	err := adapter.FinalizeGraph(&b.graph)
+	return b.graph, err
 }
 
 // ParseStackIdentity returns the project/stack portion shared with resource URNs.
@@ -94,14 +95,13 @@ func ParseStackIdentity(identity string) (string, bool) {
 type edgeKey struct {
 	from, to string
 	kind     graph.Kind
-	state    string
 }
 
 type graphBuilder struct {
 	graph     graph.Graph
 	nodeIDs   map[string]string
 	roots     map[string]string
-	edges     map[edgeKey]int
+	edges     adapter.EdgeIndex
 	resources []resourceState
 	multi     bool
 	preview   bool
@@ -121,8 +121,7 @@ func decodeDocument(reader io.Reader) (document, error) {
 	if decoder.Decode(&doc) != nil {
 		return doc, errors.New("invalid Pulumi JSON")
 	}
-	var trailing any
-	if decoder.Decode(&trailing) != io.EOF {
+	if !adapter.AtJSONEnd(decoder) {
 		return doc, errors.New("expected one JSON document; streaming JSON is unsupported")
 	}
 	return doc, nil
@@ -290,16 +289,7 @@ func (b *graphBuilder) link(from, to string, kind graph.Kind, state string, evid
 		b.graph.OmittedRelations++
 		return
 	}
-	key := edgeKey{from, to, kind, state}
-	if i, ok := b.edges[key]; ok {
-		edge := &b.graph.Edges[i]
-		if !slices.Contains(edge.Evidence, evidence) {
-			edge.Evidence = append(edge.Evidence, evidence)
-		}
-		return
-	}
-	b.edges[key] = len(b.graph.Edges)
-	b.graph.Edges = append(b.graph.Edges, graph.Edge{From: from, To: to, Kind: kind, State: state, Evidence: []graph.Evidence{evidence}})
+	b.edges.Add(&b.graph, from, to, kind, state, evidence)
 }
 
 func (b *graphBuilder) linkResource(entry resourceState) {

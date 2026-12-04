@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/adapters/pulumi"
 	"laytrace/internal/app"
 	"laytrace/internal/cost"
@@ -122,6 +123,33 @@ printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::example::aws:iam/ro
 	}
 }
 
+func TestPreviewRejectsUnexpectedStageCount(t *testing.T) {
+	for _, calls := range []int{0, 2} {
+		t.Run(fmt.Sprint(calls), func(t *testing.T) {
+			output := filepath.Join(t.TempDir(), "preview.html")
+			var logs bytes.Buffer
+			cli := newTestCLI(&logs, &logs, map[string]app.Provider{
+				"test": {Adapter: adapter.New(stubAdapter{
+					stages: []string{"Running fixture preview"},
+					preview: func(_ context.Context, advance func(), _ *cost.Inventory) (graph.Graph, error) {
+						for range calls {
+							advance()
+						}
+						return graph.Graph{SchemaVersion: 1}, nil
+					},
+				})},
+			})
+			if cli.Run([]string{"preview", "--provider=test", "--output", output, "--no-open"}) == 0 ||
+				!strings.Contains(logs.String(), "adapter did not follow its declared preview stages") {
+				t.Fatalf("unexpected preview result: %s", logs.String())
+			}
+			if _, err := os.Stat(output); !os.IsNotExist(err) {
+				t.Fatalf("expected no report, got %v", err)
+			}
+		})
+	}
+}
+
 func TestPreviewGraphOutputErrors(t *testing.T) {
 	dir := t.TempDir()
 	report := filepath.Join(dir, "report.html")
@@ -134,10 +162,10 @@ func TestPreviewGraphOutputErrors(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	calls := 0
-	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"pulumi": {Adapter: stubAdapter{preview: func(context.Context, func(), *cost.Inventory) (graph.Graph, error) {
+	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"pulumi": {Adapter: adapter.New(stubAdapter{preview: func(context.Context, func(), *cost.Inventory) (graph.Graph, error) {
 		calls++
 		return graph.Graph{SchemaVersion: 1}, nil
-	}}}})
+	}})}})
 	args := []string{"preview", "--provider=pulumi", "--no-open", "--output", report, "--graph-output"}
 	if cli.Run(append(args, sidecar)) == 0 || calls != 0 || !strings.Contains(logs.String(), "must be different files") {
 		t.Fatal("preview did not reject aliased output paths:", logs.String())

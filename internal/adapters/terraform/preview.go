@@ -10,12 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
 	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
-	"laytrace/internal/preview"
 )
 
 func (Adapter) PreviewStages(bool) []string {
@@ -27,13 +26,11 @@ func (Adapter) PreviewStages(bool) []string {
 }
 
 func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
-	if advance != nil {
-		advance()
-	}
+	adapter.Advance(advance)
 	if !hasConfiguration() {
 		return graph.Graph{}, errors.New("run preview from a Terraform project directory containing a .tf or .tf.json file")
 	}
-	terraform, err := exec.LookPath("terraform")
+	terraformPath, err := exec.LookPath("terraform")
 	if err != nil {
 		return graph.Graph{}, errors.New("Terraform CLI not found on PATH. Install Terraform or make it available on PATH")
 	}
@@ -43,21 +40,21 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 	}
 	defer os.RemoveAll(scratch)
 
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
 	planPath := filepath.Join(scratch, "tfplan")
-	command := exec.CommandContext(ctx, terraform, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out="+planPath)
-	command.WaitDelay = 2 * time.Second
+	plan := adapter.CommandContext(ctx, terraformPath, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out="+planPath)
 	// Provider output and the saved plan can contain plaintext secrets.
-	var diagnostics preview.Tail
-	command.Stderr = &diagnostics
-	if advance != nil {
-		advance()
-	}
-	var exit *exec.ExitError
-	if err := command.Run(); err != nil && (ctx.Err() != nil || !errors.As(err, &exit) || exit.ExitCode() != 2) {
-		return graph.Graph{}, preview.CommandError(ctx, err, "Terraform plan",
-			"Run terraform plan in the project folder to check its diagnostics.", terraformHint(string(diagnostics)))
+	var diagnostics adapter.Tail
+	plan.Stderr = &diagnostics
+	adapter.Advance(advance)
+	if err := plan.Run(); err != nil {
+		// With -detailed-exitcode, 2 means the plan succeeded and contains changes.
+		var exit *exec.ExitError
+		if ctx.Err() != nil || !errors.As(err, &exit) || exit.ExitCode() != 2 {
+			return graph.Graph{}, adapter.CommandError(ctx, err, "Terraform plan",
+				"Run terraform plan in the project folder to check its diagnostics.", terraformHint(string(diagnostics)))
+		}
 	}
 	if _, err := fileio.StatRegular(planPath); err != nil {
 		return graph.Graph{}, errors.New("Terraform did not write a saved plan")
@@ -68,24 +65,20 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 		return graph.Graph{}, errors.New("cannot create temporary Terraform plan JSON")
 	}
 	defer result.Close()
-	if advance != nil {
-		advance()
-	}
-	command = exec.CommandContext(ctx, terraform, "show", "-json", planPath)
-	command.WaitDelay = 2 * time.Second
-	command.Stdout = result
-	if err := command.Run(); err != nil {
-		return graph.Graph{}, preview.CommandError(ctx, err, "Terraform show",
+	adapter.Advance(advance)
+	show := adapter.CommandContext(ctx, terraformPath, "show", "-json", planPath)
+	show.Stdout = result
+	if err := show.Run(); err != nil {
+		return graph.Graph{}, adapter.CommandError(ctx, err, "Terraform show",
 			"Check that the Terraform workspace and its provider plugins are initialized.", "")
 	}
 	if _, err := result.Seek(0, io.SeekStart); err != nil {
 		return graph.Graph{}, errors.New("cannot read temporary Terraform plan JSON")
 	}
-	command = exec.CommandContext(ctx, terraform, "graph", "-type=plan", "-plan="+planPath)
-	command.WaitDelay = 2 * time.Second
-	dependencies, err := command.Output()
+	dependencyGraph := adapter.CommandContext(ctx, terraformPath, "graph", "-type=plan", "-plan="+planPath)
+	dependencies, err := dependencyGraph.Output()
 	if err != nil {
-		return graph.Graph{}, preview.CommandError(ctx, err, "Terraform graph",
+		return graph.Graph{}, adapter.CommandError(ctx, err, "Terraform graph",
 			"Check that the Terraform workspace and its provider plugins are initialized.", "")
 	}
 	g, err := readPlan(result, bytes.NewReader(dependencies), readPreviewSources("."), inventory)

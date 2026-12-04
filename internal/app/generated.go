@@ -17,9 +17,10 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 	if provider.Adapter == nil {
 		return Report{}, fmt.Errorf("provider %q does not support preview", options.Provider)
 	}
-	stages := provider.Adapter.PreviewStages(options.Costs.Enabled)
-	total := len(stages) + 2 // Validate inputs and save outputs.
-	if options.Costs.Enabled {
+	inventory := options.Costs.inventory()
+	preview := provider.Adapter.PreparePreview(inventory)
+	total := preview.StageCount() + 2 // Validate inputs and save outputs.
+	if inventory != nil {
 		total++
 	}
 	step := 0
@@ -42,26 +43,10 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 	if err := checkGeneratedOutputs(path, options.Sidecars); err != nil {
 		return Report{}, err
 	}
-	if err := ctx.Err(); err != nil {
-		return Report{}, err
-	}
 
-	inventory := options.Costs.inventory()
-	adapterStep := 0
-	g, err := provider.Adapter.Preview(ctx, func() {
-		if adapterStep < len(stages) {
-			start(stages[adapterStep])
-		}
-		adapterStep++
-	}, inventory)
+	g, err := preview.Run(ctx, start)
 	if err != nil {
 		return Report{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Report{}, err
-	}
-	if adapterStep != len(stages) {
-		return Report{}, errors.New("adapter did not follow its declared preview stages")
 	}
 	if inventory != nil {
 		if len(inventory.BeforeIssues) > 0 {

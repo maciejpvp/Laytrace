@@ -2,8 +2,6 @@
 package terraform
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
@@ -102,8 +101,7 @@ var planVersion = regexp.MustCompile(`^1\.[0-9]+$`)
 func readPlan(reader, dependencies io.Reader, sources previewSources, inventory *cost.Inventory) (graph.Graph, error) {
 	var doc plan
 	decoder := json.NewDecoder(reader)
-	var extra json.RawMessage
-	if decoder.Decode(&doc) != nil || decoder.Decode(&extra) != io.EOF {
+	if decoder.Decode(&doc) != nil || !adapter.AtJSONEnd(decoder) {
 		return graph.Graph{}, errors.New("expected one Terraform JSON plan from terraform show -json")
 	}
 	if doc.Errored {
@@ -174,7 +172,8 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 		}
 	}
 
-	g := graph.Graph{SchemaVersion: 1, PreviewProvider: "terraform", Nodes: []graph.Node{}, Edges: []graph.Edge{}}
+	g := adapter.NewGraph()
+	g.PreviewProvider = "terraform"
 	nodes := map[string]graph.Node{}
 	beforeIDs := map[string]string{}
 	for address, res := range before {
@@ -195,11 +194,10 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 		g.Nodes = append(g.Nodes, node)
 	}
 
-	links := planLinks{graph: &g, indices: map[edgeKey]int{}}
+	links := planLinks{graph: &g, edges: make(adapter.EdgeIndex)}
 	addPriorDependencies(before, beforeIDs, &links)
 	addPlannedDependencies(after, doc.Config.Root, nodes, locals, sources, &links)
-	g.Normalize()
-	if err := g.Validate(); err != nil {
+	if err := adapter.FinalizeGraph(&g); err != nil {
 		return g, err
 	}
 	if inventory != nil {
@@ -238,7 +236,7 @@ func (r resource) valid() bool {
 }
 
 func (r resource) node(address string, change graph.Change) graph.Node {
-	sum := sha256.Sum256([]byte("terraform\x00" + address))
+	id := adapter.ResourceID("terraform\x00" + address)
 	parts := splitAddress(address)
 	stack := joinAddress(moduleParts(parts), true)
 	if stack == "" {
@@ -267,7 +265,7 @@ func (r resource) node(address string, change graph.Change) graph.Node {
 			break
 		}
 	}
-	return graph.Node{ID: hex.EncodeToString(sum[:]), Name: name, Type: r.Type, Provider: provider, Service: service, Stack: stack, Change: change}
+	return graph.Node{ID: id, Name: name, Type: r.Type, Provider: provider, Service: service, Stack: stack, Change: change}
 }
 
 var displayName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
@@ -304,14 +302,9 @@ func changeStatus(actions []string) (graph.Change, error) {
 	return "", errors.New("unsupported Terraform resource action")
 }
 
-type edgeKey struct {
-	from, to, state string
-	kind            graph.Kind
-}
-
 type planLinks struct {
-	graph   *graph.Graph
-	indices map[edgeKey]int
+	graph *graph.Graph
+	edges adapter.EdgeIndex
 }
 
 func (b *planLinks) link(from, to, state, source string) {
@@ -322,16 +315,5 @@ func (b *planLinks) addEdge(from, to, state string, kind graph.Kind, evidence gr
 	if from == "" || to == "" || from == to {
 		return
 	}
-	key := edgeKey{from, to, state, kind}
-	if index, exists := b.indices[key]; exists {
-		edge := &b.graph.Edges[index]
-		if !slices.Contains(edge.Evidence, evidence) {
-			edge.Evidence = append(edge.Evidence, evidence)
-		}
-		return
-	}
-	b.indices[key] = len(b.graph.Edges)
-	b.graph.Edges = append(b.graph.Edges, graph.Edge{
-		From: from, To: to, Kind: kind, State: state, Evidence: []graph.Evidence{evidence},
-	})
+	b.edges.Add(b.graph, from, to, kind, state, evidence)
 }

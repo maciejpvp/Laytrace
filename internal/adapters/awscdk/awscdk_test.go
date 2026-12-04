@@ -61,10 +61,10 @@ func TestReadInputs(t *testing.T) {
 		{"Api", "Table", graph.ConnectsTo}:    {"AppSync data source"},
 	}
 	for rel, sources := range want {
-		key := edgeKey{nodes["Example/"+rel.from].ID, nodes["Example/"+rel.to].ID, rel.kind}
+		from, to := nodes["Example/"+rel.from].ID, nodes["Example/"+rel.to].ID
 		var got []string
 		for _, edge := range g.Edges {
-			if (edgeKey{edge.From, edge.To, edge.Kind}) == key {
+			if edge.From == from && edge.To == to && edge.Kind == rel.kind {
 				for _, evidence := range edge.Evidence {
 					got = append(got, evidence.Source)
 				}

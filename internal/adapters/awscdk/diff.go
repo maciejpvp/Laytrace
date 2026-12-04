@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/graph"
 )
 
@@ -89,8 +90,7 @@ func applyDiff(g *graph.Graph, sources []source, output string) error {
 	if len(compared) != len(sources) {
 		return errDiffFormat
 	}
-	g.Normalize()
-	return g.Validate()
+	return adapter.FinalizeGraph(g)
 }
 
 func parseDiffResource(line string) (id, kind string, change graph.Change, mayReplace bool, err error) {

@@ -10,12 +10,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
 	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
-	"laytrace/internal/preview"
 )
 
 func (Adapter) PreviewStages(includeCosts bool) []string {
@@ -32,41 +31,34 @@ func (Adapter) PreviewStages(includeCosts bool) []string {
 
 // Preview compares synthesized CDK stacks with their deployed templates.
 func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
-	if advance != nil {
-		advance()
-	}
+	adapter.Advance(advance)
 	if _, err := fileio.StatRegular("cdk.json"); err != nil {
 		return graph.Graph{}, errors.New("run preview from an AWS CDK project directory containing cdk.json")
 	}
-	output, err := os.MkdirTemp("", "laytrace-cdk-")
+	assemblyDir, err := os.MkdirTemp("", "laytrace-cdk-")
 	if err != nil {
 		return graph.Graph{}, errors.New("cannot create temporary CDK assembly directory")
 	}
-	defer os.RemoveAll(output)
+	defer os.RemoveAll(assemblyDir)
 
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
 	cmd, err := cdkCommand(ctx, "diff", "**", "--no-lookups", "--method=template",
-		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", output)
+		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir)
 	if err != nil {
 		return graph.Graph{}, err
 	}
+	adapter.Advance(advance)
 	// CDK and project diagnostics may contain secrets.
-	cmd.WaitDelay = 2 * time.Second
-	if advance != nil {
-		advance()
-	}
 	diff, err := cmd.CombinedOutput()
 	if err != nil {
-		return graph.Graph{}, preview.CommandError(ctx, err, "CDK diff",
+		return graph.Graph{}, adapter.CommandError(ctx, err, "CDK diff",
 			"Run cdk diff \"**\" --no-lookups --method=template in the project folder to check the provider diagnostics.",
 			awsHint(string(diff)))
 	}
 
-	if advance != nil {
-		advance()
-	}
-	root, err := os.OpenRoot(output)
+	adapter.Advance(advance)
+	root, err := os.OpenRoot(assemblyDir)
 	if err != nil {
 		return graph.Graph{}, errors.New("cannot open synthesized CDK assembly")
 	}
@@ -90,9 +82,7 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 		return graph.Graph{}, err
 	}
 	if inventory != nil {
-		if advance != nil {
-			advance()
-		}
+		adapter.Advance(advance)
 		collectDeployedCosts(ctx, sources, inventory, awsCommand)
 	}
 	return g, nil
@@ -134,7 +124,7 @@ func cdkCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
 		if err != nil {
 			return nil, errors.New("Node.js not found; put node.exe on PATH")
 		}
-		return exec.CommandContext(ctx, node, append([]string{entry}, args...)...), nil
+		return adapter.CommandContext(ctx, node, append([]string{entry}, args...)...), nil
 	}
-	return exec.CommandContext(ctx, cdk, args...), nil
+	return adapter.CommandContext(ctx, cdk, args...), nil
 }

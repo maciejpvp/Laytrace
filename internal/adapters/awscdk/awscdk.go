@@ -2,18 +2,15 @@
 package awscdk
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
-	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
 )
 
@@ -72,7 +69,7 @@ func readSources(sources []source, open func(string) (io.Reader, error), invento
 	if len(sources) == 0 {
 		return graph.Graph{}, errors.New("at least one CDK template is required")
 	}
-	g := graph.Graph{SchemaVersion: 1, Nodes: []graph.Node{}, Edges: []graph.Edge{}}
+	g := adapter.NewGraph()
 	seen := make(map[string]bool, len(sources))
 	for _, input := range sources {
 		stack, path := input.stack, input.path
@@ -93,13 +90,12 @@ func readSources(sources []source, open func(string) (io.Reader, error), invento
 			inventory.After = append(inventory.After, doc.costResources(stack, input.region)...)
 		}
 	}
-	g.Normalize()
-	return g, g.Validate()
+	err := adapter.FinalizeGraph(&g)
+	return g, err
 }
 
 func splitInput(input string) (stack, path string) {
-	stack, path, named := strings.Cut(input, "=")
-	if named && stackAlias.MatchString(stack) && !fileio.Exists(input) {
+	if stack, path, named := adapter.SplitNamedInput(input, stackAlias.MatchString); named {
 		return stack, path
 	}
 	base := filepath.Base(input)
@@ -113,8 +109,7 @@ func readTemplate(reader io.Reader) (template, error) {
 	if decoder.Decode(&doc) != nil || (doc.Resources == nil && doc.Parameters == nil && doc.Outputs == nil) {
 		return template{}, errors.New("expected a CloudFormation JSON template")
 	}
-	var trailing any
-	if decoder.Decode(&trailing) != io.EOF {
+	if !adapter.AtJSONEnd(decoder) {
 		return template{}, errors.New("expected one CloudFormation JSON template")
 	}
 	for id, res := range doc.Resources {
@@ -131,14 +126,14 @@ func readTemplate(reader io.Reader) (template, error) {
 }
 
 func resourceNode(stack, id, kind string) graph.Node {
-	sum := sha256.Sum256([]byte("aws-cdk\x00" + stack + "\x00" + id))
 	return graph.Node{
-		ID: hex.EncodeToString(sum[:]), Name: id, Stack: stack, Type: kind, Provider: "aws", Service: service(kind),
+		ID:   adapter.ResourceID("aws-cdk\x00" + stack + "\x00" + id),
+		Name: id, Stack: stack, Type: kind, Provider: "aws", Service: service(kind),
 	}
 }
 
 func (doc template) addTo(g *graph.Graph, stack string) {
-	b := stackGraph{graph: g, ids: make(map[string]string, len(doc.Resources)), edges: map[edgeKey]int{}}
+	b := stackGraph{graph: g, ids: make(map[string]string, len(doc.Resources)), edges: make(adapter.EdgeIndex)}
 	for id, res := range doc.Resources {
 		node := resourceNode(stack, id, res.Type)
 		b.ids[id] = node.ID
@@ -190,15 +185,10 @@ func service(resourceType string) string {
 	}
 }
 
-type edgeKey struct {
-	from, to string
-	kind     graph.Kind
-}
-
 type stackGraph struct {
 	graph *graph.Graph
 	ids   map[string]string
-	edges map[edgeKey]int
+	edges adapter.EdgeIndex
 }
 
 func (b *stackGraph) link(from, to string, kind graph.Kind, resource, source, property string) {
@@ -206,19 +196,9 @@ func (b *stackGraph) link(from, to string, kind graph.Kind, resource, source, pr
 }
 
 func (b *stackGraph) linkEvidence(from, to string, kind graph.Kind, evidence graph.Evidence) {
-	key := edgeKey{b.ids[from], b.ids[to], kind}
-	if key.from == "" || key.to == "" || key.from == key.to {
+	from, to = b.ids[from], b.ids[to]
+	if from == "" || to == "" || from == to {
 		return
 	}
-	if index, ok := b.edges[key]; ok {
-		edge := &b.graph.Edges[index]
-		if !slices.Contains(edge.Evidence, evidence) {
-			edge.Evidence = append(edge.Evidence, evidence)
-		}
-		return
-	}
-	b.edges[key] = len(b.graph.Edges)
-	b.graph.Edges = append(b.graph.Edges, graph.Edge{
-		From: key.from, To: key.to, Kind: kind, Evidence: []graph.Evidence{evidence},
-	})
+	b.edges.Add(b.graph, from, to, kind, "", evidence)
 }

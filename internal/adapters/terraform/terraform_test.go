@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/graph"
 )
 
@@ -119,7 +120,7 @@ func TestPriorDependenciesStayInTheirModuleInstance(t *testing.T) {
 		ids[address] = address
 	}
 	var g graph.Graph
-	links := planLinks{graph: &g, indices: map[edgeKey]int{}}
+	links := planLinks{graph: &g, edges: make(adapter.EdgeIndex)}
 	addPriorDependencies(before, ids, &links)
 	if len(g.Edges) != 2 || g.OmittedRelations != 0 {
 		t.Fatalf("unexpected before dependencies: %v", g.Edges)

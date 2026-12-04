@@ -1,5 +1,4 @@
-// Package preview formats safe diagnostics for provider processes.
-package preview
+package adapter
 
 import (
 	"context"

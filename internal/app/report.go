@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"os"
 )
 
 // Report includes any files written before a later sidecar failed.
@@ -39,7 +38,7 @@ func (a *App) Graph(providerName string, inputs []string, output string) (Report
 	if err != nil {
 		return Report{}, err
 	}
-	g, err := readInputs(inputs, []os.FileInfo{info}, provider.Adapter, nil)
+	g, err := provider.Adapter.ReadInputs(inputs, nil, info)
 	if err != nil {
 		return Report{}, err
 	}
@@ -69,7 +68,7 @@ func (a *App) Render(ctx context.Context, inputs []string, options ReportOptions
 		return Report{}, err
 	}
 	inventory := options.Costs.inventory()
-	g, err := readInputs(inputs, destinations, provider.Adapter, inventory)
+	g, err := provider.Adapter.ReadInputs(inputs, inventory, destinations...)
 	if err != nil {
 		return Report{}, err
 	}

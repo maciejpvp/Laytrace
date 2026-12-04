@@ -5,27 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strings"
 
-	"laytrace/internal/cost"
+	"laytrace/internal/adapter"
 	"laytrace/internal/graph"
 )
 
-// Adapter builds graphs from a provider's files or project. A non-nil inventory
-// requests billing inputs alongside the graph.
-type Adapter interface {
-	// Readers obtained through open are valid until ReadInputs returns.
-	ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error)
-	PreviewStages(includeCosts bool) []string
-	// Preview calls advance before each declared stage. advance may be nil.
-	Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error)
-}
-
 type Provider struct {
-	Adapter      Adapter
+	Adapter      *adapter.Adapter
 	MockTopology func(context.Context, []string, string) (graph.Graph, error)
 }
 
@@ -60,12 +49,11 @@ func (a *App) provider(name string) (Provider, error) {
 }
 
 func (a *App) ProviderHelp() string {
-	var choices []string
-	for _, name := range slices.Sorted(maps.Keys(a.providers)) {
+	choices := slices.Sorted(maps.Keys(a.providers))
+	for i, name := range choices {
 		if !a.providers[name].available() {
-			name += " (planned)"
+			choices[i] += " (planned)"
 		}
-		choices = append(choices, name)
 	}
 	return "Provider choices: " + strings.Join(choices, ", ") + "."
 }

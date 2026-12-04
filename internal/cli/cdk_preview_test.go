@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/adapters/awscdk"
 	"laytrace/internal/app"
 	"laytrace/internal/graph"
@@ -80,7 +81,7 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 	t.Setenv("PATH", "")
 	t.Chdir(project)
 	var logs bytes.Buffer
-	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: awscdk.Adapter{}}})
+	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: adapter.New(awscdk.Adapter{})}})
 	args := []string{"preview", "--provider=aws-cdk", "--no-open", "--graph-output", "preview.json"}
 	const output = "laytrace.html"
 	run := func() ([]byte, graph.Graph) {

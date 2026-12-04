@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/adapters/terraform"
 	"laytrace/internal/app"
 )
@@ -50,7 +51,7 @@ func TestTerraformPreview(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	cli := newTestCLI(&stdout, &stderr, map[string]app.Provider{"terraform": {Adapter: terraform.Adapter{}}})
+	cli := newTestCLI(&stdout, &stderr, map[string]app.Provider{"terraform": {Adapter: adapter.New(terraform.Adapter{})}})
 	args := []string{"preview", "--provider=terraform", "--no-open", "--graph-output", "graph.json"}
 	stages := []string{"Checking report inputs", "Checking the Terraform project",
 		"Running Terraform plan", "Reading Terraform plan JSON", "Saving the report"}

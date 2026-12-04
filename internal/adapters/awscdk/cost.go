@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
 )
 
@@ -51,8 +52,7 @@ type runAWS func(ctx context.Context, args ...string) ([]byte, []byte, error)
 func awsCommand(ctx context.Context, args ...string) ([]byte, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "aws", append(args, "--output", "json", "--no-cli-pager", "--no-cli-auto-prompt")...)
-	cmd.WaitDelay = 2 * time.Second
+	cmd := adapter.CommandContext(ctx, "aws", append(args, "--output", "json", "--no-cli-pager", "--no-cli-auto-prompt")...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.Output()

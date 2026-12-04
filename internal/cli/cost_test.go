@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/app"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
@@ -22,13 +23,13 @@ func TestRenderCostFlagAndPreservedOutput(t *testing.T) {
 	pricedReads := 0
 	var logs bytes.Buffer
 	c := newTestCLI(&logs, &logs, map[string]app.Provider{
-		"test": {Adapter: stubAdapter{readInputs: func(_ []string, _ func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
+		"test": {Adapter: adapter.New(stubAdapter{readInputs: func(_ []string, _ func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
 			if inventory != nil {
 				pricedReads++
 				inventory.After = []cost.Resource{{ID: "one", Name: "example", Type: "AWS::IAM::Role", Service: "iam"}}
 			}
 			return g, nil
-		}}},
+		}})},
 	})
 	args := []string{"render", "--provider=test", "--input", "unused", "--output", output}
 	for _, enabled := range []bool{false, true} {
@@ -124,7 +125,7 @@ func TestPreviewCosts(t *testing.T) {
 	graphOutput := filepath.Join(dir, "graph.json")
 	costOutput := filepath.Join(dir, "costs.json")
 	var logs bytes.Buffer
-	c := newTestCLI(&logs, &logs, map[string]app.Provider{"test": {Adapter: stubAdapter{
+	c := newTestCLI(&logs, &logs, map[string]app.Provider{"test": {Adapter: adapter.New(stubAdapter{
 		stages: []string{"Running fixture preview"},
 		preview: func(_ context.Context, onStart func(), inventory *cost.Inventory) (graph.Graph, error) {
 			if inventory == nil {
@@ -136,7 +137,7 @@ func TestPreviewCosts(t *testing.T) {
 				{ID: "one", Name: "example", Type: "AWS::IAM::Role", Change: graph.Create},
 			}}, nil
 		},
-	}}})
+	})}})
 
 	if c.Run([]string{"preview", "--provider=test", "--no-open", "--costs", "--cost-region", "eu-west-1", "--output", output, "--graph-output", graphOutput, "--cost-output", costOutput}) != 0 {
 		t.Fatal(logs.String())

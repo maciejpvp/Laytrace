@@ -2,10 +2,9 @@ package pulumi
 
 import (
 	"io"
-	"strings"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
-	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
 )
 
@@ -26,15 +25,9 @@ func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error),
 }
 
 func splitInput(input string) (stack, path string) {
-	stack, path, named := strings.Cut(input, "=")
-	if !named {
-		return "", input
-	}
-	if _, ok := ParseStackIdentity(stack); !ok {
-		return "", input
-	}
-	if fileio.Exists(input) {
-		return "", input
-	}
+	stack, path, _ = adapter.SplitNamedInput(input, func(alias string) bool {
+		_, ok := ParseStackIdentity(alias)
+		return ok
+	})
 	return stack, path
 }

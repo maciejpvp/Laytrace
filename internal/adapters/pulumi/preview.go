@@ -5,15 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
-	"time"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
 	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
-	"laytrace/internal/preview"
 )
 
 func (Adapter) PreviewStages(_ bool) []string {
@@ -26,15 +24,13 @@ func (Adapter) PreviewStages(_ bool) []string {
 
 // Preview builds a graph from the current Pulumi project.
 func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
-	if advance != nil {
-		advance()
-	}
+	adapter.Advance(advance)
 	if _, yamlErr := fileio.StatRegular("Pulumi.yaml"); yamlErr != nil {
 		if _, ymlErr := fileio.StatRegular("Pulumi.yml"); ymlErr != nil {
 			return graph.Graph{}, errors.New("run preview from a Pulumi project directory containing Pulumi.yaml or Pulumi.yml")
 		}
 	}
-	pulumi, err := exec.LookPath("pulumi")
+	pulumiPath, err := exec.LookPath("pulumi")
 	if err != nil {
 		return graph.Graph{}, errors.New("Pulumi CLI not found on PATH. Install Pulumi or make it available on PATH")
 	}
@@ -43,31 +39,21 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 		return graph.Graph{}, errors.New("cannot create temporary preview")
 	}
 	defer cleanup()
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, pulumi, "preview", "--json", "--show-sames", "--non-interactive")
-	for _, entry := range os.Environ() {
-		if !strings.HasPrefix(entry, "PULUMI_ENABLE_STREAMING_JSON_PREVIEW=") {
-			command.Env = append(command.Env, entry)
-		}
-	}
-	command.Env = append(command.Env, "PULUMI_ENABLE_STREAMING_JSON_PREVIEW=false")
+	command := adapter.CommandContext(ctx, pulumiPath, "preview", "--json", "--show-sames", "--non-interactive")
+	command.Env = append(command.Environ(), "PULUMI_ENABLE_STREAMING_JSON_PREVIEW=false")
 	command.Stdout = result
-	command.WaitDelay = 2 * time.Second
 	// Pulumi diagnostics may contain secrets; do not forward them to logs.
-	var diagnostics preview.Tail
+	var diagnostics adapter.Tail
 	command.Stderr = &diagnostics
-	if advance != nil {
-		advance()
-	}
+	adapter.Advance(advance)
 	if err := command.Run(); err != nil {
-		return graph.Graph{}, preview.CommandError(ctx, err, "Pulumi preview",
+		return graph.Graph{}, adapter.CommandError(ctx, err, "Pulumi preview",
 			"Run pulumi preview in the project folder to check login, stack selection, and project dependencies.",
 			pulumiHint(string(diagnostics)))
 	}
-	if advance != nil {
-		advance()
-	}
+	adapter.Advance(advance)
 	if _, err := result.Seek(0, io.SeekStart); err != nil {
 		return graph.Graph{}, errors.New("cannot read temporary preview")
 	}

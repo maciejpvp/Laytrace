@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/adapters/awscdk"
 	"laytrace/internal/adapters/pulumi"
 	"laytrace/internal/adapters/pulumi/simulate"
@@ -43,7 +44,7 @@ func newTestCLI(stdout, stderr io.Writer, providers map[string]app.Provider) *CL
 
 func newPulumiCLI(stdout, stderr io.Writer) *CLI {
 	return newTestCLI(stdout, stderr, map[string]app.Provider{
-		"pulumi": {Adapter: pulumi.Adapter{}, MockTopology: simulate.RunInputs},
+		"pulumi": {Adapter: adapter.New(pulumi.Adapter{}), MockTopology: simulate.RunInputs},
 	})
 }
 
@@ -66,7 +67,7 @@ func TestInjectedProvider(t *testing.T) {
 	readCalls, previewCalls := 0, 0
 	cli := newTestCLI(&logs, &logs, map[string]app.Provider{
 		"aws-cdk": {},
-		"terraform": {Adapter: stubAdapter{
+		"terraform": {Adapter: adapter.New(stubAdapter{
 			stages: []string{"Running fixture preview"},
 			readInputs: func(args []string, open func(string) (io.Reader, error), _ *cost.Inventory) (graph.Graph, error) {
 				readCalls++
@@ -93,7 +94,7 @@ func TestInjectedProvider(t *testing.T) {
 				onStart()
 				return result, nil
 			},
-		}},
+		})},
 	})
 	for _, command := range []string{"graph", "render", "preview"} {
 		output := filepath.Join(dir, command+".html")
@@ -164,7 +165,7 @@ func TestCommands(t *testing.T) {
 
 func TestCDKReports(t *testing.T) {
 	var logs bytes.Buffer
-	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: awscdk.Adapter{}}})
+	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: adapter.New(awscdk.Adapter{})}})
 	for _, command := range []string{"graph", "render"} {
 		t.Run(command, func(t *testing.T) {
 			output := filepath.Join(t.TempDir(), "report")
@@ -184,7 +185,7 @@ func TestCDKReports(t *testing.T) {
 func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 	var logs bytes.Buffer
 	cli := newTestCLI(&logs, &logs, map[string]app.Provider{
-		"example": {Adapter: stubAdapter{readInputs: func([]string, func(string) (io.Reader, error), *cost.Inventory) (graph.Graph, error) {
+		"example": {Adapter: adapter.New(stubAdapter{readInputs: func([]string, func(string) (io.Reader, error), *cost.Inventory) (graph.Graph, error) {
 			return graph.Graph{
 				SchemaVersion: 1,
 				Nodes:         []graph.Node{{ID: "source", Name: "Source", Type: "Example"}},
@@ -192,7 +193,7 @@ func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 					From: "source", To: "missing", Kind: graph.DependsOn, Evidence: []graph.Evidence{{Source: "example"}},
 				}},
 			}, nil
-		}}},
+		}})},
 	})
 	for _, command := range []string{"graph", "render"} {
 		t.Run(command, func(t *testing.T) {

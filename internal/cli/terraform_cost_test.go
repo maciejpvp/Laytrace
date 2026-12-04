@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/adapters/terraform"
 	"laytrace/internal/app"
 	"laytrace/internal/cost"
@@ -37,7 +38,7 @@ func TestTerraformRenderCosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
-	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"terraform": {Adapter: terraform.Adapter{}}})
+	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"terraform": {Adapter: adapter.New(terraform.Adapter{})}})
 	checkTerraformCostReport(t, cli, &logs, "render", "--input", plan)
 }
 
