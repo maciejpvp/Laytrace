@@ -5,8 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
+	"unicode"
 
 	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
@@ -14,57 +18,122 @@ import (
 	"laytrace/internal/graph"
 )
 
-func (Adapter) PreviewStages(_ bool) []string {
-	return []string{
-		"Checking the Pulumi project and CLI",
-		"Running Pulumi preview for the selected stack",
-		"Reading Pulumi preview JSON and building the resource graph",
-	}
+func (a Adapter) WithPreviewProjects(projects []adapter.PreviewProject) adapter.Provider {
+	a.projects = slices.Clone(projects)
+	return a
 }
 
-// Preview builds a graph from the current Pulumi project.
-func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
-	adapter.Advance(advance)
-	if _, yamlErr := fileio.StatRegular("Pulumi.yaml"); yamlErr != nil {
-		if _, ymlErr := fileio.StatRegular("Pulumi.yml"); ymlErr != nil {
-			return graph.Graph{}, errors.New("run preview from a Pulumi project directory containing Pulumi.yaml or Pulumi.yml")
+func (a Adapter) PreviewStages(_ bool) []string {
+	stages := []string{"Checking the Pulumi project and CLI"}
+	if len(a.projects) == 0 {
+		stages = append(stages, "Running Pulumi preview for the selected stack")
+	}
+	for _, project := range a.projects {
+		stages = append(stages, fmt.Sprintf("Running Pulumi preview for %q", project.Stack))
+	}
+	return append(stages, "Reading Pulumi preview JSON and building the resource graph")
+}
+
+func checkProjectDirectory(directory string) error {
+	if _, err := fileio.StatRegular(filepath.Join(directory, "Pulumi.yaml")); err == nil {
+		return nil
+	}
+	if _, err := fileio.StatRegular(filepath.Join(directory, "Pulumi.yml")); err == nil {
+		return nil
+	}
+	return errors.New("run preview from a Pulumi project directory containing Pulumi.yaml or Pulumi.yml")
+}
+
+func (a Adapter) previewProjects() ([]adapter.PreviewProject, error) {
+	if len(a.projects) == 0 {
+		return []adapter.PreviewProject{{}}, checkProjectDirectory("")
+	}
+	seen := map[string]bool{}
+	projects := slices.Clone(a.projects)
+	for i, project := range projects {
+		identity, ok := ParseStackIdentity(project.Stack)
+		if !ok || strings.ContainsFunc(project.Stack, unicode.IsSpace) || strings.ContainsFunc(project.Stack, unicode.IsControl) {
+			return nil, errors.New("--project stack names must use ORG/PROJECT/STACK")
 		}
+		if seen[identity] {
+			return nil, fmt.Errorf("duplicate Pulumi project/stack %q", identity)
+		}
+		seen[identity] = true
+		if project.Directory == "" {
+			return nil, errors.New("--project directory must not be empty")
+		}
+		directory, err := filepath.Abs(project.Directory)
+		if err != nil {
+			return nil, fmt.Errorf("cannot resolve Pulumi project directory for %q", project.Stack)
+		}
+		if err := checkProjectDirectory(directory); err != nil {
+			return nil, fmt.Errorf("stack %q in %q: %w", project.Stack, project.Directory, err)
+		}
+		projects[i].Directory = directory
+	}
+	return projects, nil
+}
+
+// Preview builds one graph from all requested Pulumi previews.
+func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
+	adapter.Advance(advance)
+	projects, err := a.previewProjects()
+	if err != nil {
+		return graph.Graph{}, err
 	}
 	pulumiPath, err := exec.LookPath("pulumi")
 	if err != nil {
 		return graph.Graph{}, errors.New("Pulumi CLI not found on PATH. Install Pulumi or make it available on PATH")
 	}
-	result, cleanup, err := fileio.CreateScratch("laytrace-preview-*.json")
-	if err != nil {
-		return graph.Graph{}, errors.New("cannot create temporary preview")
+	sources := make([]Source, 0, len(projects))
+	for _, project := range projects {
+		result, cleanup, err := fileio.CreateScratch("laytrace-preview-*.json")
+		if err != nil {
+			return graph.Graph{}, errors.New("cannot create temporary preview")
+		}
+		defer cleanup()
+		adapter.Advance(advance)
+		if err := runPreview(ctx, pulumiPath, project, len(projects) > 1, result); err != nil {
+			return graph.Graph{}, err
+		}
+		sources = append(sources, Source{Reader: result, Stack: project.Stack})
 	}
-	defer cleanup()
+	adapter.Advance(advance)
+	g, err := readSources(inventory, sources...)
+	if err != nil {
+		return graph.Graph{}, fmt.Errorf("cannot read Pulumi preview result: %w", err)
+	}
+	return g, nil
+}
+
+func runPreview(ctx context.Context, pulumiPath string, project adapter.PreviewProject, includeReads bool, result *os.File) error {
 	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
-	command := adapter.CommandContext(ctx, pulumiPath, "preview", "--json", "--show-sames", "--non-interactive")
+	args := []string{"preview", "--json", "--show-sames", "--non-interactive"}
+	action := "Pulumi preview"
+	if project.Stack != "" {
+		args = append(args, "--stack="+project.Stack)
+		action = fmt.Sprintf("Pulumi preview for %q", project.Stack)
+	}
+	if includeReads {
+		args = append(args, "--show-reads")
+	}
+	command := adapter.CommandContext(ctx, pulumiPath, args...)
+	command.Dir = project.Directory
 	command.Env = append(command.Environ(), "PULUMI_ENABLE_STREAMING_JSON_PREVIEW=false")
 	command.Stdout = result
 	// Pulumi diagnostics may contain secrets; do not forward them to logs.
 	var diagnostics adapter.Tail
 	command.Stderr = &diagnostics
-	adapter.Advance(advance)
 	if err := command.Run(); err != nil {
-		return graph.Graph{}, adapter.CommandError(ctx, err, "Pulumi preview",
+		return adapter.CommandError(ctx, err, action,
 			"Run pulumi preview in the project folder to check login, stack selection, and project dependencies.",
 			pulumiHint(string(diagnostics)))
 	}
-	adapter.Advance(advance)
 	if _, err := result.Seek(0, io.SeekStart); err != nil {
-		return graph.Graph{}, errors.New("cannot read temporary preview")
+		return fmt.Errorf("%s: cannot read temporary preview", action)
 	}
-	g, err := readSources(inventory, Source{Reader: result})
-	if err != nil {
-		return graph.Graph{}, fmt.Errorf("cannot read Pulumi preview result: %w", err)
-	}
-	if err := result.Close(); err != nil {
-		return graph.Graph{}, errors.New("cannot close temporary preview")
-	}
-	return g, nil
+	return nil
 }
 
 func pulumiHint(diagnostics string) string {

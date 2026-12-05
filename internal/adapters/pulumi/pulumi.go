@@ -4,6 +4,7 @@ package pulumi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -66,6 +67,9 @@ func readSources(inventory *cost.Inventory, sources ...Source) (graph.Graph, err
 	}
 	for _, source := range sources {
 		if err := b.readSource(source); err != nil {
+			if source.Stack != "" {
+				err = fmt.Errorf("stack %q: %w", source.Stack, err)
+			}
 			return b.graph, err
 		}
 	}
@@ -219,6 +223,11 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 	}
 	b.preview = true
 	for _, s := range steps {
+		// With --show-reads, external resources also appear in the preview. Keep
+		// StackReference reads as dependency nodes without importing unrelated resources.
+		if s.Op == "read-replacement" || (s.Op == "read" && s.New != nil && s.New.Type != stackReferenceType) {
+			continue
+		}
 		change, err := normalizePreviewStep(&s)
 		if err != nil {
 			return err
@@ -254,6 +263,19 @@ func normalizePreviewStep(s *step) (graph.Change, error) {
 		change = graph.Delete
 	case "replace":
 		change = graph.Replace
+	case "read":
+		if s.New == nil || s.New.Type != stackReferenceType {
+			return "", errors.New("invalid Pulumi stack reference read")
+		}
+		change = graph.Unchanged
+		if s.Old == nil {
+			change = graph.Create
+		} else {
+			old, _ := stackReferenceTarget(*s.Old)
+			if next, _ := stackReferenceTarget(*s.New); old != next {
+				change = graph.Update
+			}
+		}
 	default:
 		return "", errors.New("unsupported Pulumi preview operation")
 	}
@@ -292,14 +314,24 @@ func (b *graphBuilder) link(from, to string, kind graph.Kind, state string, evid
 	b.edges.Add(&b.graph, from, to, kind, state, evidence)
 }
 
+const stackReferenceType = "pulumi:pulumi:StackReference"
+
+func stackReferenceTarget(r resource) (name, property string) {
+	if name := scalar(r.Inputs["name"]); name != "" {
+		return name, "inputs.name"
+	}
+	return r.ID, "id"
+}
+
 func (b *graphBuilder) linkResource(entry resourceState) {
 	r := entry.res
 	if b.nodeIDs[r.URN] == "" {
 		return
 	}
-	if b.multi && r.Type == "pulumi:pulumi:StackReference" {
-		root := b.roots[scalar(r.Inputs["name"])]
-		b.link(r.URN, root, graph.DependsOn, entry.state, graph.Evidence{Source: "stackReference", Property: "inputs.name"})
+	if b.multi && r.Type == stackReferenceType {
+		target, property := stackReferenceTarget(r)
+		root := b.roots[target]
+		b.link(r.URN, root, graph.DependsOn, entry.state, graph.Evidence{Source: "stackReference", Property: property})
 	}
 	if r.Parent != "" {
 		b.link(r.Parent, r.URN, graph.Contains, entry.state, graph.Evidence{Source: "parent"})

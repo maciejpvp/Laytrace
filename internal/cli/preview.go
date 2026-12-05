@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/app"
 )
 
-const previewUsage = "Laytrace preview --provider NAME [--output laytrace.html] [--no-open]" + sidecarUsage + costUsage
+const previewUsage = "Laytrace preview [--provider NAME] [--project ORG/PROJECT/STACK=DIRECTORY ...] [--target PROVIDER=DIRECTORY ...] [--output laytrace.html] [--no-open]" + sidecarUsage + costUsage
 
 func (c *CLI) preview(args []string) error {
 	flags := newFlagSet("preview")
@@ -20,6 +22,15 @@ func (c *CLI) preview(args []string) error {
 	output := flags.String("output", "laytrace.html", "destination HTML file")
 	sidecars := sidecarFlags(flags)
 	noOpen := flags.Bool("no-open", false, "save without opening the browser")
+	var inputs, targetInputs []string
+	flags.Func("project", "Pulumi stack and project directory; repeat for multiple stacks", func(value string) error {
+		inputs = append(inputs, value)
+		return nil
+	})
+	flags.Func("target", "AWS CDK or Terraform project directory; repeat for multiple projects", func(value string) error {
+		targetInputs = append(targetInputs, value)
+		return nil
+	})
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprintln(c.stdout, "Usage: "+previewUsage+"\nGenerates an infrastructure report for the current project without deploying.\n"+c.app.ProviderHelp())
@@ -30,10 +41,26 @@ func (c *CLI) preview(args []string) error {
 	if *output == "" || flags.NArg() != 0 {
 		return errors.New("output must not be empty; positional arguments are unsupported")
 	}
+	var projects []adapter.PreviewProject
+	for _, input := range inputs {
+		stack, directory, ok := strings.Cut(input, "=")
+		if !ok || stack == "" || directory == "" {
+			return errors.New("--project requires ORG/PROJECT/STACK=DIRECTORY")
+		}
+		projects = append(projects, adapter.PreviewProject{Stack: stack, Directory: directory})
+	}
+	var targets []app.PreviewTarget
+	for _, input := range targetInputs {
+		provider, directory, ok := strings.Cut(input, "=")
+		if !ok || (provider != "aws-cdk" && provider != "terraform") || directory == "" {
+			return errors.New("--target requires aws-cdk=DIRECTORY or terraform=DIRECTORY")
+		}
+		targets = append(targets, app.PreviewTarget{Provider: provider, Directory: directory})
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	report, err := c.app.Preview(ctx, app.ReportOptions{
-		Provider: *providerName, Output: *output, Sidecars: *sidecars, Costs: *costs,
+		Provider: *providerName, Projects: projects, Targets: targets, Output: *output, Sidecars: *sidecars, Costs: *costs,
 	})
 	if report.Path != "" {
 		c.reportOmittedRelations(report)

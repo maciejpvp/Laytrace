@@ -1,7 +1,10 @@
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const readline = require('node:readline');
+const { promisify } = require('node:util');
+
+const execFileAsync = promisify(execFile);
 
 const providers = new Map([
   ['pulumi', { markers: ['Pulumi.yaml', 'Pulumi.yml'], costs: true }],
@@ -37,6 +40,53 @@ async function providersAt(folder) {
   return detected;
 }
 
+function containsFolder(root, folder) {
+  const relative = path.relative(root, folder);
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
+async function scanProjects(root) {
+  const excluded = new Set(['.git', '.pulumi', '.terraform', 'node_modules', 'vendor', 'cdk.out']);
+  const folders = [root];
+  const projects = [];
+  while (folders.length) {
+    const directory = folders.pop();
+    const entries = await fs.readdir(directory, { withFileTypes: true });
+    const files = entries.filter(entry => entry.isFile()).map(entry => entry.name);
+    for (const [provider, { markers, matches }] of providers) {
+      if (files.some(matches ?? (file => markers.includes(file)))) projects.push({ provider, directory });
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && !excluded.has(entry.name)) folders.push(path.join(directory, entry.name));
+    }
+  }
+  return projects.sort((a, b) => a.directory.localeCompare(b.directory) || a.provider.localeCompare(b.provider));
+}
+
+const qualifiedStack = /^[^/=\s\x00-\x1f]+\/[^/=\s\x00-\x1f]+\/[^/=\s\x00-\x1f]+$/u;
+
+async function pulumiStacks(folder) {
+  let stdout;
+  try {
+    ({ stdout } = await execFileAsync('pulumi', ['stack', 'ls', '--json', '--fully-qualify-stack-names', '--non-interactive'], {
+      cwd: folder, windowsHide: true, timeout: 30_000,
+    }));
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new Error('Pulumi CLI not found on PATH.');
+    throw new Error('Could not list Pulumi stacks. Check Pulumi login and backend access in this project folder.');
+  }
+  let stacks;
+  try {
+    stacks = JSON.parse(stdout);
+    if (!Array.isArray(stacks) || stacks.some(stack => typeof stack?.name !== 'string')) throw new Error();
+  } catch {
+    throw new Error('Pulumi returned an invalid stack list.');
+  }
+  const names = stacks.map(stack => stack.name).filter(name => qualifiedStack.test(name));
+  if (!names.length) throw new Error('No Pulumi stacks with an organization, project, and stack name were found in this project.');
+  return [...new Set(names)].sort();
+}
+
 async function defaultProject(root, activeFile) {
   if (!root || !activeFile) return root;
   let folder = path.dirname(activeFile);
@@ -49,28 +99,51 @@ async function defaultProject(root, activeFile) {
   return root;
 }
 
-function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provider }) {
+function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provider, scanComplete, targets = [] }) {
   if (!local) return 'Open your project in a local VS Code window to generate a report.';
   if (!hasWorkspace) return 'Open the folder that contains your infrastructure project.';
   if (!trusted) return 'Trust this workspace to run the infrastructure preview.';
   if (!folder) return 'Choose your infrastructure project folder.';
-  if (!detected.length) return 'No Pulumi.yaml, Pulumi.yml, cdk.json, .tf, or .tf.json file found. Choose the folder that contains your project configuration.';
+  if (!detected.length) {
+    if (targets.some(target => target.included)) return '';
+    if (!scanComplete) return 'Scan this folder to find infrastructure projects in its subfolders.';
+    if (targets.some(target => !target.problem)) return 'Select at least one infrastructure project or stack.';
+    return targets.length ? 'No projects are available to preview. Check the scan results.' : 'No infrastructure projects were found.';
+  }
   if (!detected.includes(provider)) return 'Multiple infrastructure providers were found. Choose which project to preview.';
   return '';
 }
 
-async function previewInvocation(folder, provider, costs, trusted) {
+async function previewInvocation(folder, provider, costs, trusted, targets = []) {
   if (!trusted) throw new Error('Trust this workspace to generate a report.');
   if (!folder) throw new Error('Choose an IaC project folder.');
-  const config = providers.get(provider);
-  if (!config) throw new Error('Choose a provider.');
-  if (!(await providersAt(folder)).includes(provider)) {
-    const requirement = config.requirement ?? config.markers.join(' or ');
-    throw new Error(`The project folder must contain ${requirement}.`);
+  const args = ['preview', '--no-open'];
+  const selected = targets.filter(target => target.included);
+  if (selected.length) {
+    const root = await fs.realpath(folder);
+    for (const { provider: kind, stack, directory } of selected) {
+      const project = await fs.realpath(directory);
+      if (!containsFolder(root, project) || !(await providersAt(project)).includes(kind)) {
+        throw new Error('Each selected project must have its configuration within the report folder.');
+      }
+      if (kind === 'pulumi') {
+        if (!qualifiedStack.test(stack)) throw new Error('Choose a fully qualified Pulumi stack.');
+        args.push('--project', `${stack}=${project}`);
+      } else {
+        args.push('--target', `${kind}=${project}`);
+      }
+    }
+  } else {
+    const config = providers.get(provider);
+    if (!config) throw new Error('Choose a provider.');
+    if (!(await providersAt(folder)).includes(provider)) {
+      const requirement = config.requirement ?? config.markers.join(' or ');
+      throw new Error(`The project folder must contain ${requirement}.`);
+    }
+    args.splice(1, 0, `--provider=${provider}`);
   }
 
-  const args = ['preview', `--provider=${provider}`, '--no-open'];
-  if (costs && config.costs) {
+  if (costs && (selected.length || supportsCosts(provider))) {
     args.push('--costs');
     const assumptions = path.join(folder, 'cost-assumptions.json');
     // Let the CLI validate existing inputs, including broken symlinks and directories.
@@ -122,4 +195,7 @@ function runPreview(executable, args, cwd, output, onProgress = () => {}) {
   });
 }
 
-module.exports = { bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview, supportsCosts };
+module.exports = {
+  bundledCLI, containsFolder, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt,
+  pulumiStacks, runPreview, scanProjects, supportsCosts,
+};

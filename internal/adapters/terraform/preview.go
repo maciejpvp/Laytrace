@@ -25,9 +25,18 @@ func (Adapter) PreviewStages(bool) []string {
 	}
 }
 
-func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
+func (a Adapter) WithPreviewDirectory(directory string) adapter.Provider {
+	a.directory = directory
+	return a
+}
+
+func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
 	adapter.Advance(advance)
-	if !hasConfiguration() {
+	directory := a.directory
+	if directory == "" {
+		directory = "."
+	}
+	if !hasConfiguration(directory) {
 		return graph.Graph{}, errors.New("run preview from a Terraform project directory containing a .tf or .tf.json file")
 	}
 	terraformPath, err := exec.LookPath("terraform")
@@ -44,6 +53,7 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 	defer cancel()
 	planPath := filepath.Join(scratch, "tfplan")
 	plan := adapter.CommandContext(ctx, terraformPath, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out="+planPath)
+	plan.Dir = directory
 	// Provider output and the saved plan can contain plaintext secrets.
 	var diagnostics adapter.Tail
 	plan.Stderr = &diagnostics
@@ -67,6 +77,7 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 	defer result.Close()
 	adapter.Advance(advance)
 	show := adapter.CommandContext(ctx, terraformPath, "show", "-json", planPath)
+	show.Dir = directory
 	show.Stdout = result
 	if err := show.Run(); err != nil {
 		return graph.Graph{}, adapter.CommandError(ctx, err, "Terraform show",
@@ -76,27 +87,28 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 		return graph.Graph{}, errors.New("cannot read temporary Terraform plan JSON")
 	}
 	dependencyGraph := adapter.CommandContext(ctx, terraformPath, "graph", "-type=plan", "-plan="+planPath)
+	dependencyGraph.Dir = directory
 	dependencies, err := dependencyGraph.Output()
 	if err != nil {
 		return graph.Graph{}, adapter.CommandError(ctx, err, "Terraform graph",
 			"Check that the Terraform workspace and its provider plugins are initialized.", "")
 	}
-	g, err := readPlan(result, bytes.NewReader(dependencies), readPreviewSources("."), inventory)
+	g, err := readPlan(result, bytes.NewReader(dependencies), readPreviewSources(directory), inventory)
 	if err != nil {
 		return graph.Graph{}, fmt.Errorf("cannot read Terraform preview result: %w", err)
 	}
 	return g, nil
 }
 
-func hasConfiguration() bool {
-	entries, err := os.ReadDir(".")
+func hasConfiguration(directory string) bool {
+	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return false
 	}
 	for _, entry := range entries {
 		name := entry.Name()
 		if !strings.HasPrefix(name, ".") && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")) {
-			if _, err := fileio.StatRegular(name); err == nil {
+			if _, err := fileio.StatRegular(filepath.Join(directory, name)); err == nil {
 				return true
 			}
 		}

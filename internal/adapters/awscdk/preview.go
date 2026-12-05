@@ -30,9 +30,14 @@ func (Adapter) PreviewStages(includeCosts bool) []string {
 }
 
 // Preview compares synthesized CDK stacks with their deployed templates.
-func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
+func (a Adapter) WithPreviewDirectory(directory string) adapter.Provider {
+	a.directory = directory
+	return a
+}
+
+func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
 	adapter.Advance(advance)
-	if _, err := fileio.StatRegular("cdk.json"); err != nil {
+	if _, err := fileio.StatRegular(filepath.Join(a.directory, "cdk.json")); err != nil {
 		return graph.Graph{}, errors.New("run preview from an AWS CDK project directory containing cdk.json")
 	}
 	assemblyDir, err := os.MkdirTemp("", "laytrace-cdk-")
@@ -43,11 +48,12 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 
 	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
-	cmd, err := cdkCommand(ctx, "diff", "**", "--no-lookups", "--method=template",
+	cmd, err := cdkCommand(ctx, a.directory, "diff", "**", "--no-lookups", "--method=template",
 		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir)
 	if err != nil {
 		return graph.Graph{}, err
 	}
+	cmd.Dir = a.directory
 	adapter.Advance(advance)
 	// CDK and project diagnostics may contain secrets.
 	diff, err := cmd.CombinedOutput()
@@ -83,7 +89,7 @@ func (Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inve
 	}
 	if inventory != nil {
 		adapter.Advance(advance)
-		collectDeployedCosts(ctx, sources, inventory, awsCommand)
+		collectDeployedCosts(ctx, sources, inventory, a.awsCommand)
 	}
 	return g, nil
 }
@@ -102,8 +108,8 @@ func awsHint(diagnostics string) string {
 	}
 }
 
-func cdkCommand(ctx context.Context, args ...string) (*exec.Cmd, error) {
-	cdk, err := exec.LookPath(filepath.Join("node_modules", ".bin", "cdk"))
+func cdkCommand(ctx context.Context, directory string, args ...string) (*exec.Cmd, error) {
+	cdk, err := exec.LookPath(filepath.Join(directory, "node_modules", ".bin", "cdk"))
 	if err != nil {
 		cdk, err = exec.LookPath("cdk")
 		if err != nil {

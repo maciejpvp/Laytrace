@@ -15,6 +15,30 @@ type Preview struct {
 	inventory *cost.Inventory
 }
 
+// PreviewProject selects a stack and the directory that contains its program.
+type PreviewProject struct {
+	Stack     string
+	Directory string
+}
+
+func (a *Adapter) WithPreviewProjects(projects []PreviewProject) (*Adapter, error) {
+	provider, ok := a.provider.(interface {
+		WithPreviewProjects([]PreviewProject) Provider
+	})
+	if !ok {
+		return nil, errors.New("--project is only supported for Pulumi previews")
+	}
+	return New(provider.WithPreviewProjects(projects)), nil
+}
+
+func (a *Adapter) WithPreviewDirectory(directory string) (*Adapter, error) {
+	provider, ok := a.provider.(interface{ WithPreviewDirectory(string) Provider })
+	if !ok {
+		return nil, errors.New("provider does not support a preview directory")
+	}
+	return New(provider.WithPreviewDirectory(directory)), nil
+}
+
 func (a *Adapter) PreparePreview(inventory *cost.Inventory) Preview {
 	return Preview{
 		provider:  a.provider,

@@ -2,7 +2,8 @@ const { readFile, realpath } = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode');
 const {
-  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview, supportsCosts,
+  bundledCLI, containsFolder, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt,
+  pulumiStacks, runPreview, scanProjects, supportsCosts,
 } = require('./project');
 const { reportHTML } = require('./report');
 
@@ -25,7 +26,7 @@ function activate(context) {
   let handling = false;
   const state = {
     folder: '', detected: [], provider: '', costs: false, busy: false, message: '', report: '', showOutput: false,
-    feedbackSection: 'output', sampleError: '', failedStep: '',
+    feedbackSection: 'output', sampleError: '', failedStep: '', scanning: false, scanComplete: false, targets: [],
   };
   const local = () => !vscode.env.remoteName;
   const trusted = () => local() && vscode.workspace.isTrusted;
@@ -35,7 +36,8 @@ function activate(context) {
     const folder = state.folder && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder)) ? state.folder : '';
     return { ...workspace, blocker: projectBlocker({ ...state, ...workspace, folder }) };
   };
-  const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus(), supportsCosts: supportsCosts(state.provider) });
+  const costAvailable = () => supportsCosts(state.provider) || state.targets.some(target => target.included);
+  const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus(), supportsCosts: costAvailable() });
 
   function showError(error, prefix = '', section = 'output') {
     state.message = prefix + error.message;
@@ -47,16 +49,17 @@ function activate(context) {
 
   async function selectProject(folder) {
     const detected = folder ? await providersAt(folder) : [];
+    const sameFolder = folder === state.folder;
     Object.assign(state, {
       folder, detected, provider: detected.length === 1 ? detected[0] : '',
-      message: '', report: folder === state.folder ? state.report : '', showOutput: false,
+      targets: [], scanComplete: false, message: '', report: sameFolder ? state.report : '', showOutput: false,
     });
   }
 
   async function findProject() {
-    if (!local() || state.busy) return;
+    if (!local() || state.busy || state.scanning) return;
     try {
-      if (state.detected.length && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder))) return;
+      if (state.folder && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder))) return;
       const active = vscode.window.activeTextEditor?.document.uri;
       const roots = vscode.workspace.workspaceFolders;
       const root = (active && vscode.workspace.getWorkspaceFolder(active)?.uri)
@@ -76,11 +79,49 @@ function activate(context) {
       throw new Error('Choose a folder in the open local workspace.');
     }
     const [folder, workspace] = await Promise.all([realpath(uri.fsPath), realpath(root.fsPath)]);
-    const relative = path.relative(workspace, folder);
-    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    if (!containsFolder(workspace, folder)) {
       throw new Error('Choose a folder inside the open local workspace.');
     }
     return folder;
+  }
+
+  async function discoverTargets(direct) {
+    if (!trusted() || !state.folder || (direct ? state.provider !== 'pulumi' : state.detected.length > 0)) return;
+    const root = await workspaceProject(vscode.Uri.file(state.folder));
+    Object.assign(state, { scanning: true, message: '', showOutput: false });
+    publish();
+    try {
+      const projects = direct ? [{ provider: 'pulumi', directory: root }] : await scanProjects(root);
+      const targets = [];
+      for (const project of projects) {
+        const { provider, directory } = project;
+        const location = path.relative(root, directory) || '.';
+        const name = path.basename(directory);
+        if (provider === 'pulumi') {
+          try {
+            const canonical = await realpath(directory);
+            if (!containsFolder(root, canonical) || !(await providersAt(canonical)).includes('pulumi')) {
+              throw new Error('The Pulumi project must be inside the report folder.');
+            }
+            for (const stack of await pulumiStacks(canonical)) {
+              targets.push({ ...project, directory: canonical, stack, name: stack, location });
+            }
+          } catch (error) {
+            targets.push({ ...project, name, location, problem: error.message });
+          }
+        } else {
+          targets.push({ ...project, name, location });
+        }
+      }
+      for (const target of targets) {
+        target.included = !target.problem && state.targets.some(previous =>
+          previous.included && previous.provider === target.provider &&
+          previous.directory === target.directory && previous.stack === target.stack);
+      }
+      Object.assign(state, { targets, scanComplete: true });
+    } finally {
+      state.scanning = false;
+    }
   }
 
   function showReport(saved, editor, id, title) {
@@ -140,9 +181,9 @@ function activate(context) {
     let currentStep = '';
     publish();
     try {
-      const { args, report } = await previewInvocation(state.folder, state.provider, state.costs, trusted());
       const cwd = await workspaceProject(vscode.Uri.file(state.folder));
-      output.appendLine(`\nGenerating ${state.provider} report in ${cwd}`);
+      const { args, report } = await previewInvocation(cwd, state.provider, state.costs, trusted(), state.targets);
+      output.appendLine(`\nGenerating infrastructure report in ${cwd}`);
       await runPreview(bundledCLI(context.extensionPath), args, cwd, output, step => {
         currentStep = step;
         state.message = step;
@@ -206,11 +247,23 @@ function activate(context) {
         }
         case 'provider':
           if (state.detected.includes(message.value) || message.value === '') {
-            Object.assign(state, { provider: message.value, message: '', showOutput: false });
+            Object.assign(state, { provider: message.value, targets: [], scanComplete: false, message: '', showOutput: false });
           }
           break;
+        case 'scan':
+          await discoverTargets(false);
+          break;
+        case 'addStacks':
+          await discoverTargets(true);
+          break;
+        case 'includeTarget': {
+          const { index, checked } = message.value ?? {};
+          const target = Number.isInteger(index) && state.targets[index];
+          if (target && !target.problem) target.included = checked === true;
+          break;
+        }
         case 'costs':
-          if (supportsCosts(state.provider)) {
+          if (costAvailable()) {
             Object.assign(state, { costs: message.value === true, message: '', showOutput: false });
           }
           break;
@@ -237,7 +290,7 @@ function activate(context) {
           break;
       }
     } catch (error) {
-      const section = ['choose', 'openFolder', 'manageTrust'].includes(message?.type) ? 'project'
+      const section = ['choose', 'openFolder', 'manageTrust', 'scan', 'addStacks'].includes(message?.type) ? 'project'
         : message?.type === 'copy' ? 'options' : 'output';
       showError(error, '', section);
     } finally {

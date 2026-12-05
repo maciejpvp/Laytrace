@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"fmt"
+
+	"laytrace/internal/adapter"
 )
 
 // Report includes any files written before a later sidecar failed.
@@ -21,9 +23,17 @@ type Sidecars struct {
 
 type ReportOptions struct {
 	Provider string
+	Projects []adapter.PreviewProject
+	Targets  []PreviewTarget
 	Output   string
 	Sidecars Sidecars
 	Costs    CostOptions
+}
+
+// PreviewTarget selects a CDK or Terraform project directory.
+type PreviewTarget struct {
+	Provider  string
+	Directory string
 }
 
 func (a *App) Graph(providerName string, inputs []string, output string) (Report, error) {

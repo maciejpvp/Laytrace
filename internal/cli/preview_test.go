@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -119,6 +120,142 @@ printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::example::aws:iam/ro
 		cancel()
 		if err == nil || !strings.Contains(err.Error(), want) || started != 2 {
 			t.Fatalf("expected %q during provider execution, got %v after %d stages", want, err, started)
+		}
+	}
+}
+
+func TestPulumiPreviewMultipleStacks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake Pulumi uses a shell script")
+	}
+	fixtures, err := filepath.Abs("../../testdata/pulumi/multi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("PATH", root)
+	t.Setenv("LAYTRACE_TEST_ROOT", root)
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(name, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("pulumi", []byte(`#!/bin/sh
+name=${PWD##*/}
+[ "$1" = preview ] && [ "$2" = --json ] && [ "$3" = --show-sames ] &&
+  [ "$4" = --non-interactive ] && [ "$5" = "--stack=example/$name/dev" ] &&
+  [ "$6" = --show-reads ] && [ "$PULUMI_ENABLE_STREAMING_JSON_PREVIEW" = false ] || exit 9
+printf '%s\n' "$name" >> "$LAYTRACE_TEST_ROOT/calls"
+if [ "$name" = "$LAYTRACE_TEST_FAIL_STACK" ]; then
+  echo MULTI_CANARY_SECRET >&2
+  exit 7
+fi
+/bin/cat preview.json
+`))
+	args := []string{"preview", "--provider=pulumi", "--no-open", "--graph-output=graph.json"}
+	for _, name := range []string{"transcription", "base", "separation"} {
+		folder := filepath.Join("infra with spaces", name)
+		if err := os.MkdirAll(folder, 0700); err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(folder, "Pulumi.yml"), []byte("name: "+name))
+		input, err := os.ReadFile(filepath.Join(fixtures, name+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var export struct {
+			Deployment struct {
+				Resources []map[string]any
+			}
+		}
+		if err := json.Unmarshal(input, &export); err != nil {
+			t.Fatal(err)
+		}
+		steps := []map[string]any{}
+		for _, resource := range export.Deployment.Resources {
+			step := map[string]any{"op": "same", "urn": resource["urn"], "newState": resource, "oldState": resource}
+			if resource["type"] == "pulumi:pulumi:StackReference" {
+				step["op"] = "read"
+				if name == "transcription" {
+					delete(step, "oldState")
+					delete(resource, "inputs")
+					resource["id"] = "example/base/dev"
+				}
+			}
+			steps = append(steps, step)
+		}
+		preview, err := json.Marshal(map[string]any{"steps": steps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(folder, "preview.json"), preview)
+		args = append(args, "--project", "example/"+name+"/dev="+folder)
+	}
+	var stdout, stderr bytes.Buffer
+	cli := newPulumiCLI(&stdout, &stderr)
+	if cli.Run(args) != 0 {
+		t.Fatalf("preview failed: %s", &stderr)
+	}
+	assertPreviewStages(t, stderr.String(), 7, "Checking report inputs", "Checking the Pulumi project",
+		`Running Pulumi preview for "example/transcription/dev"`, `Running Pulumi preview for "example/base/dev"`,
+		`Running Pulumi preview for "example/separation/dev"`, "Reading Pulumi preview JSON", "Saving the report")
+	saved := map[string][]byte{}
+	for _, name := range []string{"laytrace.html", "graph.json"} {
+		data, err := os.ReadFile(name)
+		if err != nil || bytes.Contains(data, []byte("MULTI_CANARY_SECRET")) {
+			t.Fatalf("missing or unsafe output %s: %v", name, err)
+		}
+		saved[name] = data
+	}
+	g, err := graph.ReadJSON(bytes.NewReader(saved["graph.json"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := map[string]string{}
+	stacks := map[string]string{}
+	for _, node := range g.Nodes {
+		stacks[node.ID] = node.Stack
+		if node.StackRoot {
+			roots[node.Stack] = node.ID
+		}
+	}
+	if len(roots) != 3 || g.OmittedRelations != 0 {
+		t.Fatalf("incorrect combined graph: stacks=%v omitted=%d", roots, g.OmittedRelations)
+	}
+	links := map[string]int{}
+	for _, edge := range g.Edges {
+		for _, evidence := range edge.Evidence {
+			if evidence.Source == "stackReference" && edge.Kind == graph.DependsOn && edge.To == roots["base/dev"] {
+				links[stacks[edge.From]+"/"+edge.State]++
+			}
+		}
+	}
+	if len(links) != 3 || links["separation/dev/before"] != 1 || links["separation/dev/after"] != 1 ||
+		links["transcription/dev/after"] != 1 {
+		t.Fatalf("incorrect cross-stack edges: %v", links)
+	}
+
+	t.Setenv("LAYTRACE_TEST_FAIL_STACK", "base")
+	stderr.Reset()
+	if cli.Run(args) == 0 || !strings.Contains(stderr.String(), `Pulumi preview for "example/base/dev" failed (exit 7)`) ||
+		strings.Contains(stderr.String(), "MULTI_CANARY_SECRET") {
+		t.Fatalf("unexpected failure diagnostic: %s", &stderr)
+	}
+	for _, project := range []string{"dev=.", "example/base/dev=missing", "example/extra/dev=missing"} {
+		if cli.Run(append(slices.Clone(args), "--project", project)) == 0 {
+			t.Fatalf("accepted invalid project %q", project)
+		}
+	}
+	calls, err := os.ReadFile("calls")
+	if err != nil || string(calls) != "transcription\nbase\nseparation\ntranscription\nbase\n" {
+		t.Fatalf("unexpected preview calls: %q, %v", calls, err)
+	}
+	for name, previous := range saved {
+		data, err := os.ReadFile(name)
+		if err != nil || !bytes.Equal(data, previous) {
+			t.Fatalf("failed preview replaced %s: %v", name, err)
 		}
 	}
 }

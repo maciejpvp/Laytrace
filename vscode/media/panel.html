@@ -70,9 +70,10 @@
               <div class="row">
                 <input id="folder" type="text" readonly placeholder="No project selected" aria-describedby="availability">
                 <button id="choose" type="button" disabled>Choose folder…</button>
+                <button id="scan" type="button" hidden>Scan</button>
               </div>
             </div>
-            <div class="field">
+            <div class="field" id="provider-field">
               <label for="provider">Infrastructure provider</label>
               <select id="provider" aria-describedby="provider-help availability" disabled>
                 <option value="">Select a provider</option>
@@ -82,6 +83,11 @@
               </select>
               <p id="provider-help" class="field-help"></p>
             </div>
+            <div class="field" id="pulumi-stacks" hidden>
+              <button id="add-stacks" type="button">Add Pulumi stacks…</button>
+            </div>
+            <p id="scan-progress" class="field-help" role="status" hidden></p>
+            <ul id="stack-list" aria-label="Discovered infrastructure projects and stacks" hidden></ul>
             <details id="provider-setup" hidden>
               <summary>Provider requirements</summary>
               <p id="prerequisites" class="field-help"></p>

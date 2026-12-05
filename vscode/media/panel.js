@@ -10,6 +10,12 @@ const copy = byId('copy');
 const costPrompt = byId('cost-prompt');
 const availability = byId('availability');
 const providerHelp = byId('provider-help');
+const providerField = byId('provider-field');
+const scan = byId('scan');
+const scanProgress = byId('scan-progress');
+const pulumiStacks = byId('pulumi-stacks');
+const addStacks = byId('add-stacks');
+const stackList = byId('stack-list');
 const providerSetup = byId('provider-setup');
 const prerequisites = byId('prerequisites');
 const openFolder = byId('open-folder');
@@ -31,10 +37,11 @@ const views = new Map([
 ]);
 
 const tools = {
-  pulumi: 'Install the Pulumi CLI and project dependencies. Log in to your Pulumi backend, select a stack, and configure its provider credentials.',
+  pulumi: 'Install the Pulumi CLI and project dependencies. Log in to your Pulumi backend. Add stacks here or select the active stack in Pulumi. Configure provider credentials for the selected stacks.',
   'aws-cdk': 'Install project dependencies, including the CDK CLI, or make cdk available on PATH. Configure AWS credentials with read access to CloudFormation in the target account and region.',
   terraform: 'Install Terraform on PATH, run terraform init in the project folder, and configure the workspace, variables, and credentials needed by the project.',
 };
+const providerNames = { pulumi: 'Pulumi', 'aws-cdk': 'AWS CDK', terraform: 'Terraform' };
 
 const applyTheme = () => {
   const light = document.body.matches('.vscode-light, .vscode-high-contrast-light');
@@ -65,6 +72,8 @@ for (const button of navigation) {
 openFolder.addEventListener('click', () => send('openFolder'));
 manageTrust.addEventListener('click', () => send('manageTrust'));
 provider.addEventListener('change', () => send('provider', provider.value));
+scan.addEventListener('click', () => send('scan'));
+addStacks.addEventListener('click', () => send('addStacks'));
 costs.addEventListener('change', () => send('costs', costs.checked));
 copy.addEventListener('click', () => send('copy'));
 openReport.addEventListener('click', () => send('openReport'));
@@ -74,8 +83,41 @@ byId('settings').addEventListener('submit', event => {
   if (!generate.disabled) send('generate');
 });
 
+let visibleTargets = '';
+function showTargets(targets, disabled) {
+  const content = JSON.stringify(targets.map(({ name, location, provider, problem }) => [name, location, provider, problem]));
+  if (visibleTargets !== content) {
+    visibleTargets = content;
+    stackList.replaceChildren(...targets.map(({ name, location, provider, problem }, index) => {
+      const item = document.createElement('li');
+      const label = document.createElement('label');
+      label.className = 'check';
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.addEventListener('change', () => send('includeTarget', { index, checked: checkbox.checked }));
+      const text = document.createElement('span');
+      text.className = 'stack-label';
+      const title = document.createElement('span');
+      title.textContent = name;
+      const detail = document.createElement('span');
+      detail.className = 'field-help';
+      detail.textContent = [providerNames[provider], location, problem].filter(Boolean).join(' · ');
+      text.append(title, detail);
+      label.append(checkbox, text);
+      item.append(label);
+      return item;
+    }));
+  }
+  stackList.hidden = !targets.length;
+  for (const [index, checkbox] of [...stackList.querySelectorAll('input')].entries()) {
+    checkbox.checked = Boolean(targets[index].included);
+    checkbox.disabled = disabled || Boolean(targets[index].problem);
+  }
+}
+
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'navigate') return showView(data.view);
+  const working = data.busy || data.scanning;
   folder.value = data.folder;
   folder.title = data.folder;
   for (const option of provider.options) {
@@ -84,19 +126,28 @@ window.addEventListener('message', ({ data }) => {
   provider.value = data.provider;
   costs.checked = data.costs && data.supportsCosts;
   choose.textContent = data.folder ? 'Change folder…' : 'Choose folder…';
-  choose.disabled = data.busy || !data.local || !data.hasWorkspace;
-  provider.disabled = data.busy || data.detected.length < 2;
+  choose.disabled = working || !data.local || !data.hasWorkspace;
+  scan.hidden = !data.folder || data.detected.length > 0;
+  scan.disabled = working || !data.trusted || !data.hasWorkspace;
+  scan.textContent = data.scanning ? 'Scanning…' : 'Scan';
+  scanProgress.hidden = !data.scanning;
+  scanProgress.textContent = data.scanning ? 'Finding infrastructure projects and Pulumi stacks…' : '';
+  providerField.hidden = !data.detected.length;
+  provider.disabled = working || data.detected.length < 2;
   const detected = data.detected.length === 1 && !!data.provider;
-  provider.dataset.detected = detected && !data.busy;
+  provider.dataset.detected = detected && !working;
   providerHelp.textContent = detected ? 'Detected from the project folder.' : '';
+  pulumiStacks.hidden = data.provider !== 'pulumi';
+  addStacks.disabled = working || !data.trusted || !data.hasWorkspace;
+  showTargets(data.targets, addStacks.disabled);
   providerSetup.hidden = !data.provider;
   prerequisites.textContent = tools[data.provider] || '';
   costOptions.hidden = !!data.provider && !data.supportsCosts;
-  costs.disabled = data.busy || !!data.blocker || !data.supportsCosts;
-  costPrompt.hidden = !costs.checked;
+  costs.disabled = working || !!data.blocker || !data.supportsCosts;
+  costPrompt.hidden = !costs.checked || !data.provider;
   copy.disabled = costs.disabled;
-  generate.disabled = data.busy || !!data.blocker;
-  availability.hidden = !data.blocker || data.busy;
+  generate.disabled = working || !!data.blocker;
+  availability.hidden = !data.blocker || working;
   availability.textContent = data.blocker;
   openFolder.hidden = !data.local || data.hasWorkspace || data.busy;
   manageTrust.hidden = !data.local || !data.hasWorkspace || data.trusted || data.busy;

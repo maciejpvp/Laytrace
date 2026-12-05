@@ -8,7 +8,9 @@ import (
 	"laytrace/internal/graph"
 )
 
-type Adapter struct{}
+type Adapter struct {
+	projects []adapter.PreviewProject
+}
 
 // ReadInputs builds a graph from exported stacks or preview files.
 func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {

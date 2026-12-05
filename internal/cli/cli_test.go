@@ -184,27 +184,36 @@ func TestCDKReports(t *testing.T) {
 
 func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 	var logs bytes.Buffer
+	invalid := graph.Graph{
+		SchemaVersion: 1,
+		Nodes:         []graph.Node{{ID: "source", Name: "Source", Type: "Example"}},
+		Edges: []graph.Edge{{
+			From: "source", To: "missing", Kind: graph.DependsOn, Evidence: []graph.Evidence{{Source: "example"}},
+		}},
+	}
 	cli := newTestCLI(&logs, &logs, map[string]app.Provider{
-		"example": {Adapter: adapter.New(stubAdapter{readInputs: func([]string, func(string) (io.Reader, error), *cost.Inventory) (graph.Graph, error) {
-			return graph.Graph{
-				SchemaVersion: 1,
-				Nodes:         []graph.Node{{ID: "source", Name: "Source", Type: "Example"}},
-				Edges: []graph.Edge{{
-					From: "source", To: "missing", Kind: graph.DependsOn, Evidence: []graph.Evidence{{Source: "example"}},
-				}},
-			}, nil
-		}})},
+		"example": {Adapter: adapter.New(stubAdapter{
+			readInputs: func([]string, func(string) (io.Reader, error), *cost.Inventory) (graph.Graph, error) {
+				return invalid, nil
+			},
+			preview: func(context.Context, func(), *cost.Inventory) (graph.Graph, error) {
+				return invalid, nil
+			},
+		})},
 	})
-	for _, command := range []string{"graph", "render"} {
+	for _, command := range []string{"graph", "render", "preview"} {
 		t.Run(command, func(t *testing.T) {
 			dir := t.TempDir()
 			output := filepath.Join(dir, "graph.json")
 			const previousGraph = `{"schemaVersion":1,"nodes":[],"edges":[],"omittedRelations":0}`
 			previous := map[string]string{output: previousGraph}
-			var options []string
+			options := []string{"--input", "unused"}
+			if command == "preview" {
+				options = []string{"--no-open"}
+			}
 			expectedError := "invalid or duplicate graph edge"
-			if command == "render" {
-				options = []string{"--graph-output", output}
+			if command != "graph" {
+				options = append(options, "--graph-output", output)
 				output = filepath.Join(dir, "report.html")
 				previous[output] = "previous report"
 				expectedError = "cannot write output file"
@@ -215,7 +224,7 @@ func TestInvalidProviderGraphPreservesReports(t *testing.T) {
 				}
 			}
 			logs.Reset()
-			args := append([]string{command, "--provider=example", "--input", "unused", "--output", output}, options...)
+			args := append([]string{command, "--provider=example", "--output", output}, options...)
 			if cli.Run(args) == 0 || !strings.Contains(logs.String(), expectedError) {
 				t.Fatalf("expected a dangling edge error, got %q", logs.String())
 			}

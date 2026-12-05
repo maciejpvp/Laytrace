@@ -1,0 +1,108 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"laytrace/internal/adapter"
+	"laytrace/internal/adapters/awscdk"
+	"laytrace/internal/adapters/pulumi"
+	"laytrace/internal/adapters/terraform"
+	"laytrace/internal/app"
+	"laytrace/internal/graph"
+)
+
+func TestPreviewSelectedTargetsTogether(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake providers use shell scripts")
+	}
+	fixtures, err := filepath.Abs("../../testdata/terraform")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("PATH", root)
+	t.Setenv("LAYTRACE_TEST_FIXTURES", fixtures)
+	write := func(name, contents string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(contents), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("infra/cdk app/cdk.json", "{}")
+	write("infra/cdk app/node_modules/.bin/cdk", `#!/bin/sh
+[ -f cdk.json ] || exit 7
+out="${10}"
+printf '%s' '{"artifacts":{"Main":{"type":"aws:cloudformation:stack","properties":{"templateFile":"Main.json"}}}}' > "$out/manifest.json"
+printf '%s' '{"Resources":{"Queue":{"Type":"AWS::SQS::Queue"},"Topic":{"Type":"AWS::SNS::Topic","DependsOn":"Queue"}}}' > "$out/Main.json"
+printf 'Stack Main\nResources\n[+] AWS::SQS::Queue Queue\n[+] AWS::SNS::Topic Topic\n'
+`)
+	write("infra/network/main.tf", "")
+	write("infra/network-copy/main.tf", "")
+	write("terraform", `#!/bin/sh
+[ -f main.tf ] || exit 7
+case "$1" in
+	plan) [ -z "$LAYTRACE_TEST_FAIL_TERRAFORM" ] || exit 1; printf plan > "${5#-out=}" ;;
+	show) exec /bin/cat "$LAYTRACE_TEST_FIXTURES/shop.plan.json" ;;
+	graph) exec /bin/cat "$LAYTRACE_TEST_FIXTURES/shop.plan.dot" ;;
+	*) exit 7 ;;
+esac
+`)
+	write("infra/base/Pulumi.yaml", "name: base")
+	write("pulumi", `#!/bin/sh
+[ -f Pulumi.yaml ] && [ "$5" = "--stack=example/base/dev" ] || exit 7
+printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::base::pulumi:pulumi:Stack::base-dev","newState":{"urn":"urn:pulumi:dev::base::pulumi:pulumi:Stack::base-dev","type":"pulumi:pulumi:Stack"}},{"op":"create","urn":"urn:pulumi:dev::base::example:test:Resource::Shared","newState":{"urn":"urn:pulumi:dev::base::example:test:Resource::Shared","type":"example:test:Resource"}}]}'
+`)
+	var stdout, stderr bytes.Buffer
+	cli := newTestCLI(&stdout, &stderr, map[string]app.Provider{
+		"pulumi":    {Adapter: adapter.New(pulumi.Adapter{})},
+		"terraform": {Adapter: adapter.New(terraform.Adapter{})},
+		"aws-cdk":   {Adapter: adapter.New(awscdk.Adapter{})},
+	})
+	args := []string{"preview", "--no-open", "--graph-output=graph.json",
+		"--project", "example/base/dev=infra/base", "--target", "aws-cdk=infra/cdk app",
+		"--target", "terraform=infra/network", "--target", "terraform=infra/network-copy",
+	}
+	if cli.Run(args) != 0 {
+		t.Fatalf("mixed preview failed: %s", &stderr)
+	}
+	graphJSON, err := os.ReadFile("graph.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := graph.ReadJSON(bytes.NewReader(graphJSON))
+	if err != nil || g.PreviewProvider != "mixed" {
+		t.Fatalf("invalid mixed graph: %v", err)
+	}
+	groups := map[string]int{}
+	for _, node := range g.Nodes {
+		groups[node.Stack]++
+	}
+	if groups["Pulumi / base/dev"] != 1 || groups["infra/cdk app (aws-cdk) / Main"] != 2 ||
+		groups["infra/network (terraform)"] == 0 || groups["infra/network-copy (terraform)"] != groups["infra/network (terraform)"] {
+		t.Fatalf("incorrect project grouping: %v", groups)
+	}
+	html, err := os.ReadFile("laytrace.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAYTRACE_TEST_FAIL_TERRAFORM", "1")
+	stderr.Reset()
+	if cli.Run(args) == 0 || !strings.Contains(stderr.String(), "infra/network (terraform): Terraform plan failed") {
+		t.Fatalf("expected a project-specific failure: %s", &stderr)
+	}
+	for name, previous := range map[string][]byte{"laytrace.html": html, "graph.json": graphJSON} {
+		current, err := os.ReadFile(name)
+		if err != nil || !bytes.Equal(current, previous) {
+			t.Fatalf("failed preview replaced %s: %v", name, err)
+		}
+	}
+}

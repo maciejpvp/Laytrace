@@ -10,6 +10,8 @@ Generate an interactive infrastructure diagram from a Pulumi preview, AWS CDK di
 2. Select **Getting Started** in the first-run notification to open the Laytrace wizard. It shows where to find Laytrace and how to open the sample report offline without a project, AWS account, or provider tools. To go straight to report setup, click **Laytrace** on the right side of the status bar or run **Laytrace: Open** from the Command Palette (`F1`).
 3. For your own report, open a trusted local workspace, choose the project folder in Laytrace, and select **Generate report**. Laytrace runs the preview without deploying resources, saves `laytrace.html` in the project folder, and opens it in a **Laytrace Report** editor tab.
 
+To find infrastructure in subfolders, choose the repository root and click **Scan**. Check the Pulumi stacks, AWS CDK projects, and Terraform projects to preview together. Laytrace links Pulumi stack references when the target stack is included.
+
 ## Project requirements
 
 | Tool | Project folder | What to set up |

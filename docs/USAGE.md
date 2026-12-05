@@ -26,6 +26,23 @@ By default, `preview` writes `laytrace.html` and opens it in your browser. Use `
 
 Preview workflows can execute IaC project code, including Terraform external data sources, without deploying resources. Saved-file workflows read the input locally without invoking provider tools.
 
+### Preview several Pulumi stacks together
+
+From your repository root, repeat `--project` with each fully qualified stack name and its Pulumi project directory. The report groups resources by stack and links each `StackReference` to its target when that stack is included.
+
+```bash
+laytrace preview --provider=pulumi \
+  --project example/base/dev=infra/base \
+  --project example/separation/dev=infra/separation \
+  --project example/transcription/dev=infra/transcription
+```
+
+In VS Code, choose the repository root as the project folder and click **Scan** to discover infrastructure in subfolders. Check the Pulumi stacks, AWS CDK projects, and Terraform projects to include, then click **Generate report**. A CDK selection previews all stacks in that CDK app. A Terraform selection uses the project's active workspace. From a Pulumi project folder, use **Add Pulumi stacks…** to select stacks in that project. Open the **Infrastructure** view to see stack groups and their dependencies.
+
+Each preview reads referenced outputs from the last successful update of the target stack. A new output proposed by one preview becomes available to dependent stacks after it is deployed.
+
+Use `--target aws-cdk=DIRECTORY` or `--target terraform=DIRECTORY` to include additional projects in the same report. Repeat `--target` as needed, and omit `--provider` when using it. Pulumi stack references are resolved among selected Pulumi stacks. CDK and Terraform relationships come from each project's preview.
+
 ## Use Laytrace with a coding agent
 
 Copy the contents of [AGENT_GUIDE.md](../AGENT_GUIDE.md) into your IaC project's `AGENTS.md` alongside any existing instructions. If the project has no `AGENTS.md`, save the guide there under that name.

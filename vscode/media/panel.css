@@ -173,6 +173,11 @@ body {
 .check input { margin: 0; width: 16px; height: 16px; accent-color: var(--color-primary); }
 .field-help { margin: 0; color: var(--color-muted-foreground); font-size: 12px; }
 #provider-help:not(:empty), #prerequisites { margin-top: 4px; }
+#stack-list { margin: 8px 0 0; padding: 0; list-style: none; }
+#stack-list li + li { margin-top: 6px; }
+#stack-list .check { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
+#stack-list input { flex: 0 0 auto; margin-top: 3px; }
+.stack-label { display: grid; min-width: 0; }
 #provider-setup, #cost-prompt, #preview-help + .row, .project-actions:has(button:not([hidden])) { margin-top: 10px; }
 #provider-setup { max-width: 35rem; }
 #provider-setup summary { width: fit-content; cursor: pointer; color: var(--color-muted-foreground); font-size: 12px; }

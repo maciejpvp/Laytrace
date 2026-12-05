@@ -14,7 +14,7 @@ import (
 	"laytrace/internal/graph"
 )
 
-type Adapter struct{}
+type Adapter struct{ directory string }
 
 func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
 	if len(inputs) < 1 || len(inputs) > 2 {

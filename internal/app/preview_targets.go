@@ -1,0 +1,121 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+
+	"laytrace/internal/adapter"
+	"laytrace/internal/cost"
+)
+
+type previewJob struct {
+	preview         adapter.Preview
+	inventory       *cost.Inventory
+	provider, label string
+}
+
+func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
+	var jobs []previewJob
+	add := func(providerName, directory, label string, projects []adapter.PreviewProject) error {
+		provider, err := a.provider(providerName)
+		if err != nil {
+			return err
+		}
+		configured := provider.Adapter
+		if configured == nil {
+			return fmt.Errorf("provider %q does not support preview", providerName)
+		}
+		if len(projects) > 0 {
+			configured, err = configured.WithPreviewProjects(projects)
+		} else if directory != "" {
+			configured, err = configured.WithPreviewDirectory(directory)
+		}
+		if err != nil {
+			return err
+		}
+		inventory := options.Costs.inventory()
+		jobs = append(jobs, previewJob{configured.PreparePreview(inventory), inventory, providerName, label})
+		return nil
+	}
+	if len(options.Targets) == 0 {
+		providerName := options.Provider
+		if providerName == "" && len(options.Projects) > 0 {
+			providerName = "pulumi"
+		}
+		if err := add(providerName, "", "", options.Projects); err != nil {
+			return nil, err
+		}
+		return jobs, nil
+	}
+	if options.Provider != "" {
+		return nil, errors.New("--target cannot be combined with --provider; use --project for Pulumi stacks")
+	}
+	if len(options.Projects) > 0 {
+		if err := add("pulumi", "", "Pulumi", options.Projects); err != nil {
+			return nil, err
+		}
+	}
+	root, err := filepath.Abs(".")
+	if err == nil {
+		root, err = filepath.EvalSymlinks(root)
+	}
+	if err != nil {
+		return nil, errors.New("cannot resolve the report directory")
+	}
+	seen := map[PreviewTarget]bool{}
+	for _, target := range options.Targets {
+		if target.Directory == "" {
+			return nil, errors.New("preview target directory must not be empty")
+		}
+		absolute, err := filepath.Abs(target.Directory)
+		if err == nil {
+			absolute, err = filepath.EvalSymlinks(absolute)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("cannot resolve preview target directory %q", target.Directory)
+		}
+		key := PreviewTarget{target.Provider, absolute}
+		if seen[key] {
+			return nil, fmt.Errorf("duplicate preview target %q", target.Directory)
+		}
+		seen[key] = true
+		relative, err := filepath.Rel(root, absolute)
+		if err != nil {
+			relative = absolute
+		}
+		label := fmt.Sprintf("%s (%s)", filepath.ToSlash(relative), target.Provider)
+		if err := add(target.Provider, absolute, label, nil); err != nil {
+			return nil, err
+		}
+	}
+	return jobs, nil
+}
+
+type previewNamespace struct{ label string }
+
+func (p previewNamespace) id(id string) string { return adapter.ResourceID(p.label + "\x00" + id) }
+
+func (p previewNamespace) stack(stack string) string {
+	if stack == "" || stack == "Terraform root" {
+		return p.label
+	}
+	return p.label + " / " + stack
+}
+
+func appendPreviewCosts(report, project *cost.Inventory, namespace previewNamespace, label string) {
+	appendResources := func(output []cost.Resource, entries []cost.Resource) []cost.Resource {
+		for _, resource := range entries {
+			resource.ID = namespace.id(resource.ID)
+			resource.Stack = namespace.stack(resource.Stack)
+			output = append(output, resource)
+		}
+		return output
+	}
+	report.Before = appendResources(report.Before, project.Before)
+	report.After = appendResources(report.After, project.After)
+	report.Compare = report.Compare || project.Compare
+	for _, issue := range project.BeforeIssues {
+		report.BeforeIssues = append(report.BeforeIssues, label+": "+issue)
+	}
+}

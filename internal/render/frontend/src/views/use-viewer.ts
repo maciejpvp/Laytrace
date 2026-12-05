@@ -41,7 +41,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
 ) => {
   const [selectedTopology, setTopology] = useState<Topology>(defaultTopology)
   const [mode, setMode] = useState<ViewMode>(() =>
-    activeEdges(baseGraph, defaultTopology).some(isFlow) ? 'flow' : 'infra',
+    baseGraph.previewProvider !== 'mixed' && activeEdges(baseGraph, defaultTopology).some(isFlow) ? 'flow' : 'infra',
   )
   const topology = mode === 'flow' && baseGraph.previewProvider === 'terraform' ? 'after' : selectedTopology
   const activePath = path?.side === topology ? path : undefined
@@ -51,6 +51,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     if (baseGraph.previewProvider === 'aws-cdk') return 'AWS CDK'
     if (baseGraph.previewProvider === 'pulumi') return 'Pulumi'
     if (baseGraph.previewProvider === 'terraform') return 'Terraform'
+    if (baseGraph.previewProvider === 'mixed') return 'Multiple IaC projects'
     const providers = new Set(baseGraph.nodes.flatMap(({ provider }) => provider ? [provider] : []))
     if (providers.size > 1) return 'Multiple providers'
     const name = providers.values().next().value

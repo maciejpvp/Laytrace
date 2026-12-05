@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const {
-  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt, runPreview,
+  bundledCLI, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt,
+  pulumiStacks, runPreview, scanProjects,
 } = require('./project');
 
 async function workspace(t) {
@@ -43,7 +44,7 @@ test('explains why report generation is blocked and allows any detected provider
   assert.match(projectBlocker({ ...project, hasWorkspace: false, trusted: false }), /Open the folder/);
   assert.match(projectBlocker({ ...project, trusted: false }), /Trust this workspace/);
   assert.match(projectBlocker({ ...project, folder: '' }), /Choose your infrastructure/);
-  assert.match(projectBlocker({ ...project, detected: [] }), /No Pulumi.yaml/);
+  assert.match(projectBlocker({ ...project, detected: [] }), /Scan this folder/);
   assert.match(projectBlocker(project), /Multiple infrastructure providers/);
   assert.equal(projectBlocker({ ...project, provider: 'pulumi' }), '');
   assert.equal(projectBlocker({ ...project, provider: 'aws-cdk' }), '');
@@ -129,6 +130,75 @@ test('recognizes Terraform project files and builds optional AWS cost arguments'
     'preview', '--provider=terraform', '--no-open', '--costs', '--cost-assumptions',
     path.join(project, 'cost-assumptions.json'),
   ]);
+});
+
+test('recursively scans nested projects and previews only the checked targets', async t => {
+  const root = await fs.realpath(await workspace(t));
+  const base = path.join(root, 'infra', 'base');
+  const cdk = path.join(root, 'infra', 'nested', 'analytics project');
+  const terraform = path.join(root, 'infra', 'nested', 'network');
+  const skipped = path.join(root, 'infra', 'node_modules', 'example');
+  for (const file of [
+    path.join(base, 'Pulumi.yaml'), path.join(base, 'Pulumi.yml'), path.join(cdk, 'cdk.json'),
+    path.join(terraform, 'main.tf.json'), path.join(terraform, 'network.tf'), path.join(skipped, 'Pulumi.yaml'),
+  ]) {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '{}');
+  }
+  assert.deepEqual(await scanProjects(root), [
+    { provider: 'pulumi', directory: base },
+    { provider: 'aws-cdk', directory: cdk },
+    { provider: 'terraform', directory: terraform },
+  ]);
+  const status = {
+    local: true, hasWorkspace: true, trusted: true, folder: root, detected: [], provider: '',
+  };
+  assert.match(projectBlocker({ ...status, scanComplete: true }), /No infrastructure projects/);
+  const targets = [
+    { provider: 'pulumi', stack: 'example/base/dev', directory: base, included: true },
+    { provider: 'pulumi', stack: 'example/base/staging', directory: base, included: false },
+    { provider: 'aws-cdk', directory: cdk, included: true },
+    { provider: 'terraform', directory: terraform, included: true },
+  ];
+  assert.equal(projectBlocker({ ...status, scanComplete: true, targets }), '');
+  assert.match(projectBlocker({ ...status, scanComplete: true, targets: [targets[1]] }), /Select at least one/);
+  const assumptions = path.join(root, 'cost-assumptions.json');
+  await fs.writeFile(assumptions, '{}');
+  assert.deepEqual(await previewInvocation(root, '', true, true, targets), {
+    args: [
+      'preview', '--no-open',
+      '--project', `example/base/dev=${base}`,
+      '--target', `aws-cdk=${cdk}`,
+      '--target', `terraform=${terraform}`,
+      '--costs', '--cost-assumptions', assumptions,
+    ],
+    report: path.join(root, 'laytrace.html'),
+  });
+  await assert.rejects(previewInvocation(root, '', false, false, targets), /Trust this workspace/);
+  await assert.rejects(previewInvocation(root, '', false, true, [
+    { provider: 'terraform', directory: path.dirname(root), included: true },
+  ]), /within the report folder/);
+});
+
+test('lists fully qualified Pulumi stacks for the chosen project', { skip: process.platform === 'win32' }, async t => {
+  const root = await fs.realpath(await workspace(t));
+  const project = path.join(root, 'infra');
+  await fs.mkdir(project);
+  const previous = process.env.PATH;
+  process.env.PATH = root;
+  t.after(() => {
+    if (previous === undefined) delete process.env.PATH;
+    else process.env.PATH = previous;
+  });
+  const pulumi = path.join(root, 'pulumi');
+  await fs.writeFile(pulumi, `#!/bin/sh
+case "$PWD" in */infra) ;; *) exit 7 ;; esac
+[ "$*" = "stack ls --json --fully-qualify-stack-names --non-interactive" ] || exit 7
+printf '%s' '[{"name":"example/infra/staging"},{"name":"example/infra/dev"},{"name":"dev"}]'
+`, { mode: 0o700 });
+  assert.deepEqual(await pulumiStacks(project), ['example/infra/dev', 'example/infra/staging']);
+  await fs.writeFile(pulumi, '#!/bin/sh\necho CANARY_SECRET >&2\nexit 1\n');
+  await assert.rejects(pulumiStacks(project), { message: 'Could not list Pulumi stacks. Check Pulumi login and backend access in this project folder.' });
 });
 
 test('copies a project-specific prompt with absolute paths to packaged resources', () => {

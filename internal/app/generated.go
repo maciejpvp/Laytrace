@@ -5,21 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+
+	"laytrace/internal/adapter"
+	"laytrace/internal/graph"
 )
 
 const MockTopologyDeprecated = "The mock-topology command is deprecated."
 
 func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error) {
-	provider, err := a.provider(options.Provider)
+	previews, err := a.preparePreviews(options)
 	if err != nil {
 		return Report{}, err
 	}
-	if provider.Adapter == nil {
-		return Report{}, fmt.Errorf("provider %q does not support preview", options.Provider)
-	}
 	inventory := options.Costs.inventory()
-	preview := provider.Adapter.PreparePreview(inventory)
-	total := preview.StageCount() + 2 // Validate inputs and save outputs.
+	total := 2 // Validate inputs and save outputs.
+	for _, job := range previews {
+		total += job.preview.StageCount()
+	}
 	if inventory != nil {
 		total++
 	}
@@ -44,9 +47,36 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 		return Report{}, err
 	}
 
-	g, err := preview.Run(ctx, start)
-	if err != nil {
-		return Report{}, err
+	g := adapter.NewGraph()
+	g.PreviewProvider = "mixed"
+	for _, job := range previews {
+		report, err := job.preview.Run(ctx, func(message string) {
+			if job.label != "" {
+				message = job.label + " · " + message
+			}
+			start(message)
+		})
+		if err != nil {
+			if job.label != "" {
+				err = fmt.Errorf("%s: %w", job.label, err)
+			}
+			return Report{}, err
+		}
+		if len(previews) == 1 {
+			g, inventory = report, job.inventory
+			g.PreviewProvider = job.provider
+			break
+		}
+		if err := report.Validate(); err != nil {
+			return Report{}, fmt.Errorf("%s: %w", job.label, err)
+		}
+		namespace := appendPreviewGraph(&g, report, job)
+		if inventory != nil {
+			appendPreviewCosts(inventory, job.inventory, namespace, job.label)
+		}
+	}
+	if len(previews) > 1 {
+		g.Normalize()
 	}
 	if inventory != nil {
 		if len(inventory.BeforeIssues) > 0 {
@@ -61,12 +91,35 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
-	g.PreviewProvider = options.Provider
 	start("Saving the report and requested outputs")
 	if _, err := inspectReportOutputs(path, options.Sidecars); err != nil {
 		return Report{}, err
 	}
 	return writeReport(path, options.Sidecars, g, costs)
+}
+
+func appendPreviewGraph(report *graph.Graph, project graph.Graph, job previewJob) previewNamespace {
+	namespace := previewNamespace{job.label}
+	for _, node := range project.Nodes {
+		node.ID = namespace.id(node.ID)
+		node.Stack = namespace.stack(node.Stack)
+		report.Nodes = append(report.Nodes, node)
+	}
+	for _, edge := range project.Edges {
+		edge.From, edge.To = namespace.id(edge.From), namespace.id(edge.To)
+		if job.provider == "aws-cdk" && edge.State == "" {
+			edge.State = "after"
+		}
+		edge.Evidence = slices.Clone(edge.Evidence)
+		for i, evidence := range edge.Evidence {
+			if evidence.Resource != "" {
+				edge.Evidence[i].Resource = namespace.id(evidence.Resource)
+			}
+		}
+		report.Edges = append(report.Edges, edge)
+	}
+	report.OmittedRelations += project.OmittedRelations
+	return namespace
 }
 
 func (a *App) MockTopology(ctx context.Context, providerName string, projects []string, output string) (Report, error) {
