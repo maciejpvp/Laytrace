@@ -13,7 +13,7 @@ const views = [
   },
   {
     id: 'changes',
-    title: 'Deployment changes',
+    title: 'Changes',
     icon: 'diff',
     label: 'AWS CDK / Preview',
     alt: 'Laytrace change summary grouped by AWS service alongside the inspector for a new Lambda function',
@@ -21,7 +21,7 @@ const views = [
   },
   {
     id: 'costs',
-    title: 'AWS cost estimation',
+    title: 'AWS costs',
     icon: 'cost',
     label: 'AWS / Sample estimate',
     alt: 'Laytrace AWS cost panel comparing sample before and after estimates by service below the infrastructure graph',
@@ -30,11 +30,12 @@ const views = [
   },
 ]
 const themes = ['dark', 'light'] as const
+const vscodeDemo = sitePath('vscode-demo.gif')
 ---
 
 <section class="product" id="report-viewer" aria-labelledby="viewer-title">
   <div class="showcase-heading">
-    <h2 id="viewer-title">Report viewer</h2>
+    <h2 id="viewer-title">See Laytrace in action</h2>
     <a class="demo-link control" href={sitePath('demo.html')}>
       <span>Open <span class="demo-adjective">interactive </span>demo</span>
       <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
@@ -42,6 +43,7 @@ const themes = ['dark', 'light'] as const
   </div>
 
   <div class="view-switcher" id="report-views" aria-label="Report views">
+    <a class="control" id="tab-vscode" href={vscodeDemo} data-tab="vscode">VS Code</a>
     {views.map(({ id, title, icon }) => (
       <a class="control" id={`tab-${id}`} href={sitePath(`showcase/${id}-dark.webp`)} data-tab={id}>
         <svg class="icon" aria-hidden="true"><use href={`#${icon}-icon`}/></svg>
@@ -51,8 +53,23 @@ const themes = ['dark', 'light'] as const
   </div>
 
   <div class="previews">
-    {views.map(({ id, title, label, alt, description, flag }, index) => (
-      <div class="preview tab-panel" id={id} data-active={index === 0 || undefined}>
+    <div class="preview tab-panel" id="vscode" data-active>
+      <figure>
+        <div class="capture vscode-capture">
+          <picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset={sitePath('showcase/architecture-dark.webp')}>
+            <img src={vscodeDemo} width="1280" height="756" alt="Laytrace report showing infrastructure resources and their connections">
+          </picture>
+        </div>
+        <figcaption>
+          <span class="label">VS Code / Terraform</span>
+          <p>Generate a report, scroll and collapse the change list, then pan the graph and inspect an EventBridge connection.</p>
+          <a class="full-image" href={vscodeDemo}>Open GIF</a>
+        </figcaption>
+      </figure>
+    </div>
+    {views.map(({ id, title, label, alt, description, flag }) => (
+      <div class="preview tab-panel" id={id}>
         <figure>
           <div class="capture">
             {themes.map(theme => (
@@ -144,6 +161,8 @@ const themes = ['dark', 'light'] as const
     background: var(--color-card);
   }
   .capture img { width: 100%; height: 100%; }
+  .vscode-capture { aspect-ratio: 1280 / 756; }
+  .vscode-capture img { object-fit: contain; }
   figcaption {
     display: grid;
     grid-template-columns: 10.5rem minmax(0, 1fr) auto;
@@ -167,7 +186,7 @@ const themes = ['dark', 'light'] as const
   }
 
   @media (max-width: 34rem) {
-    .view-switcher a { flex: 1; justify-content: start; padding-inline: .4rem; gap: .3rem; line-height: 1.25; }
+    .view-switcher a { flex: 1; min-width: 0; justify-content: center; padding-inline: .25rem; gap: .3rem; font-size: .8125rem; line-height: 1.25; }
     .view-switcher .icon { width: .875rem; height: .875rem; }
   }
 

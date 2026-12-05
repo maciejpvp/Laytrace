@@ -12,7 +12,7 @@ mkdirSync(assets, { recursive: true })
 cpSync(join(root, 'site/showcase'), join(publicDir, 'showcase'), { recursive: true })
 cpSync(join(viewer, 'src/assets/brand'), join(assets, 'brand'), { recursive: true })
 
-for (const file of ['AGENT_GUIDE.md', 'docs/images/demo-flow.png', 'docs/images/demo-flow-light.png', 'site/sitemap.xml']) {
+for (const file of ['AGENT_GUIDE.md', 'docs/images/demo-flow.png', 'docs/images/demo-flow-light.png', 'docs/images/vscode-demo.gif', 'site/sitemap.xml']) {
   copyFileSync(join(root, file), join(publicDir, file.split('/').at(-1)))
 }
 copyFileSync(join(viewer, 'dist/viewer.css'), join(assets, 'viewer.css'))

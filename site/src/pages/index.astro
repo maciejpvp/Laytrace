@@ -7,13 +7,15 @@ import ReportShowcase from '../features/showcase/report-showcase.astro'
 <SiteLayout>
   <main class="frame workspace">
     <section class="intro" aria-labelledby="intro-title">
-      <p class="label">Infrastructure as code</p>
-      <h1 id="intro-title">Read your<br> infrastructure.</h1>
-      <p class="lede">Laytrace turns Pulumi previews and AWS CDK changes into interactive HTML reports. Trace service connections, review planned changes, and estimate AWS costs.</p>
+      <h1 id="intro-title">Review infrastructure changes in VS&nbsp;Code</h1>
+      <p class="lede">Generate interactive reports from Pulumi previews, AWS CDK diffs, and Terraform plans. Review changes and trace service connections before you deploy.</p>
+      <div class="intro-actions">
+        <a class="install-link control" href="https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac">Install in VS Code</a>
+        <a class="cli-link" href="#standalone-cli">Use the CLI</a>
+      </div>
       <dl class="report-properties">
-        <div><dt>Providers</dt><dd>Pulumi · AWS CDK</dd></div>
-        <div><dt>Execution</dt><dd>Local CLI</dd></div>
-        <div><dt>Output</dt><dd>Offline, standalone HTML</dd></div>
+        <div><dt>Reports</dt><dd>In-editor and standalone HTML</dd></div>
+        <div><dt>AWS costs</dt><dd>Estimates by service and workflow</dd></div>
       </dl>
     </section>
 
@@ -35,6 +37,19 @@ import ReportShowcase from '../features/showcase/report-showcase.astro'
     line-height: 1.04;
   }
   .lede { max-width: 36ch; color: var(--color-muted-foreground); line-height: 1.58; }
+  .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem .875rem; margin-top: 1.2rem; font-size: .875rem; }
+  .install-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: .375rem .75rem;
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-primary-foreground);
+    font-weight: 650;
+  }
+  .install-link:hover { opacity: .88; }
+  .cli-link { text-decoration: underline; text-underline-offset: .22em; }
   .report-properties { margin-top: 1.45rem; }
   .report-properties > div {
     padding-block: .55rem;
@@ -55,7 +70,6 @@ import ReportShowcase from '../features/showcase/report-showcase.astro'
   @media (max-width: 52rem) {
     .workspace { display: block; }
     .intro { padding: 1.8rem 0 1.4rem; }
-    .intro h1 br { display: none; }
     .lede { max-width: 56ch; }
     .report-properties { margin-top: 1rem; }
     .report-properties > div { grid-template-columns: 6.25rem minmax(0, 1fr); }

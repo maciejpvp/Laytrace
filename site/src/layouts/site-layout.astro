@@ -5,7 +5,8 @@ import { sitePath } from '../lib/site-path'
 import { themeStorageKey } from '../lib/theme'
 import '../theme.css'
 
-const title = 'Laytrace — Pulumi and AWS CDK infrastructure reports'
+const title = 'Laytrace — Infrastructure Diagrams for VS Code'
+const description = 'Review Pulumi, AWS CDK, and Terraform changes in VS Code. Trace infrastructure connections and estimate AWS costs in an interactive report.'
 const canonical = new URL(sitePath(), Astro.site)
 const socialImage = new URL(sitePath('assets/brand/social-preview.png'), Astro.site)
 ---
@@ -16,12 +17,12 @@ const socialImage = new URL(sitePath('assets/brand/social-preview.png'), Astro.s
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <title>{title}</title>
-  <meta name="description" content="Turn Pulumi previews and AWS CDK changes into interactive HTML reports. Trace infrastructure dependencies, review planned changes, and estimate AWS costs.">
+  <meta name="description" content={description}>
   <link rel="canonical" href={canonical}>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Laytrace">
   <meta property="og:title" content={title}>
-  <meta property="og:description" content="Trace infrastructure dependencies, review deployment changes, and estimate AWS costs in an interactive report.">
+  <meta property="og:description" content={description}>
   <meta property="og:url" content={canonical}>
   <meta property="og:image" content={socialImage}>
   <meta property="og:image:width" content="1280">

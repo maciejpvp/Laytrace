@@ -1,10 +1,26 @@
 # Laytrace
 
-See what a Pulumi, AWS CDK, or Terraform change will affect before you deploy. Laytrace turns previews and saved infrastructure data into an interactive HTML report with a searchable diagram, a change summary, and resource details. Save or share the report as a single file that opens offline.
+Laytrace is a VS Code extension for reviewing Pulumi, AWS CDK, and Terraform changes before you deploy. Generate a report in your editor, browse planned changes, and follow service connections in an interactive diagram. Each report is a standalone HTML file you can share and open offline.
 
-[Try the live demo](https://maciejpvp.github.io/Laytrace/demo.html) · [Install Laytrace](#install) · [Generate your first report](#generate-your-first-report)
+[Install in VS Code](https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac) · [Try the interactive demo](https://maciejpvp.github.io/Laytrace/demo.html) · [Use the standalone CLI](#standalone-cli)
+
+![Laytrace in VS Code generates a Terraform report, scrolls and collapses the change list, then pans the graph and inspects an EventBridge connection](docs/images/vscode-demo.gif)
 
 ## Install
+
+Install **Laytrace — Infrastructure Diagrams** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac). For a manual install, download the universal `.vsix` from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. The extension includes Laytrace for macOS, Windows, and Linux on x64 and ARM64.
+
+## Generate your first report
+
+1. Open a trusted local workspace with your IaC project.
+2. Click **Laytrace** in the status bar and select your project folder. Use your usual [provider tools and project credentials](docs/USAGE.md#preview-planned-changes).
+3. Click **Generate report**. Laytrace previews changes, saves `laytrace.html`, and opens it in a **Laytrace Report** editor tab.
+
+To try an example offline, run **Laytrace: Open Sample Report** from the Command Palette.
+
+## Standalone CLI
+
+Install the `laytrace` executable to generate reports directly from your terminal.
 
 | Platform | Install |
 | --- | --- |
@@ -15,11 +31,7 @@ See what a Pulumi, AWS CDK, or Terraform change will affect before you deploy. L
 
 Prebuilt releases are available for x86-64 and ARM64. See the [installation guide](docs/INSTALL.md) for upgrades, removal, and source builds.
 
-### VS Code
-
-Download the universal `.vsix` from [Laytrace releases](https://github.com/maciejpvp/Laytrace/releases) and choose **Install from VSIX…** in the VS Code Extensions menu. The same file supports macOS, Windows, and Linux on x64 and ARM64. Click **Laytrace** in the status bar to choose a project and generate a report. The extension saves `laytrace.html` and opens the interactive report in a VS Code tab. It includes Laytrace and uses your local [Pulumi, AWS CDK, or Terraform tools and project credentials](docs/USAGE.md#preview-planned-changes).
-
-## Generate your first report
+### Preview from the terminal
 
 Open your IaC project directory and run the command for your provider with your usual project credentials.
 
@@ -58,16 +70,11 @@ Open `report.html` in your browser. See examples for CDK and Terraform and instr
 
 Open a resource or connection to inspect its details. Use **Flow** to follow events and invocations, and **Infrastructure** to see the resource inventory and deployment dependencies.
 
-<a href="https://maciejpvp.github.io/Laytrace/demo.html">
-  <picture>
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/demo-flow-light.png">
-    <img src="docs/images/demo-flow.png" alt="Interactive Laytrace demo showing planned changes and a Lambda resource inspector">
-  </picture>
-</a>
+[Open the interactive report in your browser](https://maciejpvp.github.io/Laytrace/demo.html)
 
 ## Estimate AWS costs
 
-Add `--costs` to a preview or a render command to see estimated costs per service and workflow. Use **Compare** when the preview includes both states.
+Select **Include AWS cost estimates** in VS Code to see estimated costs per service and workflow. In the CLI, add `--costs` to a preview or render command. Use **Compare** when the preview includes both states.
 
 ```bash
 laytrace preview --provider=aws-cdk --costs

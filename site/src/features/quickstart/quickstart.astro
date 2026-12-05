@@ -4,11 +4,18 @@ import CommandBlock from './command-block.astro'
 const providers = [
   { id: 'pulumi', name: 'Pulumi', flag: 'pulumi' },
   { id: 'cdk', name: 'AWS CDK', flag: 'aws-cdk' },
+  { id: 'terraform', name: 'Terraform', flag: 'terraform' },
 ]
 ---
 
 <section class="quickstart" id="quickstart" aria-labelledby="quickstart-title">
-  <h2 id="quickstart-title">Quickstart</h2>
+  <h2 id="quickstart-title">Generate a report in VS Code</h2>
+  <p>In a trusted local workspace, click <strong>Laytrace</strong> in the status bar, choose your IaC project, and select <strong>Generate report</strong>. The report opens in a VS Code tab.</p>
+  <p>To try it offline, run <strong>Laytrace: Open Sample Report</strong> from the Command Palette.</p>
+  <p>For a manual install, download the universal <code>.vsix</code> from <a class="inline-link" href="https://github.com/maciejpvp/Laytrace/releases">GitHub Releases</a> and choose <strong>Install from VSIX…</strong> in the Extensions menu.</p>
+
+  <h2 id="standalone-cli">Standalone CLI</h2>
+  <p>Install the <code>laytrace</code> executable to generate reports directly from your terminal.</p>
   <h3>macOS and Linux · Homebrew</h3>
   <p>Use the <a href="https://github.com/maciejpvp/homebrew-tap">Laytrace tap</a> on Apple Silicon, Intel Macs, or Linux on x86-64 and ARM64.</p>
   <CommandBlock copyLabel="Copy Homebrew install command">brew install maciejpvp/tap/laytrace</CommandBlock>
@@ -48,7 +55,7 @@ const providers = [
     ))}
   </div>
   <a class="docs-link" href="https://github.com/maciejpvp/Laytrace#render-saved-infrastructure-data">
-    Render a saved export or template <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
+    Render saved infrastructure data <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
   </a>
 
   <h3>Build from source</h3>
@@ -193,10 +200,12 @@ cd Laytrace
   .docs-link { display: inline-flex; align-items: center; gap: .4rem; margin-block: .55rem .45rem; font-size: .875rem; text-decoration: underline; text-underline-offset: .22em; }
 
   .quickstart h2 { margin-bottom: .5rem; }
+  #standalone-cli { margin-top: 1.4rem; scroll-margin-top: 1rem; }
+  .inline-link { text-decoration: underline; text-underline-offset: .22em; }
   .docs-link:hover { color: var(--color-foreground); }
   .docs-link .icon { width: .8125rem; height: .8125rem; }
 
-  .command-switcher { display: flex; gap: .125rem; margin-bottom: .4rem; }
+  .command-switcher { display: flex; flex-wrap: wrap; gap: .125rem; margin-bottom: .4rem; }
   .command-switcher button {
     padding: .4rem .625rem;
     border-radius: var(--radius-sm);

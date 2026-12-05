@@ -2,7 +2,7 @@
 
 Generate an interactive infrastructure diagram from a Pulumi preview, AWS CDK diff, or Terraform plan in VS Code. Explore dependencies, review planned changes, and estimate AWS costs before you deploy.
 
-![AWS architecture diagram showing planned changes and dependencies for a Lambda function](https://raw.githubusercontent.com/maciejpvp/Laytrace/main/docs/images/demo-flow.png)
+![Laytrace in VS Code generates a Terraform report from the status bar, scrolls and collapses the change list, then pans the graph and inspects an EventBridge connection](https://raw.githubusercontent.com/maciejpvp/Laytrace/main/docs/images/vscode-demo.gif)
 
 ## Open your first report
 
@@ -23,6 +23,10 @@ The extension bundles Laytrace for macOS, Windows, and Linux on x64 and ARM64. G
 ## Estimate AWS costs
 
 Select **Include AWS cost estimates** to fetch prices for supported resources. Workflow estimates depend on usage, such as run frequency and data volume. Laytrace uses `cost-assumptions.json` when it exists in the project folder. Use **Copy cost-estimate prompt for AI** if you want your coding assistant to help prepare that file, then generate the report again.
+
+## Standalone CLI
+
+To generate reports from a terminal, [download the standalone Laytrace CLI](https://github.com/maciejpvp/Laytrace#standalone-cli).
 
 ## Troubleshooting
 
