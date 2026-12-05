@@ -46,6 +46,8 @@ func (c *CLI) dispatch(args []string) error {
 		return c.graphOrRender(args[0], args[1:])
 	case "query":
 		return c.query(args[1:])
+	case "terraform-roots":
+		return c.terraformRoots(args[1:])
 	case "mock-topology":
 		return c.mockTopology(args[1:])
 	default:

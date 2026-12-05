@@ -37,7 +37,7 @@ laytrace preview --provider=pulumi \
   --project example/transcription/dev=infra/transcription
 ```
 
-In VS Code, choose the repository root as the project folder and click **Scan** to discover infrastructure in subfolders. Check the Pulumi stacks, AWS CDK projects, and Terraform projects to include, then click **Generate report**. A CDK selection previews all stacks in that CDK app. A Terraform selection uses the project's active workspace. From a Pulumi project folder, use **Add Pulumi stacks…** to select stacks in that project. Open the **Infrastructure** view to see stack groups and their dependencies.
+In VS Code, choose the repository root as the project folder and click **Scan** to discover infrastructure in subfolders. Check the Pulumi stacks, AWS CDK projects, and Terraform root projects to include, then click **Generate report**. A CDK selection previews all stacks in that CDK app. A Terraform selection uses the project's active workspace and includes its child modules automatically. From a Pulumi project folder, use **Add Pulumi stacks…** to select stacks in that project. Open the **Infrastructure** view to see stack groups and their dependencies.
 
 Each preview reads referenced outputs from the last successful update of the target stack. A new output proposed by one preview becomes available to dependent stacks after it is deployed.
 

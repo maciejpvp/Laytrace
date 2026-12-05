@@ -45,7 +45,7 @@ function containsFolder(root, folder) {
   return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 }
 
-async function scanProjects(root) {
+async function scanProjects(root, executable) {
   const excluded = new Set(['.git', '.pulumi', '.terraform', 'node_modules', 'vendor', 'cdk.out']);
   const folders = [root];
   const projects = [];
@@ -60,7 +60,20 @@ async function scanProjects(root) {
       if (entry.isDirectory() && !excluded.has(entry.name)) folders.push(path.join(directory, entry.name));
     }
   }
-  return projects.sort((a, b) => a.directory.localeCompare(b.directory) || a.provider.localeCompare(b.provider));
+  const terraform = projects.filter(project => project.provider === 'terraform');
+  let visible = projects;
+  if (terraform.length > 1) {
+    try {
+      const { stdout } = await execFileAsync(executable, ['terraform-roots', ...terraform.map(project => project.directory)], {
+        cwd: root, windowsHide: true, timeout: 30_000,
+      });
+      const roots = new Set(JSON.parse(stdout));
+      visible = projects.filter(project => project.provider !== 'terraform' || roots.has(project.directory));
+    } catch {
+      throw new Error('Could not identify Terraform root projects with the bundled Laytrace CLI.');
+    }
+  }
+  return visible.sort((a, b) => a.directory.localeCompare(b.directory) || a.provider.localeCompare(b.provider));
 }
 
 const qualifiedStack = /^[^/=\s\x00-\x1f]+\/[^/=\s\x00-\x1f]+\/[^/=\s\x00-\x1f]+$/u;

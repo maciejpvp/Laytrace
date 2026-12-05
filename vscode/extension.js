@@ -91,7 +91,8 @@ function activate(context) {
     Object.assign(state, { scanning: true, message: '', showOutput: false });
     publish();
     try {
-      const projects = direct ? [{ provider: 'pulumi', directory: root }] : await scanProjects(root);
+      const projects = direct ? [{ provider: 'pulumi', directory: root }]
+        : await scanProjects(root, bundledCLI(context.extensionPath));
       const targets = [];
       for (const project of projects) {
         const { provider, directory } = project;

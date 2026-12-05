@@ -107,13 +107,17 @@ func hasConfiguration(directory string) bool {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasPrefix(name, ".") && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")) {
+		if configurationFilename(name) {
 			if _, err := fileio.StatRegular(filepath.Join(directory, name)); err == nil {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func configurationFilename(name string) bool {
+	return !strings.HasPrefix(name, ".") && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json"))
 }
 
 func terraformHint(diagnostics string) string {
