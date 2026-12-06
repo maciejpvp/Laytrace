@@ -16,7 +16,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useCamera } from '../features/diagram/use-camera'
 import { useDiagramLayout } from '../features/diagram/use-diagram-layout'
 import { useInspector } from '../features/inspector/use-inspector'
-import { activeEdges, buildHierarchy, collapsedServiceAncestor, defaultTopology, isFlow, projectGraph, revealResource } from '../lib/graph-projection.ts'
+import { activeEdges, buildHierarchy, collapsedServiceAncestor, defaultTopology, dependentTopology, downstreamDependencies, isFlow, projectGraph, revealResource } from '../lib/graph-projection.ts'
 
 const diagramElement = (
   root: HTMLElement | null,
@@ -40,12 +40,9 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   heat?: ReadonlyMap<string, WorkflowCostShare>,
 ) => {
   const [selectedTopology, setTopology] = useState<Topology>(defaultTopology)
-  const [mode, setMode] = useState<ViewMode>(() =>
+  const [selectedMode, setMode] = useState<ViewMode>(() =>
     baseGraph.previewProvider !== 'mixed' && activeEdges(baseGraph, defaultTopology).some(isFlow) ? 'flow' : 'infra',
   )
-  const topology = mode === 'flow' && baseGraph.previewProvider === 'terraform' ? 'after' : selectedTopology
-  const activePath = path?.side === topology ? path : undefined
-  const graph = useMemo(() => activePath ? workflowGraph(baseGraph, activePath) : baseGraph, [baseGraph, activePath])
   const byId = useMemo(() => new Map(baseGraph.nodes.map((node) => [node.id, node])), [baseGraph])
   const provider = useMemo(() => {
     if (baseGraph.previewProvider === 'aws-cdk') return 'AWS CDK'
@@ -57,11 +54,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     const name = providers.values().next().value
     return name === 'aws' ? 'AWS' : name
   }, [baseGraph])
-  const infra = useMemo(() => buildHierarchy(graph, topology, activePath ? 'workflow' : 'infra'), [graph, topology, activePath])
-  const tree = useMemo(() => !activePath && mode === 'flow' ? buildHierarchy(graph, topology, 'flow') : infra, [activePath, graph, topology, mode, infra])
   const [expansions, setExpansions] = useState<Record<string, ReadonlySet<string>>>({})
-  const expansionKey = `${topology}:${mode}`
-  const expanded = activePath ? tree.initialExpanded : expansions[expansionKey] ?? tree.initialExpanded
   const fitAfterLayout = useRef(false)
   const fittedPath = useRef<WorkflowPath | undefined>(undefined)
   const legendProps = useConnectionLegend()
@@ -97,6 +90,42 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   })
   const { open } = inspector
   const selection = inspector.pages.at(-1)
+  const selectedResource = selection?.item?.node
+  const [dependentScope, setDependentScope] = useState<{ id: string; topology: Topology }>()
+  const showingDependents = dependentScope && selectedResource?.id === dependentScope.id && !path ? dependentScope : undefined
+  const terraform = baseGraph.previewProvider === 'terraform'
+  const hasDependencySnapshots = useMemo(() => terraform || baseGraph.edges.some(({ kind, state }) => kind === 'depends_on' && state),
+    [baseGraph, terraform])
+  const baseTopology = selectedMode === 'flow' && terraform ? 'after' : selectedTopology
+  const topology = showingDependents?.topology ?? baseTopology
+  const mode = showingDependents ? 'infra' : selectedMode
+  const inspectInCurrentSnapshot = useCallback(() => {
+    if (!showingDependents) return
+    setTopology(showingDependents.topology)
+    setMode('infra')
+    setDependentScope(undefined)
+  }, [showingDependents])
+  const activePath = path?.side === topology ? path : undefined
+  const graph = useMemo(() => activePath ? workflowGraph(baseGraph, activePath) : baseGraph, [baseGraph, activePath])
+  const infra = useMemo(() => buildHierarchy(graph, topology, activePath ? 'workflow' : 'infra'), [graph, topology, activePath])
+  const tree = useMemo(() => !activePath && mode === 'flow' ? buildHierarchy(graph, topology, 'flow') : infra, [activePath, graph, topology, mode, infra])
+  const currentSelection = useMemo(() => selection?.item
+    ? { ...selection, ...resourcePage(selection.item, tree.edges) }
+    : selection, [selection, tree.edges])
+  const dependents = useMemo(() => showingDependents
+    ? { resourceId: showingDependents.id, ...downstreamDependencies(tree.edges, showingDependents.id) }
+    : undefined, [showingDependents, tree.edges])
+  const expansionKey = dependents ? `${topology}:dependents:${dependents.resourceId}` : `${topology}:${mode}`
+  const initialExpanded = useMemo(() => {
+    if (!dependents) return tree.initialExpanded
+    const open = new Set(tree.initialExpanded)
+    for (const id of [dependents.resourceId, ...dependents.nodes]) {
+      for (let parent = tree.resourceItems.get(id)?.parent; parent && !open.has(parent.id); parent = parent.parent)
+        open.add(parent.id)
+    }
+    return open
+  }, [dependents, tree])
+  const expanded = activePath ? initialExpanded : expansions[expansionKey] ?? initialExpanded
   const [detailsViewId, setDetailsViewId] = useState<string>()
   const [pendingItem, setPendingItem] = useState<InspectorPage>()
   const pointerTimer = useRef<number>(undefined)
@@ -113,40 +142,42 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   const [isolatedId, setIsolatedId] = useState<string>()
   const detailsScope = activePath ? undefined : detailsViewId
   const isolatedScope = detailsScope ?? (!activePath && isolatedId === scopeId ? scopeId : undefined)
-  const onlyConnections = Boolean(isolatedScope)
+  const onlyConnections = Boolean(isolatedScope || dependents)
+  const viewScope = dependents ? expansionKey : isolatedScope
   const fittedScope = useRef<string>(undefined)
   const serviceGroup = focusId ? collapsedServiceAncestor(tree.resourceItems.get(focusId), expanded) : undefined
-  const projectedFocusId = isolatedScope ?? (!activePath && serviceGroup ? focusId : undefined)
+  const projectedFocusId = dependents?.resourceId ?? isolatedScope ?? (!activePath && serviceGroup ? focusId : undefined)
   const visibleKinds = useMemo(() => activePath
-    ? new Set([...hiddenKinds].filter((kind) => kind !== 'connects_to' && kind !== 'triggers')) : hiddenKinds,
-  [activePath, hiddenKinds])
+    ? new Set([...hiddenKinds].filter((kind) => kind !== 'connects_to' && kind !== 'triggers'))
+    : showingDependents ? new Set([...hiddenKinds].filter((kind) => kind !== 'depends_on')) : hiddenKinds,
+  [activePath, hiddenKinds, showingDependents])
   const context = useMemo(
     () => projectGraph(tree, mode, visibleKinds, expanded),
     [tree, mode, visibleKinds, expanded],
   )
   const current = useMemo(
-    () => projectedFocusId ? projectGraph(tree, mode, hiddenKinds, expanded, projectedFocusId, onlyConnections) : context,
-    [tree, mode, hiddenKinds, expanded, projectedFocusId, onlyConnections, context],
+    () => projectedFocusId ? projectGraph(tree, mode, visibleKinds, expanded, projectedFocusId, dependents ?? onlyConnections) : context,
+    [tree, mode, visibleKinds, expanded, projectedFocusId, dependents, onlyConnections, context],
   )
-  const scopedGraph = useMemo(() => detailsScope
+  const scopedGraph = useMemo(() => detailsScope || dependents
     ? { ...graph, nodes: graph.nodes.filter(({ id }) => current.representatives.has(id)) }
-    : graph, [detailsScope, graph, current])
+    : graph, [detailsScope, dependents, graph, current])
   const { scene, moveCard, layoutPending, layoutFailed, retryLayout } = useDiagramLayout(
     tree, current, context, onlyConnections ? undefined : projectedFocusId, layoutAnchor, Boolean(activePath),
   )
-  const camera = useCamera(stage, zoomLabel, scene, Boolean(activePath))
+  const camera = useCamera(stage, zoomLabel, scene, Boolean(activePath), Boolean(dependents))
 
   useLayoutEffect(() => {
     if (!scene || scene.motion || scene.current !== current) return
     layoutAnchor.current = null
-    if (activePath !== fittedPath.current || fitAfterLayout.current || isolatedScope !== fittedScope.current) {
+    if (activePath !== fittedPath.current || fitAfterLayout.current || viewScope !== fittedScope.current) {
       fitAfterLayout.current = false
       if (activePath !== fittedPath.current) reveal.current = null
       if (activePath) camera.frameWorkflow()
       else camera.fit()
     }
     fittedPath.current = activePath
-    fittedScope.current = isolatedScope
+    fittedScope.current = viewScope
     if (reveal.current) {
       const { id, fromChanges } = reveal.current
       reveal.current = null
@@ -163,23 +194,23 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
         findOpener(restoreOrigin.current)?.focus({ preventScroll: true })
       restoreOrigin.current = null
     }
-  }, [scene, current, selection, activePath, isolatedScope])
+  }, [scene, current, selection, activePath, viewScope])
 
   const toggle = useCallback((id: string) => {
     cancelPointerOpen()
     toggleFocus.current = id
     layoutAnchor.current = id
     setExpansions((previous) => {
-      const next = new Set(previous[expansionKey] ?? tree.initialExpanded)
+      const next = new Set(previous[expansionKey] ?? initialExpanded)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return { ...previous, [expansionKey]: next }
     })
-  }, [expansionKey, tree.initialExpanded, cancelPointerOpen])
+  }, [expansionKey, initialExpanded, cancelPointerOpen])
 
   const revealOnDiagram = (id: string, center = true) => {
     const target = tree.resourceItems.has(id) ? tree : infra
-    const key = target === tree ? expansionKey : `${topology}:infra`
+    const key = target === tree && !showingDependents ? expansionKey : `${topology}:infra`
     const alreadyExpanded = expansions[key] ?? target.initialExpanded
     const next = new Set(alreadyExpanded)
     const itemId = revealResource(target, id, next)
@@ -201,6 +232,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
       ? tree.resourceItems.get(id) ?? infra.resourceItems.get(id)
       : revealOnDiagram(id)
     if (!item) return
+    inspectInCurrentSnapshot()
     setIsolatedId(undefined)
     const page = resourcePage(item, tree.edges)
     if (trigger) inspector.navigate(page, trigger)
@@ -228,6 +260,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     cancelPointerOpen()
     const page = resourcePage(item, sceneTree.edges)
     const inspect = () => {
+      if (id !== dependentScope?.id || action === 'connections') inspectInCurrentSnapshot()
       if (action === 'connections') setDetailsViewId(id)
       setIsolatedId(action !== 'connections' && !detailsScope && isolatedScope === id ? id : undefined)
       open(page, id)
@@ -242,18 +275,21 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     } else {
       inspect()
     }
-  }, [sceneTree, open, detailsScope, isolatedScope, cancelPointerOpen])
+  }, [sceneTree, open, detailsScope, isolatedScope, cancelPointerOpen, dependentScope?.id, inspectInCurrentSnapshot])
   const openEdges = useCallback((edges: GraphEdge[], edgeId: string) => {
     cancelPointerOpen()
+    inspectInCurrentSnapshot()
     open({ edges, focusId: detailsScope ? focusId : isolatedScope ?? focusId }, { edge: edgeId })
-  }, [open, focusId, detailsScope, isolatedScope, cancelPointerOpen])
+  }, [open, focusId, detailsScope, isolatedScope, cancelPointerOpen, inspectInCurrentSnapshot])
   const navigateEdges: OpenRelation = (edge, trigger) => {
     cancelPointerOpen()
+    inspectInCurrentSnapshot()
     const dependent = !isolatedScope && edge.kind === 'depends_on' ? revealOnDiagram(edge.from, false) : undefined
     inspector.navigate({ edges: [edge], focusId: detailsScope ? focusId : isolatedScope ?? (dependent ? edge.from : focusId) }, trigger)
   }
   const exitDetailsView = (keepInspector = false) => {
     cancelPointerOpen()
+    setDependentScope(undefined)
     setDetailsViewId(undefined)
     setIsolatedId(undefined)
     if (!keepInspector) inspector.close()
@@ -265,6 +301,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
         ref: stage,
         'aria-busy': layoutPending || Boolean(scene?.motion),
         'data-inspecting': Boolean(selection),
+        'data-show-dependents': showingDependents ? '' : undefined,
       },
       legend: legendProps,
       layoutFailed,
@@ -284,7 +321,8 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
         moveCard,
         byId,
         icons,
-        selection: pendingItem ?? selection,
+        selection: dependents ? currentSelection : pendingItem ?? currentSelection,
+        dependents,
         onlyConnections,
         workflowPath: activePath,
         workflowUsage: usage,
@@ -301,19 +339,23 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
         search,
         mode,
         setMode: (value: ViewMode) => {
-          if (value === mode) return
+          if (value === mode && !showingDependents) return
+          setDependentScope(undefined)
           setIsolatedId(undefined)
           fitAfterLayout.current = true
           setMode(value)
         },
-        dependencies: !hiddenKinds.has('depends_on'),
-        setDependencies: (visible: boolean) => setKindVisible('depends_on', visible),
+        dependencies: !visibleKinds.has('depends_on'),
+        setDependencies: (visible: boolean) => {
+          setDependentScope(undefined)
+          setKindVisible('depends_on', visible)
+        },
         topology,
-        onExitDetailsView: detailsScope ? () => {
-          exitDetailsView()
+        onExitDetailsView: detailsScope || dependents ? () => {
+          exitDetailsView(Boolean(showingDependents))
           search.current?.focus()
         } : undefined,
-        connectionScope: !activePath && !detailsScope && scopeId && tree.items.has(scopeId) ? {
+        connectionScope: !activePath && !showingDependents && !detailsScope && scopeId && tree.items.has(scopeId) ? {
           checked: onlyConnections,
           change: (checked: boolean) => {
             cancelPointerOpen()
@@ -336,7 +378,8 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
       },
     },
     setTopology: (value: Topology) => {
-      if (value === topology) return
+      if (value === topology && !showingDependents) return
+      setDependentScope(undefined)
       setDetailsViewId(undefined)
       setIsolatedId(undefined)
       setTopology(value)
@@ -345,11 +388,42 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     detailsProps: {
       inspector: {
         ...inspector,
+        pages: currentSelection && currentSelection !== selection
+          ? [...inspector.pages.slice(0, -1), currentSelection]
+          : inspector.pages,
+        back: () => {
+          setDependentScope(undefined)
+          inspector.back()
+        },
         close: () => {
           cancelPointerOpen()
+          setDependentScope(undefined)
           inspector.close()
         },
       },
+      dependents: selectedResource && !path ? {
+        active: dependents && {
+          topology: hasDependencySnapshots ? topology : undefined,
+          terraform, count: dependents.nodes.size,
+          setTopology: hasDependencySnapshots && selectedResource.change !== 'delete' && selectedResource.change !== 'create'
+            ? (value: Topology) => {
+              cancelPointerOpen()
+              setDependentScope({ id: selectedResource.id, topology: value })
+            }
+            : undefined,
+          links: [...dependents.edges].filter(({ to }) => to === selectedResource.id),
+        },
+        toggle: () => {
+          cancelPointerOpen()
+          reveal.current = null
+          setDetailsViewId(undefined)
+          setIsolatedId(undefined)
+          setDependentScope(showingDependents ? undefined : {
+            id: selectedResource.id,
+            topology: hasDependencySnapshots ? dependentTopology(selectedResource.change, baseTopology) : baseTopology,
+          })
+        },
+      } : undefined,
       byId, icons, onResource: showResource, onEdges: navigateEdges,
     },
   }

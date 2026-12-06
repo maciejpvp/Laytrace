@@ -37,6 +37,7 @@
   --card-delete: #ef7777;
   --card-update: #eab85b;
   --card-replace: #d597f2;
+  --dependent: #67e8f9;
   --pipe-shadow: #070c10;
   --pipe-event: #52cbb5;
   --pipe-event-wall: #315d57;
@@ -81,6 +82,7 @@
   --card-delete: #b4232d;
   --card-update: #986000;
   --card-replace: #8640ad;
+  --dependent: #086781;
   --pipe-shadow: #3341553d;
   --pipe-event: #087f72;
   --pipe-event-wall: #79b6ad;
@@ -160,6 +162,10 @@
   position: relative;
   flex: none;
   width: calc(var(--inspector-target) * var(--dock-open));
+}
+
+#stage[data-show-dependents] #change-summary {
+  display: none;
 }
 
 .report-inspector {
@@ -284,6 +290,16 @@
     min-width: 0;
     max-width: none;
     border-left: 0;
+  }
+
+  .report-diagram-row:has([data-show-dependents]) {
+    flex-direction: column;
+  }
+
+  .report-inspector-slot:has([data-show-dependents]) {
+    position: relative;
+    height: min(40dvh, 20rem);
+    transform: none;
   }
 
   .connection-legend-content {

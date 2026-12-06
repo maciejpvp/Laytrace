@@ -15,7 +15,7 @@ export function App({ graph, icons, costs }: { graph: Graph; icons: ServiceIcons
   const costToggle = useRef<HTMLButtonElement>(null)
   const maximized = costMaximized ?? window.matchMedia('(max-height: 520px)').matches
   const showMaximized = Boolean(costWindowProps?.open && maximized)
-  const inspectorModal = compactInspector && detailsProps.inspector.pages.length > 0 && !showMaximized
+  const inspectorModal = compactInspector && detailsProps.inspector.pages.length > 0 && !showMaximized && !detailsProps.dependents?.active
 
   useEffect(() => {
     const viewport = window.matchMedia('(max-width: 639px)')

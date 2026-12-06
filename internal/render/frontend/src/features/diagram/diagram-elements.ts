@@ -46,6 +46,7 @@ export type DiagramItemData = {
   byId: ResourcesById
   icons: ServiceIcons
   selected: boolean
+  dependent: boolean
   muted: boolean
   hovered: boolean
   visual?: CSSProperties
@@ -93,6 +94,7 @@ export type DiagramElementsOptions = {
     | { item?: undefined }
   )
   workflowPath?: { nodes: ReadonlySet<string>; edges: ReadonlySet<GraphEdge> }
+  dependents?: { resourceId: string; nodes: ReadonlySet<string>; edges: ReadonlySet<GraphEdge> }
   onlyConnections: boolean
   workflowUsage?: ReadonlyMap<string, string[]>
   workflowHeat?: ReadonlyMap<string, WorkflowCostShare>
@@ -112,6 +114,7 @@ export const buildDiagramElements = ({
   selection,
   onlyConnections,
   workflowPath,
+  dependents,
   workflowUsage,
   workflowHeat,
   onItem,
@@ -123,12 +126,22 @@ export const buildDiagramElements = ({
   const dense = isDenseScene(scene)
   const related = new Set(selection?.item ? selection.links : selection?.edges)
   const selectedNodes = new Set<string>()
+  const dependentItems = new Set<string>()
+  if (dependents) {
+    for (const id of dependents.nodes) {
+      const representative = current.representatives.get(id)
+      if (representative) dependentItems.add(representative)
+    }
+  }
   const focusId = selection?.focusId
   let selectedEndpoint: string | undefined
   if (focusId && selection.edges.some((edge) => edge.from === focusId || edge.to === focusId)) {
     selectedEndpoint = current.representatives.get(focusId)
   }
-  if (selection?.item) {
+  if (dependents) {
+    const root = current.representatives.get(dependents.resourceId)
+    if (root) selectedNodes.add(root)
+  } else if (selection?.item) {
     selectedNodes.add(selection.item.id)
     for (const id of selection.item.members) selectedNodes.add(current.representatives.get(id) ?? id)
   }
@@ -141,7 +154,7 @@ export const buildDiagramElements = ({
     }
   }
   const relatedEdges = current.edges.map((edge) => edge.originals.some(
-    (original) => (workflowPath?.edges ?? related).has(original),
+    (original) => (dependents?.edges ?? workflowPath?.edges ?? related).has(original),
   ))
   const visible = new Set(selectedNodes)
   for (const [index, edge] of current.edges.entries()) {
@@ -251,7 +264,8 @@ export const buildDiagramElements = ({
         canIsolate,
         toggle,
         selected: selectedNodes.has(id),
-        muted: !onlyConnections && Boolean((selection || workflowPath) && !visible.has(id)),
+        dependent: dependentItems.has(id),
+        muted: !onlyConnections && Boolean((selection || workflowPath || dependents) && !visible.has(id)),
         hovered: !retiring && id === hoveredItem,
       },
     }
@@ -261,8 +275,8 @@ export const buildDiagramElements = ({
     const route = routes[index]
     if (!route) return []
     const { from, to, kind, originals } = edge
-    const selected = (workflowPath || !selection?.item) && relatedEdges[index]
-    const muted = !onlyConnections && (selection || workflowPath) && !relatedEdges[index]
+    const selected = (dependents || workflowPath || !selection?.item) && relatedEdges[index]
+    const muted = !onlyConnections && (selection || workflowPath || dependents) && !relatedEdges[index]
     const inferred = originals.some((original) => original.evidence.some(({ source }) => source === 'cost-workflow'))
     const source = current.items.get(from)!
     const target = current.items.get(to)!
@@ -272,6 +286,11 @@ export const buildDiagramElements = ({
       .join(', ')
     const paint = pipePaint[kind]
     const retiring = Boolean(motion && index >= motion.activeEdges)
+    const dependent = Boolean(dependents && relatedEdges[index])
+    const color = dependent ? 'var(--dependent)' : pipeAppearance[kind].color
+    const wire = dependent
+      ? { ...paint.wire, color, stroke: color, strokeWidth: 2 }
+      : inferred ? { ...paint.wire, strokeDasharray: '10 7' } : paint.wire
 
     return [
       {
@@ -284,15 +303,16 @@ export const buildDiagramElements = ({
         focusable: !retiring,
         ariaLabel: `${title}, ${relationNames[kind]}, ${description}, ${countLabel(originals.length, 'connection')}`,
         className: clsx(styles.edge, kind, selected && styles.selected, muted && styles.mutedEdge),
-        markerEnd: { ...edgeMarker, color: pipeAppearance[kind].color },
+        markerEnd: { ...edgeMarker, color },
         interactionWidth: retiring ? 0 : edgeInteractionWidth,
-        style: inferred ? { ...paint.wire, strokeDasharray: '10 7' } : paint.wire,
+        style: wire,
         domAttributes: {
           'data-edge': index,
           'data-edge-id': edgeKey(edge),
           'data-from': from,
           'data-to': to,
           'data-count': originals.length,
+          'data-dependent': dependent || undefined,
           'data-workflow-edge': Boolean(workflowPath && relatedEdges[index]),
           'data-inferred-workflow-edge': inferred,
           'aria-haspopup': retiring ? undefined : 'dialog',

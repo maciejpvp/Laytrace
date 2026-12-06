@@ -1,19 +1,22 @@
 import { AnimatePresence } from 'motion/react'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, Network, X } from 'lucide-react'
 import { Dialog as RadixDialog } from 'radix-ui'
+import { useRef, type RefObject } from 'react'
 import { Dock } from '../../components/dock'
 import { MotionContent } from '../../components/motion-content'
 import { ResizeHandle } from '../../components/resize-handle'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
-import { shortResourceType } from '../../lib/graph-view'
-import type { ResourcesById, ServiceIcons } from '../../lib/graph.types'
+import { shortResourceType, topologyNames } from '../../lib/graph-view'
+import type { GraphEdge, ResourcesById, ServiceIcons, Topology } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
 import { Dialog } from '../../ui/dialog'
 import { DialogClose } from '../../ui/dialog-close'
 import { DialogTitle } from '../../ui/dialog-title'
 import { Icon } from '../../ui/icon'
+import { NativeSelect } from '../../ui/native-select'
+import { NativeSelectOption } from '../../ui/native-select-option'
 import { Text } from '../../ui/text'
 import { inspectorServiceIconSrc } from './describe-details'
 import { EdgeDetails, ResourceDetails } from './details'
@@ -30,6 +33,55 @@ const styles = {
 type ResourceWorkflowLinks = {
   forResource: (id: string) => readonly { id: string; label: string }[]
   onSelect: (id: string) => void
+}
+
+type DependentControls = {
+  active?: {
+    topology?: Topology
+    terraform: boolean
+    count: number
+    setTopology?: (topology: Topology) => void
+    links: GraphEdge[]
+  }
+  toggle: () => void
+}
+
+function DependentsControl({ active, toggle, buttonRef }: DependentControls & { buttonRef: RefObject<HTMLButtonElement | null> }) {
+  const snapshots = active?.terraform ? { before: 'Plan prior state', after: 'Planned state' } : topologyNames
+
+  return (
+    <Box className="shrink-0 space-y-2 border-b px-2.5 py-2">
+      <Box className="flex flex-wrap items-center justify-between gap-2">
+        {active?.setTopology ? (
+          <NativeSelect aria-label="Dependent resources snapshot" size="sm" value={active.topology}
+            onChange={(event) => {
+              const { value } = event.currentTarget
+              if (value === 'before' || value === 'after') active.setTopology?.(value)
+            }}>
+            <NativeSelectOption value="before">{snapshots.before}</NativeSelectOption>
+            <NativeSelectOption value="after">{snapshots.after}</NativeSelectOption>
+          </NativeSelect>
+        ) : active?.topology && <Text className={styles.label}>{snapshots[active.topology]}</Text>}
+        <Button ref={buttonRef} type="button" size="sm" variant={active ? 'ghost' : 'outline'} aria-pressed={Boolean(active)} onClick={toggle}>
+          <Icon icon={active ? X : Network} />
+          {active ? 'Hide dependents' : 'Show dependents'}
+        </Button>
+      </Box>
+      {active && (
+        <>
+          <Text as="p" role="status" className="text-xs text-muted-foreground">
+            {active.count === 0 ? 'No downstream dependencies recorded in this snapshot'
+              : `${active.count} dependent ${active.count === 1 ? 'resource' : 'resources'}`}
+          </Text>
+          {active.terraform && active.topology === 'before' && (
+            <Text as="p" className="text-xs text-muted-foreground">
+              Terraform can include dependencies from the new configuration in its plan’s prior state.
+            </Text>
+          )}
+        </>
+      )}
+    </Box>
+  )
 }
 
 function getPageTitle(page: InspectorPage | undefined, byId: ResourcesById) {
@@ -51,6 +103,7 @@ export function DetailsDialog({
   icons,
   onResource,
   onEdges,
+  dependents,
   resourceWorkflows,
   compact,
   suspended,
@@ -60,11 +113,14 @@ export function DetailsDialog({
   icons: ServiceIcons
   onResource: OpenResource
   onEdges: OpenRelation
+  dependents?: DependentControls
   resourceWorkflows?: ResourceWorkflowLinks
   compact: boolean
   suspended: boolean
 }) {
   const { pages, body, closeButton, back, close, restoreGraphFocus } = inspector
+  const dependentsButton = useRef<HTMLButtonElement>(null)
+  const focusDependentsButton = useRef(false)
   const page = pages.at(-1)
   const title = getPageTitle(page, byId)
   const node = page?.item?.node
@@ -74,22 +130,25 @@ export function DetailsDialog({
     <AnimatePresence>
       {page && <Dock kind="inspector">
         {(present, resizable) => (
-          <Dialog modal={compact && !suspended} open={present} onOpenChange={(open) => { if (!open) close() }}>
+          <Dialog modal={compact && !suspended && !dependents?.active} open={present} onOpenChange={(open) => { if (!open) close() }}>
             <RadixDialog.Content
               forceMount
               id="inspector"
               aria-describedby={undefined}
               className={styles.dialog}
+              data-show-dependents={dependents?.active ? '' : undefined}
               onOpenAutoFocus={(event) => {
                 event.preventDefault()
-                closeButton.current?.focus()
+                const target = focusDependentsButton.current ? dependentsButton.current : closeButton.current
+                focusDependentsButton.current = false
+                target?.focus({ preventScroll: true })
               }}
               onCloseAutoFocus={restoreGraphFocus}
               onEscapeKeyDown={(event) => {
                 if (!present || suspended || (event.target instanceof Element && event.target.closest('#report-cost-window')))
                   event.preventDefault()
               }}
-              onInteractOutside={(event) => { if (!present || !compact) event.preventDefault() }}
+              onInteractOutside={(event) => { if (!present || !compact || dependents?.active) event.preventDefault() }}
             >
               {!compact && resizable && <ResizeHandle panelId="inspector" axis="width" label="Resize inspector" />}
               <Box as="header" className={styles.chrome}>
@@ -112,6 +171,13 @@ export function DetailsDialog({
                   </Button>
                 </DialogClose>
               </Box>
+              {dependents && (
+                <DependentsControl {...dependents} buttonRef={dependentsButton} toggle={() => {
+                  // Radix remounts the content when switching modality on compact screens.
+                  focusDependentsButton.current = compact && !suspended
+                  dependents.toggle()
+                }} />
+              )}
               <Box id="details" ref={body} className={styles.body}>
                 <AnimatePresence initial={false} mode="popLayout">
                   {pages.map((entry, index) => (
@@ -121,7 +187,7 @@ export function DetailsDialog({
                         <>
                           <ResourceDetails
                             item={entry.item}
-                            links={entry.links}
+                            links={entry === page ? dependents?.active?.links ?? entry.links : entry.links}
                             byId={byId}
                             icons={icons}
                             onResource={onResource}

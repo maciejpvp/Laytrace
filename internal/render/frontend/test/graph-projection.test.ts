@@ -8,7 +8,7 @@ import type {
 } from '../src/lib/graph.types.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildHierarchy, edgeCaption, flowDescriptions, projectGraph, revealResource, serviceFor } from '../src/lib/graph-projection.ts'
+import { activeEdges, buildHierarchy, dependentTopology, downstreamDependencies, edgeCaption, flowDescriptions, projectGraph, revealResource, serviceFor } from '../src/lib/graph-projection.ts'
 import { groupBySharedEndpoint, groupDependenciesByService } from '../src/features/inspector/relation-groups.ts'
 const node = (id: string, type = 'test', stack = 'stack'): Resource => ({
   id,
@@ -33,6 +33,56 @@ const edges = [
   edge('c', 'd', 'triggers'),
   edge('d', 'a', 'connects_to'),
 ]
+
+test('finds downstream deployment dependencies in the selected snapshot', () => {
+  const handler = edge('lambda', 'role', 'depends_on')
+  const api = edge('api', 'lambda', 'depends_on', 'before')
+  const worker = edge('worker', 'role', 'depends_on')
+  const alternate = edge('worker', 'lambda', 'depends_on')
+  const cycle = edge('role', 'worker', 'depends_on')
+  const future = edge('future', 'role', 'depends_on', 'after')
+  // Terraform prior state can contain both an intermediate hop and a transitive shortcut.
+  const recordedShortcut = edge('api', 'role', 'depends_on', 'before')
+  const graph = {
+    nodes: [],
+    edges: [handler, api, worker, alternate, cycle, future, recordedShortcut,
+      edge('role', 'upstream', 'depends_on'), edge('unrelated', 'lambda', 'connects_to')],
+  }
+  const before = downstreamDependencies(activeEdges(graph, dependentTopology('replace', 'after')), 'role')
+  assert.deepEqual(before.nodes, new Set(['lambda', 'worker', 'api']))
+  assert.deepEqual(before.edges, new Set([handler, worker, api, recordedShortcut, alternate, cycle]))
+
+  const after = downstreamDependencies(activeEdges(graph, 'after'), 'role')
+  assert.deepEqual(after.nodes, new Set(['lambda', 'worker', 'future']))
+  assert.deepEqual(after.edges, new Set([handler, worker, alternate, cycle, future]))
+  assert.equal(dependentTopology('delete', 'after'), 'before')
+  assert.equal(dependentTopology('create', 'before'), 'after')
+  assert.equal(dependentTopology('update', 'after'), 'after')
+  assert.equal(dependentTopology('unchanged', 'before'), 'before')
+  assert.deepEqual(downstreamDependencies(graph.edges, 'isolated'), {
+    nodes: new Set(), edges: new Set(),
+  })
+})
+
+test('projects only the selected resource and downstream paths in Details View', () => {
+  const direct = edge('lambda', 'role', 'depends_on')
+  const indirect = edge('api', 'lambda', 'depends_on')
+  const graph = {
+    nodes: ['role', 'lambda', 'api', 'upstream', 'unrelated'].map((id) => node(id)),
+    edges: [direct, indirect, edge('role', 'upstream', 'depends_on'),
+      edge('api', 'role', 'connects_to'), edge('unrelated', 'lambda', 'triggers')],
+  }
+  const tree = buildHierarchy(graph)
+  const scope = downstreamDependencies(tree.edges, 'role')
+  const view = projectGraph(tree, 'infra', new Set(), tree.initialExpanded, 'role', scope)
+  assert.deepEqual(new Set(view.representatives.keys()), new Set(['role', 'lambda', 'api']))
+  assert.deepEqual(new Set(view.edges.flatMap(({ originals }) => originals)), new Set([direct, indirect]))
+
+  const collapsed = projectGraph(tree, 'infra', new Set(), new Set(), 'role', scope)
+  assert.deepEqual(new Set(collapsed.representatives.keys()), new Set(['role', 'lambda', 'api']))
+  assert.equal(collapsed.items.get(collapsed.roots[0])?.members.size, 3)
+})
+
 const nested = {
   nodes: [{ ...node('root'), stackRoot: true }, node('component'), node('nested'), ...nodes, node('orphan')],
   edges: [

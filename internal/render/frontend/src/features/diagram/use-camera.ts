@@ -27,6 +27,7 @@ export const useCamera = (
   zoomLabel: RefObject<HTMLOutputElement | null>,
   scene: Scene | undefined,
   workflowFocused: boolean,
+  fitOnInit: boolean,
 ) => {
   const flow = useRef<ReactFlowInstance<DiagramNode, DiagramRelation> | null>(null)
   const fitZoom = useRef(1)
@@ -68,7 +69,7 @@ export const useCamera = (
     fitZoom.current = initial.zoom
     const { current, layout, tree } = scene
     const width = stage.current.clientWidth
-    if (width > cameraConfig.mobileMaxWidth || !current.items.size) {
+    if (fitOnInit || width > cameraConfig.mobileMaxWidth || !current.items.size) {
       instance.setViewport(initial, animate ? viewportMotion() : undefined)
       if (!animate) showZoom(null, initial)
       return
@@ -89,7 +90,7 @@ export const useCamera = (
     }
     instance.setViewport(viewport, animate ? viewportMotion() : undefined)
     if (!animate) showZoom(null, viewport)
-  }, [fitViewport, scene, stage, showZoom, workflowFocused])
+  }, [fitViewport, scene, stage, showZoom, workflowFocused, fitOnInit])
 
   const init = useCallback((instance: ReactFlowInstance<DiagramNode, DiagramRelation>) => frame(instance), [frame])
 

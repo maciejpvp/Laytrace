@@ -63,7 +63,8 @@ export const useInspector = (
     const previous = restore.current
     restore.current = null
     // The dialog handles initial focus once its focus scope is active.
-    const target = previous?.trigger || (container === previousBody.current ? closeButton.current : undefined)
+    const target = previous?.trigger?.isConnected ? previous.trigger
+      : container === previousBody.current ? closeButton.current : undefined
     previousBody.current = container
     target?.focus({ preventScroll: true })
     container.scrollTop = previous?.scroll || 0

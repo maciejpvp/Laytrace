@@ -44,6 +44,30 @@ const stageKey = ({ rank, input, output }: FlowStage) => `${rank}:${Number(input
 export const activeEdges = (graph: Graph, state: Topology) =>
   graph.edges.filter((e) => !e.state || e.state === state)
 
+export const dependentTopology = (change: Resource['change'], current: Topology): Topology =>
+  change === 'replace' || change === 'delete' ? 'before' : change === 'create' ? 'after' : current
+
+export function downstreamDependencies(edges: readonly GraphEdge[], resourceId: string) {
+  const incoming = new Map<string, GraphEdge[]>()
+  for (const edge of edges) {
+    if (edge.kind !== 'depends_on') continue
+    const dependents = incoming.get(edge.to)
+    if (dependents) dependents.push(edge)
+    else incoming.set(edge.to, [edge])
+  }
+
+  const nodes = new Set([resourceId])
+  const links = new Set<GraphEdge>()
+  for (const id of nodes) {
+    for (const edge of incoming.get(id) ?? []) {
+      links.add(edge)
+      nodes.add(edge.from)
+    }
+  }
+  nodes.delete(resourceId)
+  return { nodes, edges: links }
+}
+
 export const isAppSyncAPI = (node?: Resource | null) =>
   node?.type === 'AWS::AppSync::GraphQLApi' || node?.type === 'aws:appsync/graphQLApi:GraphQLApi'
 
@@ -399,21 +423,25 @@ export const projectGraph = (
   hiddenKinds: ReadonlySet<ProjectedEdge['kind']>,
   expanded: ReadonlySet<string>,
   resourceId?: string,
-  onlyConnections = false,
+  connections: boolean | Pick<ReturnType<typeof downstreamDependencies>, 'nodes' | 'edges'> = false,
 ): GraphView => {
   const items = new Map<string, ProjectedItem>(),
     representatives = new Map<string, string>()
   const focus = resourceId ? tree.resourceItems.get(resourceId) ?? tree.items.get(resourceId) : undefined
-  const scope = onlyConnections ? focus?.members : undefined
+  const subset = typeof connections === 'object' ? connections : undefined
+  const scope = connections === true ? focus?.members : undefined
   const collapsedService = collapsedServiceAncestor(focus, expanded)
   const visit = (item: HierarchyItem, parent = item.parent) => {
     const open = item.group && expanded.has(item.id)
-    const members = item === collapsedService
+    const candidates = item === collapsedService
       ? new Set([...item.members].filter((id) => id !== resourceId))
       : item.members
+    const members = subset
+      ? new Set([...candidates].filter((id) => id === resourceId || subset.nodes.has(id)))
+      : candidates
     if (!members.size) return
     const projected = {
-      ...item,
+      ...(item.group && item.node && !members.has(item.node.id) ? { ...item, node: null } : item),
       parent,
       members,
       expanded: open,
@@ -423,7 +451,7 @@ export const projectGraph = (
     if (!open) {
       for (const id of members) representatives.set(id, item.id)
     } else {
-      if (item.node) representatives.set(item.node.id, item.id)
+      if (projected.node) representatives.set(projected.node.id, item.id)
       for (const child of item.children) {
         visit(child)
         if (items.has(child.id)) projected.children.push(child.id)
@@ -441,6 +469,7 @@ export const projectGraph = (
     if (
       original.kind === 'contains' ||
       hiddenKinds.has(original.kind) ||
+      (subset && !subset.edges.has(original)) ||
       (scope && !scope.has(original.from) && !scope.has(original.to)) ||
       (mode === 'flow' && !isFlow(original))
     )
