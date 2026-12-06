@@ -14,10 +14,16 @@ func TestTerraformRoots(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	files := map[string]string{
-		"infra/main.tf":                  "module \"api\" { source = \"./shared/api\" }",
+		"infra/main.tf": "module \"api\" { source = var.api_path }",
+		"infra/variables.tf": `variable "api_path" {
+  type = string
+  const = true
+  default = "./modules/standalone"
+}`,
 		"infra/shared/api/main.tf.json":  `{"module":{"worker":{"source":"../../worker"}}}`,
 		"infra/worker/main.tf":           "module \"external\" { source = \"org/example/aws\" }",
 		"infra/modules/standalone/tf.tf": "terraform {}",
+		"infra/override.tf":              `variable "api_path" { default = "./shared/api" }`,
 		"network/main.tf":                "terraform {}",
 	}
 	for path, contents := range files {

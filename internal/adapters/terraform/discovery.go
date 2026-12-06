@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,8 +47,13 @@ func moduleSources(directory string) (map[string]string, error) {
 		return nil, err
 	}
 	var files, overrides []string
+	hasVariableFiles := false
 	for _, entry := range entries {
 		name := entry.Name()
+		if !entry.IsDir() && (name == "terraform.tfvars" || name == "terraform.tfvars.json" ||
+			strings.HasSuffix(name, ".auto.tfvars") || strings.HasSuffix(name, ".auto.tfvars.json")) {
+			hasVariableFiles = true
+		}
 		if !configurationFilename(name) {
 			continue
 		}
@@ -63,9 +69,14 @@ func moduleSources(directory string) (map[string]string, error) {
 	}
 
 	parser := hclparse.NewParser()
-	modules := &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "module", LabelNames: []string{"name"}}}}
+	configuration := &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{
+		{Type: "module", LabelNames: []string{"name"}},
+		{Type: "variable", LabelNames: []string{"name"}},
+	}}
 	source := &hcl.BodySchema{Attributes: []hcl.AttributeSchema{{Name: "source"}}}
-	result := map[string]string{}
+	variable := &hcl.BodySchema{Attributes: []hcl.AttributeSchema{{Name: "const"}, {Name: "default"}}}
+	sources := map[string]*hcl.Attribute{}
+	variables := map[string]hcl.Attributes{}
 	for _, name := range append(files, overrides...) {
 		path := filepath.Join(directory, name)
 		parse := parser.ParseHCLFile
@@ -76,18 +87,49 @@ func moduleSources(directory string) (map[string]string, error) {
 		if diagnostics.HasErrors() {
 			continue
 		}
-		content, _, _ := file.Body.PartialContent(modules)
+		content, _, _ := file.Body.PartialContent(configuration)
 		for _, block := range content.Blocks {
-			body, _, _ := block.Body.PartialContent(source)
-			if attr := body.Attributes["source"]; attr != nil {
-				// shortcut: infer literal sources without running Terraform, evaluate const inputs if needed.
-				value, diagnostics := attr.Expr.Value(nil)
-				if diagnostics.HasErrors() || value.Type() != cty.String || !value.IsKnown() || value.IsNull() {
-					delete(result, block.Labels[0])
-					continue
+			name := block.Labels[0]
+			switch block.Type {
+			case "module":
+				body, _, _ := block.Body.PartialContent(source)
+				if attr := body.Attributes["source"]; attr != nil {
+					sources[name] = attr
 				}
-				result[block.Labels[0]] = value.AsString()
+			case "variable":
+				body, _, _ := block.Body.PartialContent(variable)
+				if variables[name] == nil {
+					variables[name] = hcl.Attributes{}
+				}
+				maps.Copy(variables[name], body.Attributes)
 			}
+		}
+	}
+
+	defaults := map[string]cty.Value{}
+	for name, attrs := range variables {
+		// shortcut: use unambiguous defaults, resolve variable files and environment overrides if needed.
+		if hasVariableFiles || attrs["const"] == nil || attrs["default"] == nil {
+			continue
+		}
+		if _, set := os.LookupEnv("TF_VAR_" + name); set {
+			continue
+		}
+		constant, diagnostics := attrs["const"].Expr.Value(nil)
+		if diagnostics.HasErrors() || !constant.RawEquals(cty.True) {
+			continue
+		}
+		value, diagnostics := attrs["default"].Expr.Value(nil)
+		if !diagnostics.HasErrors() && value.Type() == cty.String && value.IsKnown() && !value.IsNull() {
+			defaults[name] = value
+		}
+	}
+	context := &hcl.EvalContext{Variables: map[string]cty.Value{"var": cty.ObjectVal(defaults)}}
+	result := map[string]string{}
+	for name, attr := range sources {
+		value, diagnostics := attr.Expr.Value(context)
+		if !diagnostics.HasErrors() && value.Type() == cty.String && value.IsKnown() && !value.IsNull() {
+			result[name] = value.AsString()
 		}
 	}
 	return result, nil

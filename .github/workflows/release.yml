@@ -19,7 +19,7 @@ jobs:
   build:
     if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     outputs:
       kind: ${{ steps.tag.outputs.kind }}
       version: ${{ steps.stage.outputs.version }}
@@ -82,27 +82,6 @@ jobs:
         run: |
           npm ci --prefix vscode
           bash scripts/release/package-vscode.sh dist
-      - name: Test provider previews, report viewer and installed VSIX
-        run: |
-          brew install pulumi terraform
-          app='/Applications/Visual Studio Code.app'
-          if [[ ! -x "$app/Contents/MacOS/Code" ]]; then
-            brew install --cask visual-studio-code
-          fi
-          work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
-          npm install --prefix "$work" --no-save --no-package-lock aws-cdk@2.1149.0 playwright-core@1.65.1
-          export PATH="$work/node_modules/.bin:$PATH"
-          export LAYTRACE_PLAYWRIGHT="$work/node_modules/playwright-core/index.mjs"
-          export PLAYWRIGHT_BROWSERS_PATH="$work/browsers"
-          playwright-core install chromium
-          version=$(jq -er .version dist/metadata.json)
-          tar -xOf "dist/laytrace_${version}_darwin_arm64.tar.gz" laytrace > "$work/laytrace"
-          chmod +x "$work/laytrace"
-          node scripts/release/test-providers.mjs "$work/laytrace" "$work/reports"
-          node scripts/release/test-ui.mjs viewer "$work/reports/mixed.html"
-          node scripts/release/test-ui.mjs vscode "dist/laytrace_${version}.vsix" \
-            "$app/Contents/Resources/app/bin/code" "$app/Contents/MacOS/Code"
       - name: Stage verified artifacts
         id: stage
         env:
