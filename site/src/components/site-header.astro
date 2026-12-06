@@ -3,13 +3,11 @@ import { sitePath } from '../lib/site-path'
 ---
 <header class="site-header">
   <div class="frame header-inner">
-    <a class="brand" href="#top" aria-label="Laytrace home">
+    <a class="brand" href="#overview" aria-label="Laytrace home">
       <img class="dark-asset" src={sitePath('assets/brand/lockup-dark.svg')} width="118" height="34" alt="">
       <img class="light-asset" src={sitePath('assets/brand/lockup-light.svg')} width="118" height="34" alt="">
     </a>
-    <nav aria-label="Main navigation">
-      <a href="#quickstart">Quickstart</a>
-      <a href={sitePath('AGENT_GUIDE.md')}>Agent guide</a>
+    <nav aria-label="Project links">
       <a href="https://github.com/maciejpvp/Laytrace">GitHub</a>
       <button class="icon-button control" id="theme-toggle" type="button" aria-label="Light mode" aria-pressed="false" title="Light mode" hidden>
         <svg class="icon" aria-hidden="true"><use href="#sun-icon"/></svg>
@@ -77,11 +75,6 @@ import { sitePath } from '../lib/site-path'
     .header-inner { gap: .375rem; }
     .site-header nav { gap: .625rem; }
     .brand img { width: 5.25rem; }
-  }
-
-  @media (max-width: 23rem) {
-    .header-inner { flex-wrap: wrap; padding-block: .625rem; }
-    .site-header nav { flex: 1 1 100%; justify-content: space-between; }
   }
 
   @media (pointer: coarse) {

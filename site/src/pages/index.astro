@@ -1,43 +1,154 @@
 ---
 import SiteLayout from '../layouts/site-layout.astro'
+import AgentSkills from '../features/agent-skills.astro'
 import Quickstart from '../features/quickstart/quickstart.astro'
 import ReportShowcase from '../features/showcase/report-showcase.astro'
+
+const tabs = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'quickstart', label: 'Quickstart' },
+  { id: 'agent-skills', label: 'Agent Skills' },
+]
 ---
 
 <SiteLayout>
-  <main class="frame workspace">
-    <section class="intro" aria-labelledby="intro-title">
-      <h1 id="intro-title">Review infrastructure changes in VS&nbsp;Code</h1>
-      <p class="lede">Generate interactive reports from Pulumi previews, AWS CDK diffs, and Terraform plans. Review changes and trace service connections before you deploy.</p>
-      <div class="intro-actions">
-        <a class="install-link control" href="https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac">Install in VS Code</a>
-        <a class="cli-link" href="#standalone-cli">Use the CLI</a>
-      </div>
-      <dl class="report-properties">
-        <div><dt>Reports</dt><dd>In-editor and standalone HTML</dd></div>
-        <div><dt>AWS costs</dt><dd>Estimates by service and workflow</dd></div>
-      </dl>
-    </section>
+  <main class="workspace">
+    <div class="workspace-navigation">
+      <nav class="frame workspace-tabs" id="workspace-tabs" aria-label="Laytrace content">
+        {tabs.map(({ id, label }) => (
+          <a class="control" id={`tab-${id}`} href={`#${id}`} data-tab={id}>{label}</a>
+        ))}
+      </nav>
+    </div>
 
-    <ReportShowcase />
-    <Quickstart />
+    <div class="workspace-content">
+      <section class="workspace-panel" id="overview" aria-labelledby="intro-title" tabindex="0">
+        <div class="frame overview">
+          <div class="intro">
+            <h1 id="intro-title">Review infrastructure before you deploy</h1>
+            <p>Inspect planned changes in VS Code or generate a standalone report from the CLI.</p>
+            <div class="intro-actions">
+              <a class="install-link control" href="https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac">Install in VS Code</a>
+              <a class="text-link" href="#standalone-cli">Use the CLI</a>
+            </div>
+          </div>
+
+          <ReportShowcase />
+
+          <div class="capabilities table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr><th scope="col">Capability</th><th scope="col">What you can review</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Project selection</th><td>Report on selected Pulumi stacks, AWS CDK apps, and Terraform projects together.</td></tr>
+                <tr><th scope="row">Dependencies</th><td>Follow Pulumi stack references and inspect direct and indirect dependents.</td></tr>
+                <tr><th scope="row">Planned changes</th><td>Review creates, updates, and deletes. Switch between prior and planned Terraform states when both are available.</td></tr>
+                <tr><th scope="row">AWS costs</th><td>Estimate by service and workflow. <a class="text-link" href="https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#estimate-aws-costs">Cost guide</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace-panel" id="quickstart" aria-label="Quickstart" tabindex="0">
+        <div class="frame section-content"><Quickstart /></div>
+      </section>
+
+      <section class="workspace-panel" id="agent-skills" aria-label="Agent Skills" tabindex="0">
+        <div class="frame section-content"><AgentSkills /></div>
+      </section>
+    </div>
   </main>
 </SiteLayout>
 
+<script>
+  import { connectTabs } from '../components/tabs'
+
+  const tablist = document.getElementById('workspace-tabs')
+  if (tablist) {
+    const currentFragment = () => window.location.hash.slice(1) || 'overview'
+    const panelFor = (fragment: string) => fragment === 'standalone-cli' ? 'quickstart' : fragment
+
+    const activate = connectTabs(tablist, id => {
+      if (currentFragment() !== id) window.history.pushState(null, '', `#${id}`)
+      document.getElementById(id)?.scrollTo({ top: 0 })
+    })
+    const followFragment = (moveFocus = false) => {
+      const fragment = currentFragment()
+      const panel = panelFor(fragment)
+      if (!activate(panel)) return
+      const target = document.getElementById(fragment)
+      if (fragment !== panel) {
+        target?.scrollIntoView({ block: 'start' })
+      } else {
+        target?.scrollTo({ top: 0 })
+      }
+      if (moveFocus) target?.focus({ preventScroll: true })
+    }
+
+    followFragment()
+    window.addEventListener('hashchange', () => followFragment(true))
+  }
+</script>
+
 <style>
-  .workspace { display: grid; grid-template-columns: minmax(0, 30fr) minmax(0, 70fr); grid-template-rows: auto 1fr; }
-  .intro { grid-area: 1 / 1; padding-block: 2.05rem 1.15rem; padding-inline-end: var(--column-padding); }
+  .workspace {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+  }
+  .workspace-navigation { border-block-end: 1px solid var(--color-border); }
+  .workspace-tabs { display: flex; flex-wrap: wrap; gap: .375rem; }
+  .workspace-tabs a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    margin-block-end: -1px;
+    padding-inline: clamp(.5rem, 2vw, 1rem);
+    border-block-end: 2px solid transparent;
+    color: var(--color-muted-foreground);
+    font-size: .875rem;
+    font-weight: 600;
+  }
+  .workspace-tabs a:hover { background: var(--color-accent); color: var(--color-foreground); }
+  .workspace-tabs a[aria-selected="true"] { border-color: var(--color-primary); color: var(--color-foreground); }
+  .workspace-content { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .workspace-content:has(> [role="tabpanel"]) { overflow: clip; }
+  .workspace-panel { position: relative; }
+  .workspace-panel[role="tabpanel"] {
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .workspace-panel[role="tabpanel"]:not([data-active]) { display: none; }
+  .workspace-panel:focus-visible { outline-offset: -3px; }
+
+  .overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    grid-template-areas: "intro preview" "capabilities preview";
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: clamp(1rem, 2.5vw, 2rem);
+    padding-block: clamp(1rem, 3vh, 2rem);
+  }
+  .intro { grid-area: intro; }
+  .capabilities { grid-area: capabilities; }
+  .section-content { max-width: 70rem; padding-block: 1.25rem 2rem; }
 
   h1 {
-    margin-block: .7rem 1rem;
+    max-width: 15ch;
+    margin-block-end: .625rem;
     color: var(--color-highlight);
-    font-size: clamp(2rem, 3.35vw, 3.375rem);
+    font-size: clamp(1.75rem, 3.2vw, 3.25rem);
     font-weight: 650;
-    letter-spacing: -.06em;
-    line-height: 1.04;
+    letter-spacing: -.055em;
+    line-height: 1.05;
   }
-  .lede { max-width: 36ch; color: var(--color-muted-foreground); line-height: 1.58; }
-  .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem .875rem; margin-top: 1.2rem; font-size: .875rem; }
+  .intro p { max-width: 45ch; color: var(--color-muted-foreground); line-height: 1.5; }
+  .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem .875rem; margin-top: .875rem; font-size: .875rem; }
   .install-link {
     display: inline-flex;
     align-items: center;
@@ -49,29 +160,12 @@ import ReportShowcase from '../features/showcase/report-showcase.astro'
     font-weight: 650;
   }
   .install-link:hover { opacity: .88; }
-  .cli-link { text-decoration: underline; text-underline-offset: .22em; }
-  .report-properties { margin-top: 1.45rem; }
-  .report-properties > div {
-    padding-block: .55rem;
-    border-block: 1px solid var(--color-border);
-    display: grid;
-    grid-template-columns: 6.25rem minmax(0, 1fr);
-    align-items: baseline;
-    gap: .375rem;
-  }
-  .report-properties > div + div { border-block-start: 0; }
-  .report-properties dt { color: var(--color-muted-foreground); font: .75rem/1.5 var(--font-mono); }
-  .report-properties dd { font-size: .875rem; font-weight: 500; }
 
-  @media (max-width: 67rem) {
-    .report-properties > div { grid-template-columns: minmax(4.65rem, auto) minmax(0, 1fr); }
-  }
-
-  @media (max-width: 52rem) {
-    .workspace { display: block; }
-    .intro { padding: 1.8rem 0 1.4rem; }
-    .lede { max-width: 56ch; }
-    .report-properties { margin-top: 1rem; }
-    .report-properties > div { grid-template-columns: 6.25rem minmax(0, 1fr); }
+  @media (max-width: 54rem) {
+    .overview {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "intro" "preview" "capabilities";
+      grid-template-rows: auto;
+    }
   }
 </style>

@@ -18,6 +18,25 @@ for (const file of ['AGENT_GUIDE.md', 'docs/images/demo-flow.png', 'docs/images/
 copyFileSync(join(viewer, 'dist/viewer.css'), join(assets, 'viewer.css'))
 copyFileSync(join(viewer, 'dist/licenses.md'), join(assets, 'viewer-licenses.md'))
 
+const skills = {
+  'infra-report': [],
+  'cost-estimate': ['references/assumptions.md', 'references/context.md', 'scripts/context.py'],
+}
+const skillSources = join(root, 'skills')
+const skillDownloads = join(publicDir, 'skills')
+const markdown = ['SKILL.md', 'example-prompt.md']
+
+for (const [name, support] of Object.entries(skills)) {
+  mkdirSync(join(skillDownloads, name), { recursive: true })
+  for (const file of markdown) {
+    copyFileSync(join(skillSources, name, file), join(skillDownloads, name, file))
+  }
+  execFileSync('tar', [
+    '-czf', join(skillDownloads, `${name}.tar.gz`), '-C', skillSources,
+    ...[...markdown, ...support].map(file => `${name}/${file}`),
+  ], { env: { ...process.env, COPYFILE_DISABLE: '1' } })
+}
+
 const demo = execFileSync('go', ['run', './site/render', 'site/demo.graph.json'], {
   cwd: root,
   maxBuffer: 16 * 1024 * 1024,

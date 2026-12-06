@@ -1,13 +1,12 @@
 ---
 interface Props {
   copyLabel: string
-  multiline?: boolean
 }
 
-const { copyLabel, multiline } = Astro.props
+const { copyLabel } = Astro.props
 ---
 
-<div class:list={['command', { multiline }]} data-command>
+<div class="command" data-command>
   <pre><code><slot /></code></pre>
   <button class="copy control" type="button" aria-label={copyLabel} title={copyLabel} hidden>
     <svg class="icon copy-icon" aria-hidden="true"><use href="#copy-icon"/></svg>
@@ -65,8 +64,6 @@ const { copyLabel, multiline } = Astro.props
     font-size: .75rem;
     line-height: 1.65;
   }
-  .multiline { position: relative; }
-  .multiline .copy { position: absolute; inset: .25rem .45rem auto auto; }
   .copy { display: grid; flex: none; width: 1.9rem; height: 1.9rem; place-items: center; border-radius: var(--radius-sm); color: var(--color-muted-foreground); }
   .copy:hover { background: var(--color-accent); color: var(--color-foreground); }
   .copy .icon { grid-area: 1 / 1; transition: opacity var(--motion-feedback) var(--motion-standard); }

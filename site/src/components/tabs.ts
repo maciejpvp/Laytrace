@@ -1,4 +1,4 @@
-export function connectTabs(tablist: HTMLElement) {
+export function connectTabs(tablist: HTMLElement, onSelect?: (id: string) => void) {
   const entries = Array.from(tablist.querySelectorAll<HTMLElement>('[data-tab]')).flatMap(tab => {
     const panel = document.getElementById(tab.dataset.tab ?? '')
     return panel ? [{ tab, panel }] : []
@@ -25,6 +25,7 @@ export function connectTabs(tablist: HTMLElement) {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
       select(index)
+      onSelect?.(panel.id)
     })
     tab.addEventListener('keydown', event => {
       let next = index
@@ -42,12 +43,14 @@ export function connectTabs(tablist: HTMLElement) {
           next = entries.length - 1
           break
         case ' ':
+        case 'Enter':
           break
         default:
           return
       }
       event.preventDefault()
       select(next)
+      onSelect?.(entries[next].panel.id)
       entries[next].tab.focus()
     })
   })
@@ -58,7 +61,6 @@ export function connectTabs(tablist: HTMLElement) {
     const index = entries.findIndex(({ panel }) => panel.id === id)
     if (index < 0) return false
     select(index)
-    entries[index].tab.focus()
     return true
   }
 }

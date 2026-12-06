@@ -1,0 +1,53 @@
+---
+import { sitePath } from '../lib/site-path'
+
+const skills = [
+  { name: 'infra-report', use: 'Generate a local HTML report and summarize material changes after editing IaC.' },
+  { name: 'cost-estimate', use: 'Build workload assumptions for AWS service and workflow estimates, including Before/After comparisons.' },
+]
+---
+
+<h2>Agent skills</h2>
+<p class="instructions">Extract a package into <code>~/.agents/skills</code> for Codex or <code>~/.claude/skills</code> for Claude Code. Use the example prompt after installing.</p>
+<div class="table-scroll">
+  <table class="data-table" aria-label="Laytrace agent skills">
+    <thead>
+      <tr><th scope="col">Skill</th><th class="download-column" scope="col">Downloads</th></tr>
+    </thead>
+    <tbody>
+      {skills.map(({ name, use }) => (
+        <tr>
+          <th scope="row">
+            <code>{name}</code>
+            <span class="skill-use">{use}</span>
+          </th>
+          <td>
+            <ul class="downloads" role="list">
+              <li><a class="text-link" href={sitePath(`skills/${name}/SKILL.md`)} download aria-label={`Download ${name} SKILL.md`}>SKILL.md</a></li>
+              <li><a class="text-link" href={sitePath(`skills/${name}/example-prompt.md`)} download aria-label={`Download ${name} example prompt`}>Example prompt</a></li>
+              <li><a class="text-link" href={sitePath(`skills/${name}.tar.gz`)} download aria-label={`Download the full ${name} package`}>Full package</a></li>
+            </ul>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+<p class="resources">
+  <a class="text-link" href={sitePath('AGENT_GUIDE.md')}>Agent guide</a>
+  <a class="text-link" href="https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#install-agent-skills">Installation guide</a>
+</p>
+
+<style>
+  .instructions { margin-block: .375rem .875rem; color: var(--color-muted-foreground); font-size: .875rem; overflow-wrap: anywhere; }
+  .skill-use { display: block; margin-block-start: .25rem; color: var(--color-muted-foreground); font-weight: 400; }
+  .download-column { width: 18rem; }
+  .downloads { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+  .downloads a { display: inline-block; padding-block: .125rem; }
+  .resources { display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-top: .875rem; font-size: .875rem; }
+  @media (max-width: 34rem) {
+    .data-table th, .data-table td { padding-inline: .5rem; }
+    .download-column { width: 7rem; }
+    .downloads { flex-direction: column; gap: .375rem; }
+  }
+</style>
