@@ -1,229 +1,96 @@
 ---
 import CommandBlock from './command-block.astro'
 
+const repository = 'https://github.com/maciejpvp/Laytrace'
+const releases = `${repository}/releases/latest`
+const installGuide = `${repository}/blob/main/docs/INSTALL.md`
+const usageGuide = `${repository}/blob/main/docs/USAGE.md`
+
+const packages = [
+  { title: 'macOS / Linux', method: 'Homebrew', command: 'brew install maciejpvp/tap/laytrace' },
+  { title: 'Ubuntu / Debian', method: 'APT', setup: 'ubuntu-and-debian--apt', command: 'sudo apt install laytrace' },
+  { title: 'Fedora', method: 'DNF', setup: 'fedora--dnf', command: 'sudo dnf install laytrace' },
+]
 const providers = [
-  { id: 'pulumi', name: 'Pulumi', flag: 'pulumi' },
-  { id: 'cdk', name: 'AWS CDK', flag: 'aws-cdk' },
-  { id: 'terraform', name: 'Terraform', flag: 'terraform' },
+  { name: 'Pulumi', flag: 'pulumi', input: 'Stack export or saved preview' },
+  { name: 'AWS CDK', flag: 'aws-cdk', input: 'Synthesized CloudFormation template' },
+  { name: 'Terraform', flag: 'terraform', input: 'Saved plan JSON and optional plan graph in DOT format' },
 ]
 ---
 
-<section class="quickstart" id="quickstart" aria-labelledby="quickstart-title">
-  <h2 id="quickstart-title">Generate a report in VS Code</h2>
-  <p>In a trusted local workspace, click <strong>Laytrace</strong> in the status bar, choose your IaC project, and select <strong>Generate report</strong>. The report opens in a VS Code tab.</p>
-  <p>To try it offline, run <strong>Laytrace: Open Sample Report</strong> from the Command Palette.</p>
-  <p>For a manual install, download the universal <code>.vsix</code> from <a class="inline-link" href="https://github.com/maciejpvp/Laytrace/releases">GitHub Releases</a> and choose <strong>Install from VSIX…</strong> in the Extensions menu.</p>
-
-  <h2 id="standalone-cli">Standalone CLI</h2>
-  <p>Install the <code>laytrace</code> executable to generate reports directly from your terminal.</p>
-  <h3>macOS and Linux · Homebrew</h3>
-  <p>Use the <a href="https://github.com/maciejpvp/homebrew-tap">Laytrace tap</a> on Apple Silicon, Intel Macs, or Linux on x86-64 and ARM64.</p>
-  <CommandBlock copyLabel="Copy Homebrew install command">brew install maciejpvp/tap/laytrace</CommandBlock>
-  <p>Run <code>brew upgrade maciejpvp/tap/laytrace</code> to update or <code>brew uninstall maciejpvp/tap/laytrace</code> to remove.</p>
-
-  <h3>Ubuntu and Debian · APT</h3>
-  <p><a href="https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#ubuntu-and-debian--apt">Add the signed APT repository</a> on AMD64 or ARM64, then install.</p>
-  <CommandBlock copyLabel="Copy APT install command">sudo apt install laytrace</CommandBlock>
-  <p>Run <code>sudo apt update &amp;&amp; sudo apt install --only-upgrade laytrace</code> to update or <code>sudo apt remove laytrace</code> to remove.</p>
-
-  <h3>Fedora · DNF</h3>
-  <p><a href="https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#fedora--dnf">Add the signed DNF repository</a> on x86-64 or AArch64, then install.</p>
-  <CommandBlock copyLabel="Copy DNF install command">sudo dnf install laytrace</CommandBlock>
-  <p>Run <code>sudo dnf upgrade laytrace</code> to update or <code>sudo dnf remove laytrace</code> to remove.</p>
-
-  <h3>Arch Linux · AUR</h3>
-  <p>The <code>laytrace-bin</code> AUR publication is paused while new account registration is unavailable. Use a Linux archive in the meantime.</p>
-
-  <h3>Manual installation · GitHub Releases</h3>
-  <p>Verify the SHA-256 checksum, extract the archive for Linux, macOS, or Windows on x86-64 or ARM64, and put the executable on your <code>PATH</code>. Replace it to upgrade or delete it to uninstall.</p>
-  <a class="docs-link" href="https://github.com/maciejpvp/Laytrace/releases/latest">
-    Download the latest release <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
-  </a>
-
-  <h3>Preview your project</h3>
-  <p>Run from your project directory to open <code>laytrace.html</code> in your browser.</p>
-  <div class="command-switcher" id="preview-providers" aria-label="Preview providers" hidden>
-    {providers.map(({ id, name }) => (
-      <button class="control" id={`tab-${id}`} type="button" data-tab={id}>{name}</button>
-    ))}
+<section aria-labelledby="editor-title">
+  <h2 id="editor-title">VS Code</h2>
+  <div class="table-scroll">
+    <table class="data-table" aria-labelledby="editor-title">
+      <thead><tr><th scope="col">Task</th><th scope="col">Steps</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Install</th><td><a class="text-link" href="https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac">Visual Studio Marketplace</a> or download the universal <code>.vsix</code> from <a class="text-link" href={releases}>GitHub Releases</a>.</td></tr>
+        <tr><th scope="row">Generate a report</th><td>In a trusted workspace, select <strong>Laytrace</strong> in the status bar. Choose a project or use <strong>Scan</strong> to pick from multiple projects and stacks.</td></tr>
+        <tr><th scope="row">Try offline</th><td>Run <strong>Laytrace: Open Sample Report</strong> from the Command Palette.</td></tr>
+      </tbody>
+    </table>
   </div>
-  <div class="preview-commands">
-    {providers.map(({ id, name, flag }, index) => (
-      <div class="command-choice" id={id} data-active={index === 0 || undefined}>
-        <CommandBlock copyLabel={`Copy ${name} preview command`}>{`laytrace preview --provider=${flag}`}</CommandBlock>
-      </div>
-    ))}
-  </div>
-  <a class="docs-link" href="https://github.com/maciejpvp/Laytrace#render-saved-infrastructure-data">
-    Render saved infrastructure data <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
-  </a>
-
-  <h3>Build from source</h3>
-  <p>Build on macOS or Linux with Go, Node.js, and npm. The source installer names the executable <code>Laytrace</code>.</p>
-  <CommandBlock copyLabel="Copy source build commands" multiline>
-    <Fragment>git clone \
-https://github.com/<wbr>maciejpvp/Laytrace.git
-cd Laytrace
-./install.sh</Fragment>
-  </CommandBlock>
-  <a class="docs-link" href="https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#build-from-source">
-    Build instructions <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
-  </a>
-  <span class="sr-only" id="copy-status" role="status"></span>
 </section>
 
-<script>
-  import { connectTabs } from '../../components/tabs'
+<section aria-labelledby="standalone-cli">
+  <h2 id="standalone-cli" tabindex="-1">Standalone CLI</h2>
+  <div class="table-scroll">
+    <table class="data-table" aria-labelledby="standalone-cli">
+      <thead><tr><th scope="col">Platform</th><th scope="col">Install</th></tr></thead>
+      <tbody>
+        {packages.map(({ title, method, setup, command }) => (
+          <tr>
+            <th scope="row">{title}<small>{method}</small></th>
+            <td>
+              {setup && <a class="text-link setup" href={`${installGuide}#${setup}`}>Add the signed {method} repository</a>}
+              <CommandBlock copyLabel={`Copy ${method} install command`}>{command}</CommandBlock>
+            </td>
+          </tr>
+        ))}
+        <tr>
+          <th scope="row">Windows / macOS / Linux</th>
+          <td><a class="text-link" href={releases}>Download the latest release</a>. See the <a class="text-link" href={installGuide}>installation guide</a> for setup, upgrades, and source builds.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
 
-  const tablist = document.getElementById('preview-providers')
-  if (tablist) connectTabs(tablist)
-</script>
+<section aria-labelledby="preview-title">
+  <h2 id="preview-title">Generate a report from the terminal</h2>
+  <div class="table-scroll">
+    <table class="data-table" aria-labelledby="preview-title">
+      <thead><tr><th scope="col">Provider</th><th scope="col">Preview command</th><th scope="col">Saved input for render</th></tr></thead>
+      <tbody>
+        {providers.map(({ name, flag, input }) => (
+          <tr>
+            <th scope="row">{name}</th>
+            <td><CommandBlock copyLabel={`Copy ${name} preview command`}>{`laytrace preview --provider=${flag}`}</CommandBlock></td>
+            <td>{input}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <div class="usage-links">
+    <a class="text-link" href={`${usageGuide}#preview-several-pulumi-stacks-together`}>Preview multiple projects</a>
+    <a class="text-link" href={`${usageGuide}#render-saved-infrastructure-data`}>Render saved data</a>
+    <a class="text-link" href={`${usageGuide}#estimate-aws-costs`}>Estimate AWS costs</a>
+  </div>
+</section>
+
+<p class="license"><a class="text-link" href={`${repository}/blob/main/LICENSE`}>MIT License</a></p>
+<span class="sr-only" id="copy-status" role="status"></span>
 
 <style>
-  .quickstart { grid-column: 1; padding-inline-end: var(--column-padding); }
-  .intro { grid-row: 1; padding-block: 2.05rem 1.15rem; }
-  .product {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    min-width: 0;
-    border-inline-start: 1px solid var(--color-border);
-    padding: 1.4rem 0 1.45rem var(--column-padding);
-  }
+  section + section { margin-block-start: 1.25rem; }
+  h2 { margin-block-end: .5rem; }
+  small { display: block; color: var(--color-muted-foreground); font-size: .75rem; font-weight: 400; }
+  .setup { display: inline-block; margin-block-end: .375rem; }
+  .usage-links { display: flex; flex-wrap: wrap; gap: .625rem 1rem; margin-block-start: .625rem; font-size: .875rem; }
+  .license { margin-block-start: 1rem; font-size: .875rem; }
 
-  .label, .index-number {
-    color: var(--color-muted-foreground);
-    font: 500 .75rem/1.5 var(--font-mono);
-  }
-  h1 {
-    margin-block: .7rem 1rem;
-    color: var(--color-highlight);
-    font-size: clamp(2rem, 3.35vw, 3.375rem);
-    font-weight: 650;
-    letter-spacing: -.06em;
-    line-height: 1.04;
-  }
-  h2 { font-size: 1.1875rem; font-weight: 650; letter-spacing: -.026em; }
-  .lede { max-width: 36ch; color: var(--color-muted-foreground); line-height: 1.58; }
-  .report-properties { margin-top: 1.45rem; }
-  .report-properties > div {
-    padding-block: .55rem;
-    border-block: 1px solid var(--color-border);
-    display: grid;
-    grid-template-columns: 6.25rem minmax(0, 1fr);
-    align-items: baseline;
-    gap: .375rem;
-  }
-  .report-properties > div + div { border-block-start: 0; }
-  .report-properties dt { color: var(--color-muted-foreground); font: .75rem/1.5 var(--font-mono); }
-  .report-properties dd { font-size: .875rem; font-weight: 500; }
-
-  .showcase-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .625rem; }
-  .demo-link {
-    display: inline-flex;
-    align-items: center;
-    gap: .55rem;
-    min-height: 2.375rem;
-    padding: .375rem .75rem;
-    border: 1px solid var(--color-control-border);
-    border-radius: var(--radius-md);
-    background: var(--color-card);
-    color: var(--color-foreground);
-    font-size: .875rem;
-    font-weight: 600;
-  }
-  .demo-link:hover { background: var(--color-accent); border-color: var(--color-muted-foreground); }
-  .demo-link .icon, .docs-link .icon { width: .8125rem; height: .8125rem; }
-  .view-switcher { display: flex; gap: .1875rem; margin-bottom: .625rem; border-block-end: 1px solid var(--color-border); }
-  .view-switcher a {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: .5rem;
-    min-height: 2.625rem;
-    padding: .35rem .75rem;
-    margin-block-end: -1px;
-    border-block-end: 2px solid transparent;
-    color: var(--color-muted-foreground);
-    font-size: .875rem;
-    font-weight: 560;
-  }
-  .view-switcher a:hover { color: var(--color-foreground); background: var(--color-accent); }
-  .view-switcher [aria-selected="true"] { border-color: var(--color-foreground); color: var(--color-foreground); }
-  .previews { display: grid; }
-  .preview { grid-area: 1 / 1; min-width: 0; }
-  .capture {
-    overflow: hidden;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    aspect-ratio: 16 / 9;
-    background: var(--color-card);
-  }
-  .capture img { width: 100%; height: 100%; }
-  figcaption {
-    display: grid;
-    grid-template-columns: 10.5rem minmax(0, 1fr) auto;
-    gap: .375rem .875rem;
-    align-items: baseline;
-    padding-block: .75rem .875rem;
-    color: var(--color-muted-foreground);
-    font-size: .875rem;
-    line-height: 1.45;
-  }
-  .full-image { white-space: nowrap; text-decoration: underline; text-underline-offset: .22em; }
-
-  .feature-index { margin-top: .625rem; }
-  .feature-index h2, .quickstart h2 { margin-bottom: .5rem; }
-  .feature-index ol { border-block-end: 1px solid var(--color-border); }
-  .feature-index li { border-block-start: 1px solid var(--color-border); }
-  .feature-index a {
-    display: grid;
-    grid-template-columns: 2.15rem minmax(10.25rem, .95fr) minmax(0, 2fr) auto;
-    align-items: baseline;
-    gap: .5rem;
-    padding: .65rem .5rem;
-    font-size: .875rem;
-  }
-  .feature-index a:hover { background: var(--color-accent); }
-  .feature-index strong { font-weight: 600; }
-  .feature-index .icon { align-self: center; color: var(--color-muted-foreground); width: .875rem; height: .875rem; }
-  .index-detail { color: var(--color-muted-foreground); }
-
-  .quickstart {
-    grid-area: 2 / 1;
-    padding-inline-end: var(--column-padding);
-    min-width: 0;
-    padding-block-end: 1.5rem;
-    scroll-margin-top: 1rem;
-  }
-  .quickstart h3 { margin-block: .75rem .25rem; font-size: .9375rem; font-weight: 600; }
-  .quickstart p { margin-bottom: .55rem; color: var(--color-muted-foreground); font-size: .875rem; }
-  .docs-link { display: inline-flex; align-items: center; gap: .4rem; margin-block: .55rem .45rem; font-size: .875rem; text-decoration: underline; text-underline-offset: .22em; }
-
-  .quickstart h2 { margin-bottom: .5rem; }
-  #standalone-cli { margin-top: 1.4rem; scroll-margin-top: 1rem; }
-  .inline-link { text-decoration: underline; text-underline-offset: .22em; }
-  .docs-link:hover { color: var(--color-foreground); }
-  .docs-link .icon { width: .8125rem; height: .8125rem; }
-
-  .command-switcher { display: flex; flex-wrap: wrap; gap: .125rem; margin-bottom: .4rem; }
-  .command-switcher button {
-    padding: .4rem .625rem;
-    border-radius: var(--radius-sm);
-    color: var(--color-muted-foreground);
-    font-size: .875rem;
-    font-weight: 550;
-  }
-  .command-switcher button:hover { background: var(--color-accent); color: var(--color-foreground); }
-  .command-switcher [aria-selected="true"] { background: var(--color-secondary); color: var(--color-secondary-foreground); }
-  .preview-commands:has([role="tabpanel"]) { display: grid; }
-  .command-choice[role="tabpanel"] { grid-area: 1 / 1; min-width: 0; }
-  .command-choice + .command-choice:not([role="tabpanel"]) { margin-top: .4rem; }
-
-  @media (max-width: 52rem) {
-    .quickstart { padding-inline-end: 0; padding-block-start: .25rem; }
-  }
-
-  @media (pointer: coarse) {
-    .command-switcher button { min-height: 2.75rem; min-width: 2.75rem; }
+  @media (max-width: 34rem) {
+    .data-table th, .data-table td { padding-inline: .5rem; }
   }
 </style>

@@ -1,6 +1,5 @@
 :root {
   --gutter: clamp(1rem, 3.5vw, 3.5rem);
-  --column-padding: clamp(1.25rem, 2.5vw, 2.5rem);
   --motion-hover: 100ms;
   --motion-feedback: 140ms;
   --motion-content: 170ms;
@@ -10,7 +9,15 @@
   transition: background-color var(--motion-content) var(--motion-standard), color var(--motion-content) var(--motion-standard);
 }
 
-body { min-width: 0; }
+html { overflow: clip; }
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow: clip;
+}
 :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 3px; }
 [hidden], .dark .light-asset, :root:not(.dark) .dark-asset { display: none !important; }
 .frame { width: min(calc(100% - 2 * var(--gutter)), 93rem); margin-inline: auto; }
@@ -22,6 +29,25 @@ body { min-width: 0; }
   font: 500 .75rem/1.5 var(--font-mono);
 }
 h2 { font-size: 1.1875rem; font-weight: 650; letter-spacing: -.026em; }
+
+.table-scroll { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.45; }
+.data-table th, .data-table td {
+  border-block-end: 1px solid var(--color-border);
+  padding: .65rem .75rem;
+  text-align: start;
+  vertical-align: top;
+}
+.data-table thead th {
+  background: var(--color-card);
+  color: var(--color-muted-foreground);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.data-table tbody th { color: var(--color-foreground); font-weight: 600; }
+.data-table td { color: var(--color-muted-foreground); }
+.data-table code { overflow-wrap: anywhere; }
+.text-link { color: var(--color-foreground); text-decoration: underline; text-underline-offset: .22em; }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: 0s !important; }

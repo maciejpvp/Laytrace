@@ -5,8 +5,8 @@ import { sitePath } from '../lib/site-path'
 import { themeStorageKey } from '../lib/theme'
 import '../theme.css'
 
-const title = 'Laytrace — Infrastructure Diagrams for VS Code'
-const description = 'Review Pulumi, AWS CDK, and Terraform changes in VS Code. Trace infrastructure connections and estimate AWS costs in an interactive report.'
+const title = 'Laytrace — Infrastructure Reports for VS Code and CLI'
+const description = 'Review Pulumi, AWS CDK, and Terraform changes together. Trace infrastructure dependencies and estimate AWS costs in interactive reports.'
 const canonical = new URL(sitePath(), Astro.site)
 const socialImage = new URL(sitePath('assets/brand/social-preview.png'), Astro.site)
 ---
@@ -44,19 +44,6 @@ const socialImage = new URL(sitePath('assets/brand/social-preview.png'), Astro.s
 <body id="top">
   <SiteHeader />
   <slot />
-  <footer class="site-footer">
-    <div class="frame footer-inner">
-      <a href="https://github.com/maciejpvp/Laytrace/blob/main/LICENSE">MIT License</a>
-      <a href="https://github.com/maciejpvp/Laytrace#estimate-aws-costs">AWS cost estimation docs</a>
-    </div>
-  </footer>
   <IconLibrary />
 </body>
 </html>
-
-<style>
-  .site-footer { border-block-start: 1px solid var(--color-border); }
-  .footer-inner { display: flex; align-items: center; justify-content: flex-end; min-height: 3.25rem; gap: 1.25rem; }
-  .footer-inner a { font-size: .875rem; color: var(--color-muted-foreground); }
-  .footer-inner a:hover { color: var(--color-foreground); text-decoration: underline; text-underline-offset: .24em; }
-</style>

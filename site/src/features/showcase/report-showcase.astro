@@ -1,6 +1,5 @@
 ---
 import { sitePath } from '../../lib/site-path'
-import FeatureIndex from './feature-index.astro'
 
 const views = [
   {
@@ -9,7 +8,7 @@ const views = [
     icon: 'workflow',
     label: 'AWS CDK / Flow',
     alt: 'Laytrace Flow view mapping AppSync, Lambda, S3, SQS, and DynamoDB connections in an AWS CDK stack',
-    description: 'Follow events and references in Flow. Switch to Infrastructure for the resource inventory and deployment dependencies.',
+    description: 'Inspect events, references, and deployment dependencies.',
   },
   {
     id: 'changes',
@@ -17,16 +16,15 @@ const views = [
     icon: 'diff',
     label: 'AWS CDK / Preview',
     alt: 'Laytrace change summary grouped by AWS service alongside the inspector for a new Lambda function',
-    description: 'Review planned creates, updates, and deletes by service. Select a changed resource to inspect its relationships.',
+    description: 'See planned changes grouped by service.',
   },
   {
     id: 'costs',
-    title: 'AWS costs',
+    title: 'Costs',
     icon: 'cost',
     label: 'AWS / Sample estimate',
     alt: 'Laytrace AWS cost panel comparing sample before and after estimates by service below the infrastructure graph',
-    description: 'Compare regional on-demand estimates at the same traffic level. Open Costs in a report generated with',
-    flag: '--costs',
+    description: 'Compare estimated charges at the same traffic level.',
   },
 ]
 const themes = ['dark', 'light'] as const
@@ -35,9 +33,9 @@ const vscodeDemo = sitePath('vscode-demo.gif')
 
 <section class="product" id="report-viewer" aria-labelledby="viewer-title">
   <div class="showcase-heading">
-    <h2 id="viewer-title">See Laytrace in action</h2>
+    <h2 id="viewer-title">Report preview</h2>
     <a class="demo-link control" href={sitePath('demo.html')}>
-      <span>Open <span class="demo-adjective">interactive </span>demo</span>
+      <span>Open demo</span>
       <svg class="icon" aria-hidden="true"><use href="#external-icon"/></svg>
     </a>
   </div>
@@ -55,20 +53,20 @@ const vscodeDemo = sitePath('vscode-demo.gif')
   <div class="previews">
     <div class="preview tab-panel" id="vscode" data-active>
       <figure>
-        <div class="capture vscode-capture">
+        <div class="capture">
           <picture>
             <source media="(prefers-reduced-motion: reduce)" srcset={sitePath('showcase/architecture-dark.webp')}>
             <img src={vscodeDemo} width="1280" height="756" alt="Laytrace report showing infrastructure resources and their connections">
           </picture>
         </div>
         <figcaption>
-          <span class="label">VS Code / Terraform</span>
-          <p>Generate a report, scroll and collapse the change list, then pan the graph and inspect an EventBridge connection.</p>
+          <span class="label"><span class="motion-caption">VS Code / Terraform</span><span class="static-caption">AWS CDK / Flow</span></span>
+          <p><span class="motion-caption">Generate a Terraform report and inspect a connection.</span><span class="static-caption">Inspect the report layout in a static preview.</span></p>
           <a class="full-image" href={vscodeDemo}>Open GIF</a>
         </figcaption>
       </figure>
     </div>
-    {views.map(({ id, title, label, alt, description, flag }) => (
+    {views.map(({ id, title, label, alt, description }) => (
       <div class="preview tab-panel" id={id}>
         <figure>
           <div class="capture">
@@ -79,7 +77,7 @@ const vscodeDemo = sitePath('vscode-demo.gif')
           </div>
           <figcaption>
             <span class="label">{label}</span>
-            <p>{description}{flag && <> <code>{flag}</code>.</>}</p>
+            <p>{description}</p>
             {themes.map(theme => (
               <a class={`full-image ${theme}-asset`} href={sitePath(`showcase/${id}-${theme}.webp`)}>
                 Full size<span class="sr-only"> {title.toLowerCase()} screenshot</span>
@@ -91,32 +89,19 @@ const vscodeDemo = sitePath('vscode-demo.gif')
     ))}
   </div>
 
-  <FeatureIndex />
 </section>
 
 <script>
   import { connectTabs } from '../../components/tabs'
 
   const tablist = document.getElementById('report-views')
-  if (tablist) {
-    const focusView = connectTabs(tablist)
-    for (const link of document.querySelectorAll<HTMLAnchorElement>('#report-viewer [data-show]')) {
-      link.href = '#report-viewer'
-      link.addEventListener('click', event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-        if (focusView(link.dataset.show ?? '')) event.preventDefault()
-      })
-    }
-  }
+  if (tablist) connectTabs(tablist)
 </script>
 
 <style>
   .product {
-    grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-area: preview;
     min-width: 0;
-    border-inline-start: 1px solid var(--color-border);
-    padding: 1.4rem 0 1.45rem var(--column-padding);
   }
 
   .showcase-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .625rem; }
@@ -157,15 +142,14 @@ const vscodeDemo = sitePath('vscode-demo.gif')
     overflow: hidden;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    aspect-ratio: 16 / 9;
+    height: clamp(12rem, 55dvh, 32rem);
     background: var(--color-card);
   }
-  .capture img { width: 100%; height: 100%; }
-  .vscode-capture { aspect-ratio: 1280 / 756; }
-  .vscode-capture img { object-fit: contain; }
+  .capture picture, .capture img { display: block; width: 100%; height: 100%; }
+  .capture img { object-fit: contain; }
   figcaption {
     display: grid;
-    grid-template-columns: 10.5rem minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: .375rem .875rem;
     align-items: baseline;
     padding-block: .75rem .875rem;
@@ -175,14 +159,20 @@ const vscodeDemo = sitePath('vscode-demo.gif')
   }
   .full-image { white-space: nowrap; text-decoration: underline; text-underline-offset: .22em; }
   .full-image:hover { color: var(--color-foreground); }
+  .static-caption { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .static-caption { display: inline; }
+    .motion-caption { display: none; }
+  }
 
   @media (max-width: 67rem) {
     figcaption { grid-template-columns: minmax(0, 1fr) auto; }
     figcaption p { grid-row: 2; grid-column: 1 / -1; }
   }
 
-  @media (max-width: 52rem) {
-    .product { padding: 0 0 1.5rem; border: 0; }
+  @media (max-width: 54rem) {
+    .capture { height: auto; aspect-ratio: 16 / 9; }
   }
 
   @media (max-width: 34rem) {
@@ -191,6 +181,6 @@ const vscodeDemo = sitePath('vscode-demo.gif')
   }
 
   @media (max-width: 23rem) {
-    .demo-adjective, .view-switcher .icon { display: none; }
+    .view-switcher .icon { display: none; }
   }
 </style>
