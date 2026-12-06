@@ -52,9 +52,17 @@ async function scanProjects(root, executable) {
   while (folders.length) {
     const directory = folders.pop();
     const entries = await fs.readdir(directory, { withFileTypes: true });
-    const files = entries.filter(entry => entry.isFile()).map(entry => entry.name);
     for (const [provider, { markers, matches }] of providers) {
-      if (files.some(matches ?? (file => markers.includes(file)))) projects.push({ provider, directory });
+      const matchesConfig = matches ?? (name => markers.includes(name));
+      for (const entry of entries) {
+        if (!matchesConfig(entry.name)) continue;
+        const file = entry.isFile() ||
+          (entry.isSymbolicLink() && (await fileInfo(path.join(directory, entry.name)))?.isFile());
+        if (file) {
+          projects.push({ provider, directory });
+          break;
+        }
+      }
     }
     for (const entry of entries) {
       if (entry.isDirectory() && !excluded.has(entry.name)) folders.push(path.join(directory, entry.name));
@@ -117,7 +125,7 @@ function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provid
   if (!hasWorkspace) return 'Open the folder that contains your infrastructure project.';
   if (!trusted) return 'Trust this workspace to run the infrastructure preview.';
   if (!folder) return 'Choose your infrastructure project folder.';
-  if (!detected.length) {
+  if (scanComplete || !detected.length) {
     if (targets.some(target => target.included)) return '';
     if (!scanComplete) return 'Scan this folder to find infrastructure projects in its subfolders.';
     if (targets.some(target => !target.problem)) return 'Select at least one infrastructure project or stack.';

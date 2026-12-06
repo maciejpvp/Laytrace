@@ -16,7 +16,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useCamera } from '../features/diagram/use-camera'
 import { useDiagramLayout } from '../features/diagram/use-diagram-layout'
 import { useInspector } from '../features/inspector/use-inspector'
-import { activeEdges, buildHierarchy, collapsedServiceAncestor, defaultTopology, dependentTopology, downstreamDependencies, isFlow, projectGraph, revealResource } from '../lib/graph-projection.ts'
+import { activeEdges, buildHierarchy, collapsedServiceAncestor, defaultTopology, dependentTopology, downstreamDependencies, isCDKPreviewResource, isFlow, projectGraph, revealResource } from '../lib/graph-projection.ts'
 
 const diagramElement = (
   root: HTMLElement | null,
@@ -91,6 +91,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   const { open } = inspector
   const selection = inspector.pages.at(-1)
   const selectedResource = selection?.item?.node
+  const cdk = selectedResource ? isCDKPreviewResource(baseGraph.previewProvider, selectedResource) : false
   const [dependentScope, setDependentScope] = useState<{ id: string; topology: Topology }>()
   const showingDependents = dependentScope && selectedResource?.id === dependentScope.id && !path ? dependentScope : undefined
   const terraform = baseGraph.previewProvider === 'terraform'
@@ -403,9 +404,9 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
       },
       dependents: selectedResource && !path ? {
         active: dependents && {
-          topology: hasDependencySnapshots ? topology : undefined,
+          topology: hasDependencySnapshots || cdk ? topology : undefined,
           terraform, count: dependents.nodes.size,
-          setTopology: hasDependencySnapshots && selectedResource.change !== 'delete' && selectedResource.change !== 'create'
+          setTopology: hasDependencySnapshots && !cdk && selectedResource.change !== 'delete' && selectedResource.change !== 'create'
             ? (value: Topology) => {
               cancelPointerOpen()
               setDependentScope({ id: selectedResource.id, topology: value })
@@ -420,7 +421,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
           setIsolatedId(undefined)
           setDependentScope(showingDependents ? undefined : {
             id: selectedResource.id,
-            topology: hasDependencySnapshots ? dependentTopology(selectedResource.change, baseTopology) : baseTopology,
+            topology: hasDependencySnapshots || cdk ? dependentTopology(selectedResource.change, baseTopology, cdk) : baseTopology,
           })
         },
       } : undefined,

@@ -36,7 +36,7 @@ function activate(context) {
     const folder = state.folder && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(state.folder)) ? state.folder : '';
     return { ...workspace, blocker: projectBlocker({ ...state, ...workspace, folder }) };
   };
-  const costAvailable = () => supportsCosts(state.provider) || state.targets.some(target => target.included);
+  const costAvailable = () => (!state.scanComplete && supportsCosts(state.provider)) || state.targets.some(target => target.included);
   const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus(), supportsCosts: costAvailable() });
 
   function showError(error, prefix = '', section = 'output') {
@@ -86,7 +86,7 @@ function activate(context) {
   }
 
   async function discoverTargets(direct) {
-    if (!trusted() || !state.folder || (direct ? state.provider !== 'pulumi' : state.detected.length > 0)) return;
+    if (!trusted() || !state.folder || (direct && (state.scanComplete || state.provider !== 'pulumi'))) return;
     const root = await workspaceProject(vscode.Uri.file(state.folder));
     Object.assign(state, { scanning: true, message: '', showOutput: false });
     publish();
@@ -119,7 +119,7 @@ function activate(context) {
           previous.included && previous.provider === target.provider &&
           previous.directory === target.directory && previous.stack === target.stack);
       }
-      Object.assign(state, { targets, scanComplete: true });
+      Object.assign(state, { targets, scanComplete: !direct });
     } finally {
       state.scanning = false;
     }
@@ -247,7 +247,7 @@ function activate(context) {
           break;
         }
         case 'provider':
-          if (state.detected.includes(message.value) || message.value === '') {
+          if (!state.scanComplete && (state.detected.includes(message.value) || message.value === '')) {
             Object.assign(state, { provider: message.value, targets: [], scanComplete: false, message: '', showOutput: false });
           }
           break;
@@ -269,7 +269,7 @@ function activate(context) {
           }
           break;
         case 'copy':
-          if (state.costs && state.folder && supportsCosts(state.provider)) {
+          if (!state.scanComplete && state.costs && state.folder && supportsCosts(state.provider)) {
             await vscode.env.clipboard.writeText(costPrompt(state.folder, state.provider, context.extensionPath));
             state.message = 'Prompt copied. Paste it into your coding assistant.';
             state.showOutput = false;

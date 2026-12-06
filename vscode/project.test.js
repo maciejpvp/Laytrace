@@ -132,23 +132,22 @@ test('recognizes Terraform project files and builds optional AWS cost arguments'
   ]);
 });
 
-test('recursively scans nested projects and previews only the checked targets', async t => {
+test('scans a root project alongside nested projects and previews only the checked targets', async t => {
   const root = await fs.realpath(await workspace(t));
   const base = path.join(root, 'infra', 'base');
   const cdk = path.join(root, 'infra', 'nested', 'analytics project');
-  const terraform = path.join(root, 'infra', 'nested', 'network');
   const skipped = path.join(root, 'infra', 'node_modules', 'example');
   for (const file of [
     path.join(base, 'Pulumi.yaml'), path.join(base, 'Pulumi.yml'), path.join(cdk, 'cdk.json'),
-    path.join(terraform, 'main.tf.json'), path.join(terraform, 'network.tf'), path.join(skipped, 'Pulumi.yaml'),
+    path.join(root, 'main.tf.json'), path.join(root, 'network.tf'), path.join(skipped, 'Pulumi.yaml'),
   ]) {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, '{}');
   }
   assert.deepEqual(await scanProjects(root), [
+    { provider: 'terraform', directory: root },
     { provider: 'pulumi', directory: base },
     { provider: 'aws-cdk', directory: cdk },
-    { provider: 'terraform', directory: terraform },
   ]);
   const status = {
     local: true, hasWorkspace: true, trusted: true, folder: root, detected: [], provider: '',
@@ -158,10 +157,13 @@ test('recursively scans nested projects and previews only the checked targets', 
     { provider: 'pulumi', stack: 'example/base/dev', directory: base, included: true },
     { provider: 'pulumi', stack: 'example/base/staging', directory: base, included: false },
     { provider: 'aws-cdk', directory: cdk, included: true },
-    { provider: 'terraform', directory: terraform, included: true },
+    { provider: 'terraform', directory: root, included: true },
   ];
   assert.equal(projectBlocker({ ...status, scanComplete: true, targets }), '');
   assert.match(projectBlocker({ ...status, scanComplete: true, targets: [targets[1]] }), /Select at least one/);
+  const detectedRoot = { ...status, detected: await providersAt(root) };
+  assert.equal(projectBlocker({ ...detectedRoot, scanComplete: true, targets }), '');
+  assert.match(projectBlocker({ ...detectedRoot, provider: 'terraform', scanComplete: true, targets: [targets[1]] }), /Select at least one/);
   const assumptions = path.join(root, 'cost-assumptions.json');
   await fs.writeFile(assumptions, '{}');
   assert.deepEqual(await previewInvocation(root, '', true, true, targets), {
@@ -169,7 +171,7 @@ test('recursively scans nested projects and previews only the checked targets', 
       'preview', '--no-open',
       '--project', `example/base/dev=${base}`,
       '--target', `aws-cdk=${cdk}`,
-      '--target', `terraform=${terraform}`,
+      '--target', `terraform=${root}`,
       '--costs', '--cost-assumptions', assumptions,
     ],
     report: path.join(root, 'laytrace.html'),
@@ -178,6 +180,18 @@ test('recursively scans nested projects and previews only the checked targets', 
   await assert.rejects(previewInvocation(root, '', false, true, [
     { provider: 'terraform', directory: path.dirname(root), included: true },
   ]), /within the report folder/);
+});
+
+test('detects a project with a symlinked Terraform configuration file', async t => {
+  const root = await fs.realpath(await workspace(t));
+  await fs.writeFile(path.join(root, 'shared.hcl'), 'terraform {}');
+  try {
+    await fs.symlink('shared.hcl', path.join(root, 'main.tf'), 'file');
+  } catch (error) {
+    if (process.platform !== 'win32' || error.code !== 'EPERM') throw error;
+    return t.skip('Creating file symlinks requires Windows privileges.');
+  }
+  assert.deepEqual(await scanProjects(root), [{ provider: 'terraform', directory: root }]);
 });
 
 test('lists fully qualified Pulumi stacks for the chosen project', { skip: process.platform === 'win32' }, async t => {

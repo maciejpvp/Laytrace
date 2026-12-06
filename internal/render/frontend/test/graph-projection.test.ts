@@ -8,7 +8,7 @@ import type {
 } from '../src/lib/graph.types.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activeEdges, buildHierarchy, dependentTopology, downstreamDependencies, edgeCaption, flowDescriptions, projectGraph, revealResource, serviceFor } from '../src/lib/graph-projection.ts'
+import { activeEdges, buildHierarchy, dependentTopology, downstreamDependencies, edgeCaption, flowDescriptions, isCDKPreviewResource, projectGraph, revealResource, serviceFor } from '../src/lib/graph-projection.ts'
 import { groupBySharedEndpoint, groupDependenciesByService } from '../src/features/inspector/relation-groups.ts'
 const node = (id: string, type = 'test', stack = 'stack'): Resource => ({
   id,
@@ -62,6 +62,25 @@ test('finds downstream deployment dependencies in the selected snapshot', () => 
   assert.deepEqual(downstreamDependencies(graph.edges, 'isolated'), {
     nodes: new Set(), edges: new Set(),
   })
+})
+
+test('shows target-state dependents for a CDK replacement in a mixed report', () => {
+  const bucket: Resource = { ...node('bucket', 'AWS::S3::Bucket'), provider: 'aws', change: 'replace' }
+  const role: Resource = { ...node('role', 'aws_iam_role'), provider: 'aws', change: 'replace' }
+  const pulumi: Resource = { ...node('pulumi', 'aws:s3/bucket:Bucket'), provider: 'aws', change: 'replace' }
+  const graph = {
+    previewProvider: 'mixed',
+    nodes: [bucket, role, pulumi, node('distribution'), node('worker')],
+    edges: [edge('distribution', bucket.id, 'depends_on', 'after'), edge('worker', role.id, 'depends_on', 'before'),
+      edge('distribution', pulumi.id, 'depends_on', 'before')],
+  }
+  const snapshot = (resource: Resource) =>
+    dependentTopology(resource.change, 'before', isCDKPreviewResource(graph.previewProvider, resource))
+  assert.deepEqual(downstreamDependencies(activeEdges(graph, snapshot(bucket)), bucket.id).nodes, new Set(['distribution']))
+  assert.deepEqual(downstreamDependencies(activeEdges(graph, snapshot(role)), role.id).nodes, new Set(['worker']))
+  assert.deepEqual(downstreamDependencies(activeEdges(graph, snapshot(pulumi)), pulumi.id).nodes, new Set(['distribution']))
+  assert.equal(isCDKPreviewResource('aws-cdk', bucket), true)
+  assert.equal(isCDKPreviewResource(undefined, bucket), false)
 })
 
 test('projects only the selected resource and downstream paths in Details View', () => {

@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclparse"
 	"github.com/zclconf/go-cty/cty"
+
+	"laytrace/internal/fileio"
 )
 
 // RootDirectories filters out Terraform directories referenced by other candidates.
@@ -46,7 +48,10 @@ func moduleSources(directory string) (map[string]string, error) {
 	var files, overrides []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.Type().IsRegular() || !configurationFilename(name) {
+		if !configurationFilename(name) {
+			continue
+		}
+		if _, err := fileio.StatRegular(filepath.Join(directory, name)); err != nil {
 			continue
 		}
 		stem := strings.TrimSuffix(strings.TrimSuffix(name, ".json"), ".tf")

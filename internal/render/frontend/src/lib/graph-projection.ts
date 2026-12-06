@@ -44,8 +44,14 @@ const stageKey = ({ rank, input, output }: FlowStage) => `${rank}:${Number(input
 export const activeEdges = (graph: Graph, state: Topology) =>
   graph.edges.filter((e) => !e.state || e.state === state)
 
-export const dependentTopology = (change: Resource['change'], current: Topology): Topology =>
-  change === 'replace' || change === 'delete' ? 'before' : change === 'create' ? 'after' : current
+// Mixed reports retain CloudFormation type names on CDK resources.
+export const isCDKPreviewResource = (provider: Graph['previewProvider'], resource: Resource) =>
+  provider === 'aws-cdk' || (provider === 'mixed' && resource.provider === 'aws' && resource.type.includes('::'))
+
+export function dependentTopology(change: Resource['change'], current: Topology, afterOnly = false): Topology {
+  if (afterOnly || change === 'create') return 'after'
+  return change === 'replace' || change === 'delete' ? 'before' : current
+}
 
 export function downstreamDependencies(edges: readonly GraphEdge[], resourceId: string) {
   const incoming = new Map<string, GraphEdge[]>()
