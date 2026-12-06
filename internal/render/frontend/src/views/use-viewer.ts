@@ -45,10 +45,10 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   )
   const byId = useMemo(() => new Map(baseGraph.nodes.map((node) => [node.id, node])), [baseGraph])
   const provider = useMemo(() => {
-    if (baseGraph.previewProvider === 'aws-cdk') return 'AWS CDK'
+    if (baseGraph.previewProvider === 'aws-cdk') return baseGraph.cdkDiffMethod === 'change-set' ? 'AWS CDK · Change set' : 'AWS CDK · Template diff'
     if (baseGraph.previewProvider === 'pulumi') return 'Pulumi'
     if (baseGraph.previewProvider === 'terraform') return 'Terraform'
-    if (baseGraph.previewProvider === 'mixed') return 'Multiple IaC projects'
+    if (baseGraph.previewProvider === 'mixed') return baseGraph.cdkDiffMethod === 'change-set' ? 'Multiple IaC projects · CDK change set' : 'Multiple IaC projects'
     const providers = new Set(baseGraph.nodes.flatMap(({ provider }) => provider ? [provider] : []))
     if (providers.size > 1) return 'Multiple providers'
     const name = providers.values().next().value

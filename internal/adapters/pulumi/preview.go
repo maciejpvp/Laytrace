@@ -118,6 +118,7 @@ func runPreview(ctx context.Context, pulumiPath string, project adapter.PreviewP
 	if includeReads {
 		args = append(args, "--show-reads")
 	}
+	args = append(args, "--refresh=true", "--show-replacement-steps")
 	command := adapter.CommandContext(ctx, pulumiPath, args...)
 	command.Dir = project.Directory
 	command.Env = append(command.Environ(), "PULUMI_ENABLE_STREAMING_JSON_PREVIEW=false")

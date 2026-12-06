@@ -86,6 +86,7 @@ type resourceChange struct {
 	resource
 	PreviousAddress string `json:"previous_address"`
 	Deposed         string `json:"deposed"`
+	ActionReason    string `json:"action_reason"`
 	Change          struct {
 		Actions         []string                   `json:"actions"`
 		Before          map[string]json.RawMessage `json:"before"`
@@ -93,6 +94,7 @@ type resourceChange struct {
 		BeforeSensitive json.RawMessage            `json:"before_sensitive"`
 		AfterSensitive  json.RawMessage            `json:"after_sensitive"`
 		AfterUnknown    json.RawMessage            `json:"after_unknown"`
+		ReplacePaths    []json.RawMessage          `json:"replace_paths"`
 	} `json:"change"`
 }
 
@@ -140,6 +142,7 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 		return graph.Graph{}, err
 	}
 	changes := map[string]graph.Change{}
+	replacements := map[string]resourceChange{}
 	moves := map[string]string{}
 	for _, entry := range doc.Changes {
 		if entry.Deposed != "" {
@@ -154,6 +157,9 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 			return graph.Graph{}, err
 		}
 		changes[res.Address] = change
+		if change == graph.Replace {
+			replacements[res.Address] = entry
+		}
 		if previous := entry.PreviousAddress; previous != "" && previous != res.Address {
 			if len(splitAddress(previous)) == 0 || moves[previous] != "" {
 				return graph.Graph{}, errors.New("invalid or duplicate previous Terraform resource address")
@@ -190,7 +196,10 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 	for address, res := range after {
 		nodes[address] = res.node(address, changes[address])
 	}
-	for _, node := range nodes {
+	for address, node := range nodes {
+		if entry, ok := replacements[address]; ok {
+			entry.describeReplacement(&node)
+		}
 		g.Nodes = append(g.Nodes, node)
 	}
 

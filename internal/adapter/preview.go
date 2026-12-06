@@ -39,6 +39,14 @@ func (a *Adapter) WithPreviewDirectory(directory string) (*Adapter, error) {
 	return New(provider.WithPreviewDirectory(directory)), nil
 }
 
+func (a *Adapter) WithCDKDiffMethod(method string) (*Adapter, error) {
+	provider, ok := a.provider.(interface{ WithCDKDiffMethod(string) Provider })
+	if !ok {
+		return nil, errors.New("provider does not support a CDK diff method")
+	}
+	return New(provider.WithCDKDiffMethod(method)), nil
+}
+
 func (a *Adapter) PreparePreview(inventory *cost.Inventory) Preview {
 	return Preview{
 		provider:  a.provider,

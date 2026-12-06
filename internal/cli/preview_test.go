@@ -146,7 +146,8 @@ func TestPulumiPreviewMultipleStacks(t *testing.T) {
 name=${PWD##*/}
 [ "$1" = preview ] && [ "$2" = --json ] && [ "$3" = --show-sames ] &&
   [ "$4" = --non-interactive ] && [ "$5" = "--stack=example/$name/dev" ] &&
-  [ "$6" = --show-reads ] && [ "$PULUMI_ENABLE_STREAMING_JSON_PREVIEW" = false ] || exit 9
+  [ "$6" = --show-reads ] && [ "$7" = --refresh=true ] && [ "$8" = --show-replacement-steps ] &&
+  [ "$PULUMI_ENABLE_STREAMING_JSON_PREVIEW" = false ] || exit 9
 printf '%s\n' "$name" >> "$LAYTRACE_TEST_ROOT/calls"
 if [ "$name" = "$LAYTRACE_TEST_FAIL_STACK" ]; then
   echo MULTI_CANARY_SECRET >&2
@@ -369,7 +370,7 @@ func TestPreview(t *testing.T) {
 	write(filepath.Join(dir, "preview.json"), string(fixture))
 	write(filepath.Join(tools, "pulumi"), `#!/bin/sh
 set -eu
-test "$*" = 'preview --json --show-sames --non-interactive'
+test "$*" = 'preview --json --show-sames --non-interactive --refresh=true --show-replacement-steps'
 test "$PULUMI_ENABLE_STREAMING_JSON_PREVIEW" = false
 test -f Pulumi.yaml
 exec /bin/cat "$TEST_PREVIEW"

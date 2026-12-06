@@ -1,4 +1,4 @@
-import type { Change, HierarchyItem, ProjectedItem, Resource, ResourcesById, Service, ServiceIcons } from './graph.types'
+import type { Change, HierarchyItem, ProjectedItem, ReplacementOrder, Resource, ResourcesById, Service, ServiceIcons } from './graph.types'
 
 export const relationNames = {
   triggers: 'Events / invocations',
@@ -24,6 +24,11 @@ export const changeIndicators = {
 } satisfies Record<Change, { symbol: string; name: string }>
 
 export const topologyNames = { before: 'Before changes', after: 'After changes' }
+
+export const replacementOrderLabels = {
+  'delete-before-create': 'Delete → Create',
+  'create-before-delete': 'Create → Delete',
+} satisfies Record<ReplacementOrder, string>
 
 export const countLabel = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 

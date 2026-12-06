@@ -22,6 +22,7 @@ type resource struct {
 	PropertyDependencies map[string][]string        `json:"propertyDependencies"`
 	Provider             string                     `json:"provider"`
 	ID                   string                     `json:"id"`
+	RetainOnDelete       bool                       `json:"retainOnDelete"`
 	Inputs               map[string]json.RawMessage `json:"inputs"`
 	Outputs              map[string]json.RawMessage `json:"outputs"`
 }
@@ -32,10 +33,14 @@ type resourceState struct {
 }
 
 type step struct {
-	Op  string    `json:"op"`
-	URN string    `json:"urn"`
-	Old *resource `json:"oldState"`
-	New *resource `json:"newState"`
+	Op             string    `json:"op"`
+	URN            string    `json:"urn"`
+	Old            *resource `json:"oldState"`
+	New            *resource `json:"newState"`
+	ReplaceReasons []string  `json:"replaceReasons"`
+	DetailedDiff   map[string]struct {
+		Kind string `json:"kind"`
+	} `json:"detailedDiff"`
 }
 
 func id(urn string) string { return adapter.ResourceID(urn) }
@@ -222,7 +227,12 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		return errors.New("invalid Pulumi preview steps")
 	}
 	b.preview = true
-	for _, s := range steps {
+	replacements := replacementSteps(steps)
+	for i, s := range steps {
+		switch s.Op {
+		case "refresh", "create-replacement", "delete-replaced", "discard-replaced", "remove-pending-replace", "import-replacement":
+			continue
+		}
 		// With --show-reads, external resources also appear in the preview. Keep
 		// StackReference reads as dependency nodes without importing unrelated resources.
 		if s.Op == "read-replacement" || (s.Op == "read" && s.New != nil && s.New.Type != stackReferenceType) {
@@ -236,8 +246,14 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		if res == nil {
 			res = s.Old
 		}
+		nodeCount := len(b.graph.Nodes)
 		if err := b.addNode(*res, change, stack, root); err != nil {
 			return err
+		}
+		if change == graph.Replace && len(b.graph.Nodes) > nodeCount {
+			node := &b.graph.Nodes[nodeCount]
+			node.ReplacementOrder = replacements[s.URN].order(i, s.Old)
+			node.ReplacementPaths = s.replacementPaths()
 		}
 		if s.Old != nil {
 			b.resources = append(b.resources, resourceState{*s.Old, "before"})

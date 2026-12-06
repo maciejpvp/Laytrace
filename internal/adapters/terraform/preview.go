@@ -52,7 +52,7 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
 	planPath := filepath.Join(scratch, "tfplan")
-	plan := adapter.CommandContext(ctx, terraformPath, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out="+planPath)
+	plan := adapter.CommandContext(ctx, terraformPath, "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out="+planPath, "-refresh=true")
 	plan.Dir = directory
 	// Provider output and the saved plan can contain plaintext secrets.
 	var diagnostics adapter.Tail

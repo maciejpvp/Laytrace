@@ -37,8 +37,13 @@ func TestCDKPreview(t *testing.T) {
 	write(filepath.Join(bin, "cdk"), `#!/bin/sh
 set -eu
 test -f cdk.json
-test "$#" = 10
-test "$1 $2 $3 $4 $5 $6 $7 $8 $9" = 'diff ** --no-lookups --method=template --strict --no-quiet --no-fail --no-security-only --output'
+test "$1 $2 $3 $4 $5 $6 $7 $8 $9" = "diff ** --no-lookups --method=${TEST_CDK_METHOD:-template} --strict --no-quiet --no-fail --no-security-only --output"
+if [ "${TEST_CDK_METHOD:-template}" = change-set ]; then
+	test "$#" = 11
+	case "${11}" in --change-set-name=laytrace-diff-?*) ;; *) exit 5 ;; esac
+else
+	test "$#" = 10
+fi
 case "${TEST_CDK_DIFF:-}" in
 	failure) echo CANARY_SECRET >&2; exit 1 ;;
 	expired) echo 'ExpiredToken CANARY_SECRET' >&2; exit 2 ;;
@@ -119,6 +124,9 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		return report, g
 	}
 	_, fresh := run()
+	if fresh.CDKDiffMethod != "template" {
+		t.Fatalf("default CDK diff method = %q", fresh.CDKDiffMethod)
+	}
 	for _, test := range []struct {
 		flags []string
 		kind  string
@@ -220,6 +228,21 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 			t.Fatalf("%s: failed diff changed existing graph: %v", mode, err)
 		}
 	}
+	t.Setenv("TEST_CDK_METHOD", "change-set")
+	t.Setenv("TEST_CDK_DIFF", "denied")
+	changeSetArgs := append(append([]string{}, args...), "--cdk-diff-method=change-set")
+	logs.Reset()
+	if cli.Run(changeSetArgs) == 0 || !strings.Contains(logs.String(), "CDK deploy role") ||
+		!strings.Contains(logs.String(), "Check for change set laytrace-diff-") || strings.Contains(logs.String(), "CANARY_SECRET") {
+		t.Fatalf("unexpected change set failure: %s", logs.String())
+	}
+	for path, previous := range map[string][]byte{output: initial, "preview.json": savedGraph} {
+		current, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(current, previous) {
+			t.Fatalf("failed change set replaced %s: %v", path, err)
+		}
+	}
+	t.Setenv("TEST_CDK_METHOD", "template")
 	t.Setenv("TEST_CDK_DIFF", "costs")
 	logs.Reset()
 	if cli.Run([]string{"preview", "--provider=aws-cdk", "--costs", "--no-open", "--output", "cost-preview.html"}) != 0 {

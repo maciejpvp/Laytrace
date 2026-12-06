@@ -44,6 +44,16 @@ func TestPlanGraph(t *testing.T) {
 		name := node.Stack + "." + node.Name
 		nodeNames[node.ID] = name
 		gotChanges[name] = node.Change
+		switch name {
+		case slow:
+			if node.ReplacementOrder != graph.CreateBeforeDelete || !reflect.DeepEqual(node.ReplacementPaths, []string{"settings[0].name", `tags["team.name"]`}) {
+				t.Fatalf("unexpected create-first replacement: %+v", node)
+			}
+		case east:
+			if node.ReplacementOrder != graph.DeleteBeforeCreate || node.ReplacementReason != graph.ReplacementRequested || len(node.ReplacementPaths) != 0 {
+				t.Fatalf("unexpected delete-first replacement: %+v", node)
+			}
+		}
 	}
 	if !reflect.DeepEqual(gotChanges, wantChanges) {
 		t.Fatalf("unexpected resources: %v", gotChanges)

@@ -16,6 +16,18 @@ type previewJob struct {
 }
 
 func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
+	if method := options.CDKDiffMethod; method != "" {
+		if method != "template" && method != "change-set" {
+			return nil, errors.New("--cdk-diff-method requires template or change-set")
+		}
+		hasCDK := options.Provider == "aws-cdk"
+		for _, target := range options.Targets {
+			hasCDK = hasCDK || target.Provider == "aws-cdk"
+		}
+		if !hasCDK {
+			return nil, errors.New("--cdk-diff-method requires an AWS CDK preview")
+		}
+	}
 	var jobs []previewJob
 	add := func(providerName, directory, label string, projects []adapter.PreviewProject) error {
 		provider, err := a.provider(providerName)
@@ -33,6 +45,12 @@ func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
 		}
 		if err != nil {
 			return err
+		}
+		if providerName == "aws-cdk" && options.CDKDiffMethod != "" {
+			configured, err = configured.WithCDKDiffMethod(options.CDKDiffMethod)
+			if err != nil {
+				return err
+			}
 		}
 		inventory := options.Costs.inventory()
 		jobs = append(jobs, previewJob{configured.PreparePreview(inventory), inventory, providerName, label})

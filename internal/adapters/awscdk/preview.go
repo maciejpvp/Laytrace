@@ -3,13 +3,16 @@ package awscdk
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
@@ -35,6 +38,11 @@ func (a Adapter) WithPreviewDirectory(directory string) adapter.Provider {
 	return a
 }
 
+func (a Adapter) WithCDKDiffMethod(method string) adapter.Provider {
+	a.diffMethod = method
+	return a
+}
+
 func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.Inventory) (graph.Graph, error) {
 	adapter.Advance(advance)
 	if _, err := fileio.StatRegular(filepath.Join(a.directory, "cdk.json")); err != nil {
@@ -48,19 +56,45 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 
 	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
-	cmd, err := cdkCommand(ctx, a.directory, "diff", "**", "--no-lookups", "--method=template",
-		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir)
+	method := a.diffMethod
+	if method == "" {
+		method = "template"
+	}
+	args := []string{"diff", "**", "--no-lookups", "--method=" + method,
+		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir}
+	var changeSetName string
+	if method == "change-set" {
+		changeSetName = "laytrace-diff-" + rand.Text()
+		args = append(args, "--change-set-name="+changeSetName)
+	}
+	cmd, err := cdkCommand(ctx, a.directory, args...)
 	if err != nil {
 		return graph.Graph{}, err
 	}
 	cmd.Dir = a.directory
+	if changeSetName != "" {
+		// Give CDK's CloudFormation cleanup time to finish after cancellation.
+		isolateChangeSetCommand(cmd)
+		cmd.Cancel = nil
+		cmd.WaitDelay = 2 * time.Minute
+	}
 	adapter.Advance(advance)
 	// CDK and project diagnostics may contain secrets.
 	diff, err := cmd.CombinedOutput()
-	if err != nil {
-		return graph.Graph{}, adapter.CommandError(ctx, err, "CDK diff",
-			"Run cdk diff \"**\" --no-lookups --method=template in the project folder to check the provider diagnostics.",
-			awsHint(string(diff)))
+	if err != nil || ctx.Err() != nil {
+		hint := awsHint(string(diff))
+		if changeSetName != "" && (hint == "" || strings.Contains(hint, "identity")) {
+			hint = "Check that the CDK deploy role can create and clean up a CloudFormation change set."
+		}
+		retry := fmt.Sprintf("Run cdk diff \"**\" --no-lookups --method=%s in the project folder to check the provider diagnostics.", method)
+		if changeSetName != "" && ctx.Err() != nil {
+			retry = "The report was not saved."
+		}
+		failure := adapter.CommandError(ctx, err, "CDK diff", retry, hint)
+		if changeSetName != "" && err != nil && cmd.Process != nil {
+			failure = fmt.Errorf("%w CloudFormation cleanup could not be confirmed. Check for change set %s and any associated stack in REVIEW_IN_PROGRESS.", failure, changeSetName)
+		}
+		return graph.Graph{}, failure
 	}
 
 	adapter.Advance(advance)
@@ -84,8 +118,9 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	if err != nil {
 		return graph.Graph{}, err
 	}
+	g.CDKDiffMethod = method
 	if err := applyDiff(&g, sources, string(diff)); err != nil {
-		return graph.Graph{}, err
+		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups --method=%s to check diagnostics", err, method)
 	}
 	if inventory != nil {
 		adapter.Advance(advance)

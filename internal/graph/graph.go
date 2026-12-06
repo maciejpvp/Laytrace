@@ -16,6 +16,20 @@ const (
 	Replace   Change = "replace"
 )
 
+type ReplacementOrder string
+
+const (
+	DeleteBeforeCreate ReplacementOrder = "delete-before-create"
+	CreateBeforeDelete ReplacementOrder = "create-before-delete"
+)
+
+type ReplacementReason string
+
+const (
+	ReplacementTainted   ReplacementReason = "tainted"
+	ReplacementRequested ReplacementReason = "requested"
+)
+
 type Kind string
 
 const (
@@ -29,21 +43,25 @@ type Graph struct {
 	SchemaVersion    int    `json:"schemaVersion"`
 	Simulated        bool   `json:"simulated,omitempty"`
 	PreviewProvider  string `json:"previewProvider,omitempty"`
+	CDKDiffMethod    string `json:"cdkDiffMethod,omitempty"`
 	Nodes            []Node `json:"nodes"`
 	Edges            []Edge `json:"edges"`
 	OmittedRelations int    `json:"omittedRelations"`
 }
 
 type Node struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Type       string `json:"type"`
-	Provider   string `json:"provider"`
-	Service    string `json:"service,omitempty"`
-	Change     Change `json:"change,omitempty"`
-	MayReplace bool   `json:"mayReplace,omitempty"`
-	Stack      string `json:"stack,omitempty"`
-	StackRoot  bool   `json:"stackRoot,omitempty"`
+	ID                string            `json:"id"`
+	Name              string            `json:"name"`
+	Type              string            `json:"type"`
+	Provider          string            `json:"provider"`
+	Service           string            `json:"service,omitempty"`
+	Change            Change            `json:"change,omitempty"`
+	MayReplace        bool              `json:"mayReplace,omitempty"`
+	Stack             string            `json:"stack,omitempty"`
+	StackRoot         bool              `json:"stackRoot,omitempty"`
+	ReplacementOrder  ReplacementOrder  `json:"replacementOrder,omitempty"`
+	ReplacementPaths  []string          `json:"replacementPaths,omitempty"`
+	ReplacementReason ReplacementReason `json:"replacementReason,omitempty"`
 }
 
 type Evidence struct {
@@ -115,6 +133,19 @@ func (g Graph) Validate() error {
 		}
 		if n.MayReplace && n.Change != Update {
 			return errors.New("possible replacement requires update status")
+		}
+		switch n.ReplacementOrder {
+		case "", DeleteBeforeCreate, CreateBeforeDelete:
+		default:
+			return errors.New("invalid replacement order")
+		}
+		switch n.ReplacementReason {
+		case "", ReplacementTainted, ReplacementRequested:
+		default:
+			return errors.New("invalid replacement reason")
+		}
+		if n.Change != Replace && (n.ReplacementOrder != "" || len(n.ReplacementPaths) != 0 || n.ReplacementReason != "") {
+			return errors.New("replacement metadata requires replace status")
 		}
 		nodes[n.ID] = true
 	}

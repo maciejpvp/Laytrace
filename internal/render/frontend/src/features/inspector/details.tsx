@@ -3,7 +3,7 @@ import type { MouseEventHandler, ReactNode } from 'react'
 import { DetailSection, DetailSections, Metadata } from '../../components/detail-sections'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
-import { changeIndicators, countLabel, shortResourceType } from '../../lib/graph-view'
+import { changeIndicators, countLabel, replacementOrderLabels, shortResourceType } from '../../lib/graph-view'
 import type { EdgeKind, GraphEdge, ResourcesById, ServiceIcons } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -35,12 +35,28 @@ const styles = {
 export function ResourceDetails({ icons, ...props }: ResourceDetailsOptions & { icons: ServiceIcons }) {
   const { byId } = props
   const { rows, technical, resourceGroup, relations, toRow } = describeResource(props)
+  const { replacementOrder, replacementPaths, replacementReason } = props.item.node ?? {}
+  if (replacementOrder) rows.push(['Replacement order', replacementOrderLabels[replacementOrder]])
+  if (replacementReason) rows.push(['Replacement reason', replacementReason === 'tainted' ? 'Resource was tainted' : 'Replacement was requested'])
   const renderRows = (edges: GraphEdge[], shared?: Endpoint) => (
     <RelationRows edges={edges} byId={byId} icons={icons} shared={shared} toRow={toRow} />
   )
   return (
     <>
       <InspectorMetadata rows={rows} />
+      {replacementOrder === 'delete-before-create' && (
+        <Text as="p" className={styles.note}>The resource may be unavailable between deletion and creation.</Text>
+      )}
+      {!!replacementPaths?.length && (
+        <Box className="mb-2 border-b pb-2">
+          <Text as="h3" className="mb-1 text-xs font-semibold">Attributes that forced replacement</Text>
+          <List className="space-y-1">
+            {replacementPaths.map((path) => (
+              <ListItem key={path}><code className="wrap-anywhere text-xs">{path}</code></ListItem>
+            ))}
+          </List>
+        </Box>
+      )}
       <DetailSections type="multiple" defaultValue={relations.filter(({ kind }) => kind !== 'contains').map(({ kind }) => kind)}>
         {resourceGroup && (
           <DetailSection value="members" title={resourceGroup.title}>

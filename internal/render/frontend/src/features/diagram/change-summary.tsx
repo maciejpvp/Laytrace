@@ -4,7 +4,7 @@ import { memo, useMemo, useState } from 'react'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
 import type { Change, Resource, Service, ServiceIcons } from '../../lib/graph.types'
-import { changeIndicators, changesByStatus, countLabel, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
+import { changeIndicators, changesByStatus, countLabel, replacementOrderLabels, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
 import { Accordion } from '../../ui/accordion'
 import { Button } from '../../ui/button'
 import { Icon } from '../../ui/icon'
@@ -32,7 +32,7 @@ const ResourceRow = memo(function ResourceRow({ resource, showStack, available, 
   onHover: (id: string | undefined) => void
   onResource: (id: string) => void
 }) {
-  const { id, name, type, stack, change } = resource
+  const { id, name, type, stack, change, replacementOrder } = resource
   const label = showStack ? `${name} · ${stack || 'No stack'}` : name
   return (
     <li>
@@ -46,8 +46,8 @@ const ResourceRow = memo(function ResourceRow({ resource, showStack, available, 
         <Operation change={change} />
         <span className="truncate font-medium text-foreground" title={label}>{name}</span>
         {showStack && <span className="sr-only">{stack || 'No stack'}</span>}
-        <span className="max-w-20 truncate text-right text-[11px] text-muted-foreground" title={type}>
-          {shortResourceType(resource)}
+        <span className={`text-right text-[11px] ${replacementOrder ? 'whitespace-nowrap' : 'max-w-20 truncate'} ${replacementOrder === 'delete-before-create' ? 'font-semibold text-foreground' : 'text-muted-foreground'}`} title={type}>
+          {replacementOrder ? replacementOrderLabels[replacementOrder] : shortResourceType(resource)}
         </span>
       </Button>
     </li>
