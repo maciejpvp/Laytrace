@@ -67,8 +67,8 @@ func TestTerraformPreview(t *testing.T) {
 	write("terraform", `#!/bin/sh
 case "$1" in
 plan)
-  [ "$#" -eq 5 ] && [ "$2" = "-input=false" ] && [ "$3" = "-no-color" ] &&
-    [ "$4" = "-detailed-exitcode" ] && [ "$TF_WORKSPACE" = "dev" ] || exit 7
+  [ "$#" -eq 6 ] && [ "$2" = "-input=false" ] && [ "$3" = "-no-color" ] &&
+    [ "$4" = "-detailed-exitcode" ] && [ "$6" = "-refresh=true" ] && [ "$TF_WORKSPACE" = "dev" ] || exit 7
   echo 'CANARY_TERRAFORM_SECRET' >&2
   echo 'CANARY_TERRAFORM_SECRET'
   if [ "$PLAN_EXIT" = 1 ]; then
@@ -120,6 +120,9 @@ esac
 	html, graph := read("laytrace.html"), read("graph.json")
 	if bytes.Contains(html, []byte("CANARY_TERRAFORM_SECRET")) || bytes.Contains(graph, []byte("CANARY_TERRAFORM_SECRET")) ||
 		!bytes.Contains(graph, []byte(`"previewProvider": "terraform"`)) ||
+		!bytes.Contains(graph, []byte(`"replacementOrder": "create-before-delete"`)) ||
+		!bytes.Contains(html, []byte(`"replacementOrder":"delete-before-create"`)) ||
+		!bytes.Contains(html, []byte(`settings[0].name`)) ||
 		!bytes.Contains(graph, []byte(`"source": "terraform_plan_graph"`)) {
 		t.Fatal("invalid or unsafe Terraform preview")
 	}

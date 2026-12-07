@@ -22,8 +22,19 @@ type resource struct {
 	PropertyDependencies map[string][]string        `json:"propertyDependencies"`
 	Provider             string                     `json:"provider"`
 	ID                   string                     `json:"id"`
+	RetainOnDelete       bool                       `json:"retainOnDelete"`
 	Inputs               map[string]json.RawMessage `json:"inputs"`
 	Outputs              map[string]json.RawMessage `json:"outputs"`
+	previous             bool
+}
+
+const previousInstanceSuffix = " (previous instance)"
+
+func (r resource) identity() string {
+	if r.previous {
+		return r.URN + "\x00" + r.ID
+	}
+	return r.URN
 }
 
 type resourceState struct {
@@ -32,10 +43,14 @@ type resourceState struct {
 }
 
 type step struct {
-	Op  string    `json:"op"`
-	URN string    `json:"urn"`
-	Old *resource `json:"oldState"`
-	New *resource `json:"newState"`
+	Op             string    `json:"op"`
+	URN            string    `json:"urn"`
+	Old            *resource `json:"oldState"`
+	New            *resource `json:"newState"`
+	ReplaceReasons []string  `json:"replaceReasons"`
+	DetailedDiff   map[string]struct {
+		Kind string `json:"kind"`
+	} `json:"detailedDiff"`
 }
 
 func id(urn string) string { return adapter.ResourceID(urn) }
@@ -181,15 +196,19 @@ func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack 
 	if len(parts) != 4 || !strings.HasPrefix(parts[0], "urn:pulumi:") || parts[1] == "" || parts[2] == "" || parts[3] == "" || res.Type == "" {
 		return errors.New("invalid Pulumi resource identity")
 	}
-	if _, seen := b.nodeIDs[res.URN]; seen {
+	identity := res.identity()
+	if _, seen := b.nodeIDs[identity]; seen {
 		return errors.New("duplicate Pulumi resource")
 	}
 	stack := parts[1] + "/" + strings.TrimPrefix(parts[0], "urn:pulumi:")
 	if expectedStack != "" && expectedStack != stack {
 		return errors.New("input stack identity does not match resource URN")
 	}
-	b.nodeIDs[res.URN] = ""
+	b.nodeIDs[identity] = ""
 	isStackRoot := res.Type == "pulumi:pulumi:Stack"
+	if isStackRoot && res.previous {
+		return errors.New("invalid Pulumi stack root deletion")
+	}
 	if isStackRoot {
 		if *root != "" {
 			return errors.New("multiple stack roots in one input")
@@ -202,15 +221,19 @@ func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack 
 	if strings.HasPrefix(res.Type, "pulumi:providers:") {
 		return nil
 	}
-	nodeID := id(res.URN)
-	b.nodeIDs[res.URN] = nodeID
+	nodeID := id(identity)
+	name := parts[3]
+	if res.previous {
+		name += previousInstanceSuffix
+	}
+	b.nodeIDs[identity] = nodeID
 	provider, path, _ := strings.Cut(res.Type, ":")
 	service := ""
 	if provider == "aws" {
 		service = awsService(path)
 	}
 	b.graph.Nodes = append(b.graph.Nodes, graph.Node{
-		ID: nodeID, Name: parts[3], Type: res.Type, Provider: provider, Service: service,
+		ID: nodeID, Name: name, Type: res.Type, Provider: provider, Service: service,
 		Change: change, Stack: stack, StackRoot: isStackRoot,
 	})
 	return nil
@@ -222,7 +245,25 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		return errors.New("invalid Pulumi preview steps")
 	}
 	b.preview = true
-	for _, s := range steps {
+	replacements := replacementSteps(steps)
+	for i, s := range steps {
+		switch s.Op {
+		case "refresh", "create-replacement", "discard-replaced", "remove-pending-replace", "import-replacement":
+			continue
+		case "delete-replaced":
+			if s.Old == nil || s.Old.URN != s.URN {
+				return errors.New("invalid Pulumi deletion of a replaced resource")
+			}
+			if !s.Old.RetainOnDelete && !replacements[s.oldIdentity()].logical {
+				previous := *s.Old
+				previous.previous = true
+				if err := b.addNode(previous, graph.Delete, stack, root); err != nil {
+					return err
+				}
+				b.resources = append(b.resources, resourceState{previous, "before"})
+			}
+			continue
+		}
 		// With --show-reads, external resources also appear in the preview. Keep
 		// StackReference reads as dependency nodes without importing unrelated resources.
 		if s.Op == "read-replacement" || (s.Op == "read" && s.New != nil && s.New.Type != stackReferenceType) {
@@ -236,8 +277,14 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		if res == nil {
 			res = s.Old
 		}
+		nodeCount := len(b.graph.Nodes)
 		if err := b.addNode(*res, change, stack, root); err != nil {
 			return err
+		}
+		if change == graph.Replace && len(b.graph.Nodes) > nodeCount {
+			node := &b.graph.Nodes[nodeCount]
+			node.ReplacementOrder = replacements[s.oldIdentity()].order(i)
+			node.ReplacementPaths = s.replacementPaths()
 		}
 		if s.Old != nil {
 			b.resources = append(b.resources, resourceState{*s.Old, "before"})
@@ -325,23 +372,24 @@ func stackReferenceTarget(r resource) (name, property string) {
 
 func (b *graphBuilder) linkResource(entry resourceState) {
 	r := entry.res
-	if b.nodeIDs[r.URN] == "" {
+	identity := r.identity()
+	if b.nodeIDs[identity] == "" {
 		return
 	}
 	if b.multi && r.Type == stackReferenceType {
 		target, property := stackReferenceTarget(r)
 		root := b.roots[target]
-		b.link(r.URN, root, graph.DependsOn, entry.state, graph.Evidence{Source: "stackReference", Property: property})
+		b.link(identity, root, graph.DependsOn, entry.state, graph.Evidence{Source: "stackReference", Property: property})
 	}
 	if r.Parent != "" {
-		b.link(r.Parent, r.URN, graph.Contains, entry.state, graph.Evidence{Source: "parent"})
+		b.link(r.Parent, identity, graph.Contains, entry.state, graph.Evidence{Source: "parent"})
 	}
 	for _, dep := range r.Dependencies {
-		b.link(r.URN, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "dependencies"})
+		b.link(identity, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "dependencies"})
 	}
 	for property, deps := range r.PropertyDependencies {
 		for _, dep := range deps {
-			b.link(r.URN, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "propertyDependencies", Property: property})
+			b.link(identity, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "propertyDependencies", Property: property})
 		}
 	}
 }

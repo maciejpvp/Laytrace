@@ -7,16 +7,19 @@ import (
 	"strings"
 )
 
-const maxQueryGraphBytes = 32 << 20
+// MaxJSONBytes bounds both saved graph JSON and query input.
+const MaxJSONBytes = 32 << 20
+
+var ErrJSONSize = errors.New("graph file exceeds 32 MiB")
 
 // ReadJSON reads a normalized Laytrace graph, validates it, and sorts its results.
 func ReadJSON(r io.Reader) (Graph, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxQueryGraphBytes+1))
+	data, err := io.ReadAll(io.LimitReader(r, MaxJSONBytes+1))
 	if err != nil {
 		return Graph{}, errors.New("cannot read graph file")
 	}
-	if len(data) > maxQueryGraphBytes {
-		return Graph{}, errors.New("graph file exceeds 32 MiB")
+	if len(data) > MaxJSONBytes {
+		return Graph{}, ErrJSONSize
 	}
 	var g Graph
 	if err := json.Unmarshal(data, &g); err != nil {
@@ -111,13 +114,22 @@ func (g Graph) Query(args QueryOptions) (QueryResult, error) {
 		result.Coverage = "Simulated topology."
 	case g.PreviewProvider == "pulumi":
 		result.Source = "pulumi-preview"
-		result.Coverage = "Compared with the saved stack state. Coverage is limited to resources and relationships captured by the preview."
+		result.Coverage = "Coverage is limited to resources and relationships captured by the Pulumi preview."
 	case g.PreviewProvider == "aws-cdk":
 		result.Source = "aws-cdk-preview"
 		result.Coverage = "Compared with the deployed template. Only target relationships are available. Replacement statuses are template-based."
 	case g.PreviewProvider == "terraform":
 		result.Source = "terraform-preview"
 		result.Coverage = "Before links use recorded Terraform state dependencies. After links use configuration references and the native plan graph when available."
+	}
+	if g.CDKDiffMethod == "change-set" {
+		if g.PreviewProvider == "aws-cdk" {
+			result.Coverage = "CloudFormation change set comparison. Only target relationships are available."
+		} else if g.PreviewProvider == "mixed" {
+			result.Coverage += " AWS CDK projects use CloudFormation change set comparison."
+		}
+	} else if g.PreviewProvider == "mixed" && g.CDKDiffMethod == "template" {
+		result.Coverage += " AWS CDK projects use deployed template comparison."
 	}
 	for _, node := range g.Nodes {
 		if args.matches(node) {

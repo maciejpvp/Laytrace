@@ -22,12 +22,13 @@ type Sidecars struct {
 }
 
 type ReportOptions struct {
-	Provider string
-	Projects []adapter.PreviewProject
-	Targets  []PreviewTarget
-	Output   string
-	Sidecars Sidecars
-	Costs    CostOptions
+	CDKDiffMethod string
+	Provider      string
+	Projects      []adapter.PreviewProject
+	Targets       []PreviewTarget
+	Output        string
+	Sidecars      Sidecars
+	Costs         CostOptions
 }
 
 // PreviewTarget selects a CDK or Terraform project directory.

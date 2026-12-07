@@ -173,9 +173,15 @@ func writeGraph(path string, g graph.Graph) error {
 	if err := g.Validate(); err != nil {
 		return err
 	}
+	data, err := json.MarshalIndent(g, "", "  ")
+	if err != nil {
+		return err
+	}
+	if len(data)+1 > graph.MaxJSONBytes {
+		return graph.ErrJSONSize
+	}
 	return fileio.WriteAtomic(path, func(w io.Writer) error {
-		encoder := json.NewEncoder(w)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(g)
+		_, err := w.Write(append(data, '\n'))
+		return err
 	})
 }

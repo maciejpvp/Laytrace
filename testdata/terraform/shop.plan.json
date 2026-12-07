@@ -73,12 +73,12 @@
     {"address": "aws_dynamodb_table.orders", "previous_address": "aws_dynamodb_table.previous", "mode": "managed", "type": "aws_dynamodb_table", "name": "orders", "change": {"actions": ["no-op"]}},
     {"address": "aws_s3_bucket.legacy", "mode": "managed", "type": "aws_s3_bucket", "name": "legacy", "change": {"actions": ["delete"]}},
     {"address": "aws_sqs_queue.jobs[\"fast.v1]\\\"\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "change": {"actions": ["create"]}},
-    {"address": "aws_sqs_queue.jobs[\"slow\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "change": {"actions": ["create", "delete"]}},
+    {"address": "aws_sqs_queue.jobs[\"slow\"]", "mode": "managed", "type": "aws_sqs_queue", "name": "jobs", "change": {"actions": ["create", "delete"], "replace_paths": [["settings", 0, "name"], ["tags", "team.name"], ["secrets", "CANARY_TERRAFORM_SECRET"], ["credential", "CANARY_TERRAFORM_SECRET"]], "before_sensitive": {"secrets": true}, "after_sensitive": {"credential": {"CANARY_TERRAFORM_SECRET": true}}}},
     {"address": "data.aws_region.current", "mode": "data", "type": "aws_region", "name": "current", "change": {"actions": ["read"]}},
     {"address": "aws_api_gateway_rest_api.shop", "mode": "managed", "type": "aws_api_gateway_rest_api", "name": "shop", "change": {"actions": ["create"]}},
     {"address": "module.checkout.module.handler.aws_lambda_function.run", "mode": "managed", "type": "aws_lambda_function", "name": "run", "change": {"actions": ["update"], "after": {"token": "CANARY_TERRAFORM_SECRET"}}},
     {"address": "module.checkout.module.handler.aws_lambda_function.run", "mode": "managed", "type": "aws_lambda_function", "name": "run", "deposed": "deadbeef", "change": {"actions": ["delete"]}},
-    {"address": "module.workers[\"east\"].aws_sqs_queue.incoming", "mode": "managed", "type": "aws_sqs_queue", "name": "incoming", "change": {"actions": ["delete", "create"]}}
+    {"address": "module.workers[\"east\"].aws_sqs_queue.incoming", "mode": "managed", "type": "aws_sqs_queue", "name": "incoming", "action_reason": "replace_by_request", "change": {"actions": ["delete", "create"]}}
   ],
   "configuration": {
     "root_module": {

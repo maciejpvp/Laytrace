@@ -24,6 +24,14 @@ func TestPreviewSelectedTargetsTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cdkFixture, err := os.ReadFile("../../testdata/cdk/change-set-preflight.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	awsFixture, err := os.ReadFile("../../testdata/cdk/describe-stacks.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
 	t.Chdir(root)
 	t.Setenv("PATH", root)
@@ -38,8 +46,13 @@ func TestPreviewSelectedTargetsTogether(t *testing.T) {
 		}
 	}
 	write("infra/cdk app/cdk.json", "{}")
+	if err := os.WriteFile(filepath.Join(root, "aws"), awsFixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
 	write("infra/cdk app/node_modules/.bin/cdk", `#!/bin/sh
-[ -f cdk.json ] || exit 7
+set -eu
+`+string(cdkFixture)+`[ -f cdk.json ] && [ "$4" = "--method=change-set" ] || exit 7
 out="${10}"
 printf '%s' '{"artifacts":{"Main":{"type":"aws:cloudformation:stack","properties":{"templateFile":"Main.json"}}}}' > "$out/manifest.json"
 printf '%s' '{"Resources":{"Queue":{"Type":"AWS::SQS::Queue"},"Topic":{"Type":"AWS::SNS::Topic","DependsOn":"Queue"}}}' > "$out/Main.json"
@@ -68,6 +81,7 @@ printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::base::pulumi:pulumi
 		"aws-cdk":   {Adapter: adapter.New(awscdk.Adapter{})},
 	})
 	args := []string{"preview", "--no-open", "--graph-output=graph.json",
+		"--cdk-diff-method=change-set",
 		"--project", "example/base/dev=infra/base", "--target", "aws-cdk=infra/cdk app",
 		"--target", "terraform=infra/network", "--target", "terraform=infra/network-copy",
 	}
@@ -79,12 +93,21 @@ printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::base::pulumi:pulumi
 		t.Fatal(err)
 	}
 	g, err := graph.ReadJSON(bytes.NewReader(graphJSON))
-	if err != nil || g.PreviewProvider != "mixed" {
+	if err != nil || g.PreviewProvider != "mixed" || g.CDKDiffMethod != "change-set" {
 		t.Fatalf("invalid mixed graph: %v", err)
 	}
 	groups := map[string]int{}
 	for _, node := range g.Nodes {
 		groups[node.Stack]++
+	}
+	result, err := g.Query(graph.QueryOptions{Change: graph.Replace})
+	if err != nil || result.Total != 4 || !strings.Contains(result.Coverage, "CloudFormation change set") {
+		t.Fatalf("unexpected mixed replacement coverage: %+v, %v", result, err)
+	}
+	for _, node := range result.Resources {
+		if node.ReplacementOrder == "" {
+			t.Fatalf("mixed preview lost replacement order: %+v", node)
+		}
 	}
 	if groups["Pulumi / base/dev"] != 1 || groups["infra/cdk app (aws-cdk) / Main"] != 2 ||
 		groups["infra/network (terraform)"] == 0 || groups["infra/network-copy (terraform)"] != groups["infra/network (terraform)"] {
