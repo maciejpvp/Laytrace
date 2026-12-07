@@ -53,10 +53,16 @@ test "$1 $2 $3 $5 $6 $7 $8 $9" = "diff ** --no-lookups --strict --no-quiet --no-
 if [ "${TEST_CDK_METHOD:-template}" = change-set ]; then
 	test "$#" = 13
 	test "$4 ${12} ${13}" = "--method=change-set --app ${10}"
+	test "${CDK_TEMPLATE+x}" = ""
 	case "${11}" in --change-set-name=laytrace-diff-?*) ;; *) exit 5 ;; esac
 else
 	test "$#" = 10
-	test "$4" = --no-change-set
+	if [ "${TEST_CDK_LEGACY:-}" = 1 ]; then
+		test "$4" = --no-change-set
+		test "${CDK_METHOD+x}" = ""
+	else
+		test "$4" = --method=template
+	fi
 fi
 case "${TEST_CDK_DIFF:-}" in
 	failure) echo CANARY_SECRET >&2; exit 1 ;;
@@ -137,10 +143,17 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		}
 		return report, g
 	}
+	t.Setenv("CDK_METHOD", "change-set")
 	_, fresh := run()
 	if fresh.CDKDiffMethod != "template" {
 		t.Fatalf("default CDK diff method = %q", fresh.CDKDiffMethod)
 	}
+	t.Setenv("TEST_CDK_LEGACY", "1")
+	_, legacy := run()
+	if !reflect.DeepEqual(fresh, legacy) {
+		t.Fatal("legacy CDK template graph differs from modern CDK")
+	}
+	t.Setenv("TEST_CDK_LEGACY", "")
 	for _, test := range []struct {
 		flags []string
 		kind  string
@@ -243,6 +256,7 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		}
 	}
 	t.Setenv("TEST_CDK_METHOD", "change-set")
+	t.Setenv("CDK_TEMPLATE", "local-template.json")
 	t.Setenv("TEST_CDK_DIFF", "denied")
 	changeSetArgs := append(append([]string{}, args...), "--cdk-diff-method=change-set")
 	for _, check := range []struct{ env, value, message string }{
@@ -268,8 +282,16 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 			t.Fatalf("failed change set replaced %s: %v", path, err)
 		}
 	}
-	t.Setenv("TEST_CDK_METHOD", "template")
 	t.Setenv("TEST_CDK_DIFF", "costs")
+	logs.Reset()
+	if cli.Run(changeSetArgs) != 0 {
+		t.Fatal(logs.String())
+	}
+	changeSetGraph, err := os.ReadFile("preview.json")
+	if err != nil || !bytes.Contains(changeSetGraph, []byte(`"cdkDiffMethod": "change-set"`)) {
+		t.Fatalf("change set graph missing method: %s (%v)", changeSetGraph, err)
+	}
+	t.Setenv("TEST_CDK_METHOD", "template")
 	t.Setenv("PATH", "")
 	logs.Reset()
 	if cli.Run([]string{"preview", "--provider=aws-cdk", "--costs", "--no-open", "--output", "cost-preview.html"}) != 0 {

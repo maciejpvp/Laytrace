@@ -25,6 +25,16 @@ type resource struct {
 	RetainOnDelete       bool                       `json:"retainOnDelete"`
 	Inputs               map[string]json.RawMessage `json:"inputs"`
 	Outputs              map[string]json.RawMessage `json:"outputs"`
+	previous             bool
+}
+
+const previousInstanceSuffix = " (previous instance)"
+
+func (r resource) identity() string {
+	if r.previous {
+		return r.URN + "\x00" + r.ID
+	}
+	return r.URN
 }
 
 type resourceState struct {
@@ -159,7 +169,7 @@ func (b *graphBuilder) readSource(source Source) error {
 			return errors.New("unsupported Pulumi export version; expected version 3")
 		}
 		for _, res := range doc.Deployment.Resources {
-			if err := b.addNode(res, "", stack, &root, false); err != nil {
+			if err := b.addNode(res, "", stack, &root); err != nil {
 				return err
 			}
 			b.resources = append(b.resources, resourceState{res, ""})
@@ -181,23 +191,22 @@ func (b *graphBuilder) readSource(source Source) error {
 	return nil
 }
 
-func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack string, root *string, previous bool) error {
+func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack string, root *string) error {
 	parts := strings.Split(res.URN, "::")
 	if len(parts) != 4 || !strings.HasPrefix(parts[0], "urn:pulumi:") || parts[1] == "" || parts[2] == "" || parts[3] == "" || res.Type == "" {
 		return errors.New("invalid Pulumi resource identity")
 	}
-	if _, seen := b.nodeIDs[res.URN]; seen && !previous {
+	identity := res.identity()
+	if _, seen := b.nodeIDs[identity]; seen {
 		return errors.New("duplicate Pulumi resource")
 	}
 	stack := parts[1] + "/" + strings.TrimPrefix(parts[0], "urn:pulumi:")
 	if expectedStack != "" && expectedStack != stack {
 		return errors.New("input stack identity does not match resource URN")
 	}
-	if !previous {
-		b.nodeIDs[res.URN] = ""
-	}
+	b.nodeIDs[identity] = ""
 	isStackRoot := res.Type == "pulumi:pulumi:Stack"
-	if isStackRoot && previous {
+	if isStackRoot && res.previous {
 		return errors.New("invalid Pulumi stack root deletion")
 	}
 	if isStackRoot {
@@ -212,14 +221,12 @@ func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack 
 	if strings.HasPrefix(res.Type, "pulumi:providers:") {
 		return nil
 	}
-	nodeID := id(res.URN)
+	nodeID := id(identity)
 	name := parts[3]
-	if previous {
-		nodeID = id(res.URN + "\x00" + res.ID)
-		name += " (previous instance)"
-	} else {
-		b.nodeIDs[res.URN] = nodeID
+	if res.previous {
+		name += previousInstanceSuffix
 	}
+	b.nodeIDs[identity] = nodeID
 	provider, path, _ := strings.Cut(res.Type, ":")
 	service := ""
 	if provider == "aws" {
@@ -248,9 +255,12 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 				return errors.New("invalid Pulumi deletion of a replaced resource")
 			}
 			if !s.Old.RetainOnDelete && !replacements[s.oldIdentity()].logical {
-				if err := b.addNode(*s.Old, graph.Delete, stack, root, true); err != nil {
+				previous := *s.Old
+				previous.previous = true
+				if err := b.addNode(previous, graph.Delete, stack, root); err != nil {
 					return err
 				}
+				b.resources = append(b.resources, resourceState{previous, "before"})
 			}
 			continue
 		}
@@ -268,7 +278,7 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 			res = s.Old
 		}
 		nodeCount := len(b.graph.Nodes)
-		if err := b.addNode(*res, change, stack, root, false); err != nil {
+		if err := b.addNode(*res, change, stack, root); err != nil {
 			return err
 		}
 		if change == graph.Replace && len(b.graph.Nodes) > nodeCount {
@@ -362,23 +372,24 @@ func stackReferenceTarget(r resource) (name, property string) {
 
 func (b *graphBuilder) linkResource(entry resourceState) {
 	r := entry.res
-	if b.nodeIDs[r.URN] == "" {
+	identity := r.identity()
+	if b.nodeIDs[identity] == "" {
 		return
 	}
 	if b.multi && r.Type == stackReferenceType {
 		target, property := stackReferenceTarget(r)
 		root := b.roots[target]
-		b.link(r.URN, root, graph.DependsOn, entry.state, graph.Evidence{Source: "stackReference", Property: property})
+		b.link(identity, root, graph.DependsOn, entry.state, graph.Evidence{Source: "stackReference", Property: property})
 	}
 	if r.Parent != "" {
-		b.link(r.Parent, r.URN, graph.Contains, entry.state, graph.Evidence{Source: "parent"})
+		b.link(r.Parent, identity, graph.Contains, entry.state, graph.Evidence{Source: "parent"})
 	}
 	for _, dep := range r.Dependencies {
-		b.link(r.URN, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "dependencies"})
+		b.link(identity, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "dependencies"})
 	}
 	for property, deps := range r.PropertyDependencies {
 		for _, dep := range deps {
-			b.link(r.URN, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "propertyDependencies", Property: property})
+			b.link(identity, dep, graph.DependsOn, entry.state, graph.Evidence{Source: "propertyDependencies", Property: property})
 		}
 	}
 }

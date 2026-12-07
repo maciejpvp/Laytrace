@@ -1,7 +1,6 @@
 if [ "$2" = --help ]; then
-	printf '%s\n' '--method, -m'
 	if [ "${TEST_CDK_LEGACY:-}" != 1 ]; then
-		printf '%s\n' '--change-set-name'
+		printf '%s\n' '--method, -m' '--change-set-name'
 	fi
 	exit
 fi

@@ -77,7 +77,7 @@ if (args[0] !== 'synth') {
   if (args.includes('--method=change-set')) {
     assert.equal(args[args.indexOf('--app') + 1], out);
   } else {
-    assert.ok(args.includes('--no-change-set'));
+    assert.ok(args.includes('--method=template'));
   }
   console.log('Stack Example\nResources\n[+] AWS::SQS::Queue Queue');
 }

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"laytrace/internal/adapter"
@@ -59,11 +60,28 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	if method == "" {
 		method = "template"
 	}
-	args := []string{"diff", "**", "--no-lookups", "--no-change-set",
+	help, err := cdkCommand(ctx, a.directory, "diff", "--help")
+	if err != nil {
+		return graph.Graph{}, err
+	}
+	help.Dir = a.directory
+	helpOutput, helpErr := help.CombinedOutput()
+	if ctx.Err() != nil {
+		return graph.Graph{}, ctx.Err()
+	}
+	templateFlag := "--no-change-set"
+	supportsMethod := helpErr == nil && diffHelpHasOption(string(helpOutput), "--method")
+	if supportsMethod {
+		templateFlag = "--method=template"
+	}
+	args := []string{"diff", "**", "--no-lookups", templateFlag,
 		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir}
 	var changeSetName string
 	commandContext := ctx
 	if method == "change-set" {
+		if !supportsMethod || !diffHelpHasOption(string(helpOutput), "--change-set-name") {
+			return graph.Graph{}, errors.New("upgrade the AWS CDK CLI to a version that supports cdk diff --method=change-set and --change-set-name")
+		}
 		if err := a.prepareChangeSet(ctx, assemblyDir); err != nil {
 			return graph.Graph{}, err
 		}
@@ -77,6 +95,11 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		return graph.Graph{}, err
 	}
 	cmd.Dir = a.directory
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		key, _, _ := strings.Cut(entry, "=")
+		return (!supportsMethod && strings.EqualFold(key, "CDK_METHOD")) ||
+			(method == "change-set" && strings.EqualFold(key, "CDK_TEMPLATE"))
+	})
 	adapter.Advance(advance)
 	// CDK and project diagnostics may contain secrets.
 	var diff []byte
@@ -90,7 +113,7 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		if changeSetName != "" && (hint == "" || strings.Contains(hint, "identity")) {
 			hint = "Check that the CDK deploy role can create and delete CloudFormation change sets."
 		}
-		retry := "Run cdk diff \"**\" --no-lookups --no-change-set in the project folder to check the provider diagnostics."
+		retry := "Run cdk diff \"**\" --no-lookups " + templateFlag + " in the project folder to check the provider diagnostics."
 		if changeSetName != "" && ctx.Err() != nil {
 			retry = "The report was not saved."
 		}
@@ -124,7 +147,7 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	}
 	g.CDKDiffMethod = method
 	if err := applyDiff(&g, sources, string(diff)); err != nil {
-		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups --no-change-set to check diagnostics", err)
+		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups %s to check diagnostics", err, templateFlag)
 	}
 	if inventory != nil {
 		adapter.Advance(advance)
@@ -145,6 +168,16 @@ func awsHint(diagnostics string) string {
 	default:
 		return ""
 	}
+}
+
+func diffHelpHasOption(help, option string) bool {
+	for line := range strings.SplitSeq(help, "\n") {
+		suffix, found := strings.CutPrefix(strings.TrimSpace(line), option)
+		if found && (suffix == "" || strings.ContainsRune(", \t", rune(suffix[0]))) {
+			return true
+		}
+	}
+	return false
 }
 
 func cdkCommand(ctx context.Context, directory string, args ...string) (*exec.Cmd, error) {

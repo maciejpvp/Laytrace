@@ -12,19 +12,6 @@ import (
 )
 
 func (a Adapter) prepareChangeSet(ctx context.Context, assemblyDir string) error {
-	help, err := cdkCommand(ctx, a.directory, "diff", "--help")
-	if err != nil {
-		return err
-	}
-	help.Dir = a.directory
-	output, err := help.CombinedOutput()
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	if err != nil || !strings.Contains(string(output), "--method") || !strings.Contains(string(output), "--change-set-name") {
-		return errors.New("upgrade the AWS CDK CLI to a version that supports cdk diff --method=change-set and --change-set-name")
-	}
-
 	synth, err := cdkCommand(ctx, a.directory, "synth", "**", "--no-lookups", "--quiet", "--output", assemblyDir)
 	if err != nil {
 		return err

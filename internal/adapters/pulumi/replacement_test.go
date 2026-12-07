@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
 
@@ -85,21 +86,65 @@ func TestLogicalReplacementPaths(t *testing.T) {
 
 func TestPreviewShowsPendingDeletionAlongsideCurrentResource(t *testing.T) {
 	const preview = `{"steps":[
-		{"op":"same","urn":"urn:pulumi:dev::example::pkg:index:Thing::thing",
-		 "oldState":{"urn":"urn:pulumi:dev::example::pkg:index:Thing::thing","type":"pkg:index:Thing","id":"current"}},
-		{"op":"delete-replaced","urn":"urn:pulumi:dev::example::pkg:index:Thing::thing",
-		 "oldState":{"urn":"urn:pulumi:dev::example::pkg:index:Thing::thing","type":"pkg:index:Thing","id":"previous"}}
+		{"op":"same","urn":"urn:pulumi:dev::example::pkg:index:Component::parent",
+		 "oldState":{"urn":"urn:pulumi:dev::example::pkg:index:Component::parent","type":"pkg:index:Component"}},
+		{"op":"same","urn":"urn:pulumi:dev::example::pkg:index:Component::dependency",
+		 "oldState":{"urn":"urn:pulumi:dev::example::pkg:index:Component::dependency","type":"pkg:index:Component"}},
+		{"op":"same","urn":"urn:pulumi:dev::example::pulumi:providers:aws::default",
+		 "oldState":{"urn":"urn:pulumi:dev::example::pulumi:providers:aws::default","type":"pulumi:providers:aws",
+		 "id":"current-provider","inputs":{"region":"eu-west-1"}}},
+		{"op":"delete-replaced","urn":"urn:pulumi:dev::example::pulumi:providers:aws::default",
+		 "oldState":{"urn":"urn:pulumi:dev::example::pulumi:providers:aws::default","type":"pulumi:providers:aws",
+		 "id":"previous-provider","inputs":{"region":"eu-central-1"}}},
+		{"op":"same","urn":"urn:pulumi:dev::example::aws:ebs/volume:Volume::volume",
+		 "oldState":{"urn":"urn:pulumi:dev::example::aws:ebs/volume:Volume::volume","type":"aws:ebs/volume:Volume",
+		 "id":"current","inputs":{"size":20},"provider":"urn:pulumi:dev::example::pulumi:providers:aws::default::current-provider"}},
+		{"op":"delete-replaced","urn":"urn:pulumi:dev::example::aws:ebs/volume:Volume::volume",
+		 "oldState":{"urn":"urn:pulumi:dev::example::aws:ebs/volume:Volume::volume","type":"aws:ebs/volume:Volume",
+		 "id":"previous","inputs":{"size":100},"provider":"urn:pulumi:dev::example::pulumi:providers:aws::default::previous-provider",
+		 "parent":"urn:pulumi:dev::example::pkg:index:Component::parent",
+		 "dependencies":["urn:pulumi:dev::example::pkg:index:Component::dependency"]}}
 	]}`
-	g, err := Read(strings.NewReader(preview))
+	var inventory cost.Inventory
+	g, err := readSources(&inventory, Source{Reader: strings.NewReader(preview)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := make(map[string]graph.Change)
+	nodes := make(map[string]graph.Node)
 	for _, node := range g.Nodes {
-		got[node.Name] = node.Change
+		nodes[node.Name] = node
 	}
-	want := map[string]graph.Change{"thing": graph.Unchanged, "thing (previous instance)": graph.Delete}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("changes = %v, want %v", got, want)
+	current, previous := nodes["volume"], nodes["volume (previous instance)"]
+	if current.Change != graph.Unchanged || previous.Change != graph.Delete || current.ID == previous.ID {
+		t.Fatalf("expected separate current and previous nodes: %+v %+v", current, previous)
+	}
+	wantEdges := map[graph.Kind][2]string{
+		graph.Contains:  {nodes["parent"].ID, previous.ID},
+		graph.DependsOn: {previous.ID, nodes["dependency"].ID},
+	}
+	for _, edge := range g.Edges {
+		if edge.State != "before" || wantEdges[edge.Kind] != [2]string{edge.From, edge.To} {
+			t.Fatalf("unexpected edge: %+v", edge)
+		}
+		delete(wantEdges, edge.Kind)
+	}
+	if len(wantEdges) != 0 {
+		t.Fatalf("missing previous-instance edges: %v", wantEdges)
+	}
+	type volumeCost struct {
+		size   any
+		region string
+	}
+	before := make(map[string]volumeCost)
+	for _, res := range inventory.Before {
+		before[res.ID] = volumeCost{res.Properties["size"], res.Region}
+	}
+	if !reflect.DeepEqual(before, map[string]volumeCost{
+		current.ID: {float64(20), "eu-west-1"}, previous.ID: {float64(100), "eu-central-1"},
+	}) {
+		t.Fatalf("unexpected volumes in before inventory: %v", before)
+	}
+	if len(inventory.After) != 1 || inventory.After[0].ID != current.ID || inventory.After[0].Properties["size"] != float64(20) {
+		t.Fatalf("unexpected volumes in after inventory: %+v", inventory.After)
 	}
 }
