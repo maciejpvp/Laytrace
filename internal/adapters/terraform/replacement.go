@@ -36,6 +36,8 @@ func (entry resourceChange) describeReplacement(node *graph.Node) {
 			node.ReplacementReason = graph.ReplacementTainted
 		case "replace_by_request":
 			node.ReplacementReason = graph.ReplacementRequested
+		case "replace_by_triggers":
+			node.ReplacementReason = graph.ReplacementTriggered
 		}
 	}
 }

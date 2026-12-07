@@ -28,6 +28,7 @@ type ReplacementReason string
 const (
 	ReplacementTainted   ReplacementReason = "tainted"
 	ReplacementRequested ReplacementReason = "requested"
+	ReplacementTriggered ReplacementReason = "triggered"
 )
 
 type Kind string
@@ -140,7 +141,7 @@ func (g Graph) Validate() error {
 			return errors.New("invalid replacement order")
 		}
 		switch n.ReplacementReason {
-		case "", ReplacementTainted, ReplacementRequested:
+		case "", ReplacementTainted, ReplacementRequested, ReplacementTriggered:
 		default:
 			return errors.New("invalid replacement reason")
 		}

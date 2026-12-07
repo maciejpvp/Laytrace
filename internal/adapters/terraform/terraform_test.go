@@ -88,6 +88,26 @@ func TestPlanGraph(t *testing.T) {
 	}
 }
 
+func TestReplacementTriggeredByAnotherResource(t *testing.T) {
+	const plan = `{
+		"format_version":"1.2",
+		"planned_values":{},
+		"configuration":{"root_module":{}},
+		"resource_changes":[{
+			"address":"terraform_data.service",
+			"mode":"managed",
+			"type":"terraform_data",
+			"name":"service",
+			"action_reason":"replace_by_triggers",
+			"change":{"actions":["delete","create"]}
+		}]
+	}`
+	g, err := read(strings.NewReader(plan), nil)
+	if err != nil || len(g.Nodes) != 1 || g.Nodes[0].ReplacementReason != graph.ReplacementTriggered {
+		t.Fatalf("expected a lifecycle-triggered replacement: %+v, %v", g, err)
+	}
+}
+
 func TestPlanInput(t *testing.T) {
 	const empty = `{"format_version":"1.20","planned_values":{},"configuration":{"root_module":{}}}`
 	g, err := read(strings.NewReader(empty), nil)

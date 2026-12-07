@@ -3,13 +3,95 @@
 package awscdk
 
 import (
+	"bufio"
 	"context"
+	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestChangeSetCleanupDeadlineStopsChild(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	if err := reader.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		_ = writer.Close()
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", `
+		(while [ ! -f release ]; do sleep 0.01; done) &
+		printf 'ready\n' >&3
+		wait
+	`)
+	cmd.Dir = t.TempDir()
+	cmd.ExtraFiles = []*os.File{writer}
+	cmd.WaitDelay = time.Second
+	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(cmd.Dir, "release"), nil, 0600) })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := runChangeSetCommand(ctx, cmd, 50*time.Millisecond)
+		_ = writer.Close()
+		done <- err
+	}()
+	status := bufio.NewReader(reader)
+	if line, err := status.ReadString('\n'); err != nil || line != "ready\n" {
+		t.Fatalf("CDK subprocess did not start: %q, %v", line, err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation at cleanup deadline, got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("CDK command did not stop at cleanup deadline")
+	}
+	if _, err := status.ReadByte(); err != io.EOF {
+		t.Fatalf("CDK's child still holds the pipe open: %v", err)
+	}
+}
+
+func TestFailedChangeSetCommandStopsChild(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+
+	cmd := exec.Command("/bin/sh", "-c", `
+		(while [ ! -f release ]; do sleep 0.01; done) &
+		exit 7
+	`)
+	cmd.Dir = t.TempDir()
+	cmd.ExtraFiles = []*os.File{writer}
+	cmd.WaitDelay = 50 * time.Millisecond
+	t.Cleanup(func() { _ = os.WriteFile(filepath.Join(cmd.Dir, "release"), nil, 0600) })
+
+	_, err = runChangeSetCommand(t.Context(), cmd, changeSetCleanupGrace)
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("expected CDK exit status 7, got %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reader.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatalf("CDK's child still holds the pipe open: %v", err)
+	}
+}
 
 func TestCanceledChangeSetPreviewWaitsForCleanup(t *testing.T) {
 	project := t.TempDir()

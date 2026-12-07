@@ -13,7 +13,7 @@ export type Resource = {
   change?: Change
   replacementOrder?: ReplacementOrder
   replacementPaths?: string[]
-  replacementReason?: 'tainted' | 'requested'
+  replacementReason?: 'tainted' | 'requested' | 'triggered'
   stack?: string
   stackRoot?: boolean
 }

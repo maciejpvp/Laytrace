@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
 	"laytrace/internal/adapter"
 	"laytrace/internal/cost"
@@ -63,28 +62,29 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	args := []string{"diff", "**", "--no-lookups", "--method=" + method,
 		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir}
 	var changeSetName string
+	commandContext := ctx
 	if method == "change-set" {
 		changeSetName = "laytrace-diff-" + rand.Text()
 		args = append(args, "--change-set-name="+changeSetName)
+		commandContext = context.WithoutCancel(ctx)
 	}
-	cmd, err := cdkCommand(ctx, a.directory, args...)
+	cmd, err := cdkCommand(commandContext, a.directory, args...)
 	if err != nil {
 		return graph.Graph{}, err
 	}
 	cmd.Dir = a.directory
-	if changeSetName != "" {
-		// Give CDK's CloudFormation cleanup time to finish after cancellation.
-		isolateChangeSetCommand(cmd)
-		cmd.Cancel = nil
-		cmd.WaitDelay = 2 * time.Minute
-	}
 	adapter.Advance(advance)
 	// CDK and project diagnostics may contain secrets.
-	diff, err := cmd.CombinedOutput()
+	var diff []byte
+	if changeSetName == "" {
+		diff, err = cmd.CombinedOutput()
+	} else {
+		diff, err = runChangeSetCommand(ctx, cmd, changeSetCleanupGrace)
+	}
 	if err != nil || ctx.Err() != nil {
 		hint := awsHint(string(diff))
 		if changeSetName != "" && (hint == "" || strings.Contains(hint, "identity")) {
-			hint = "Check that the CDK deploy role can create and clean up a CloudFormation change set."
+			hint = "Check that the CDK deploy role can create and delete CloudFormation change sets and delete temporary stacks for new deployments."
 		}
 		retry := fmt.Sprintf("Run cdk diff \"**\" --no-lookups --method=%s in the project folder to check the provider diagnostics.", method)
 		if changeSetName != "" && ctx.Err() != nil {

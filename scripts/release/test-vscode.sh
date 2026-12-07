@@ -61,7 +61,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 assert.equal(process.argv[2], 'diff');
-const out = process.argv.at(-1);
+const outputFlag = process.argv.indexOf('--output');
+assert.ok(outputFlag >= 0);
+const out = process.argv[outputFlag + 1];
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ artifacts: {
   Example: { type: 'aws:cloudformation:stack', properties: { templateFile: 'Example.template.json' } },
 } }));
@@ -72,5 +74,7 @@ JS
     cd "$work/CDK project"
     "$executable" preview --provider=aws-cdk --no-open
     grep -Fq 'AWS::SQS::Queue' laytrace.html
+    "$executable" preview --provider=aws-cdk --cdk-diff-method=change-set --no-open --output change-set.html
+    grep -Fq '"cdkDiffMethod":"change-set"' change-set.html
   )
 fi

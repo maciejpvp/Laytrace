@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"syscall"
 
 	"laytrace/internal/adapter"
 	"laytrace/internal/app"
@@ -65,7 +66,7 @@ func (c *CLI) preview(args []string) error {
 		}
 		targets = append(targets, app.PreviewTarget{Provider: provider, Directory: directory})
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	report, err := c.app.Preview(ctx, app.ReportOptions{
 		Provider: *providerName, Projects: projects, Targets: targets, Output: *output, Sidecars: *sidecars, Costs: *costs,

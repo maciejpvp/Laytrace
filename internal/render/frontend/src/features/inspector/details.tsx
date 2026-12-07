@@ -16,6 +16,12 @@ import { describeEdges, describeResource, inspectorServiceIconSrc } from './desc
 import { type Endpoint, groupBySharedEndpoint, groupDependenciesByService } from './relation-groups'
 import type { OpenResource } from './use-inspector'
 
+const replacementReasonLabels = {
+  tainted: 'Resource was tainted',
+  requested: 'Replacement was requested',
+  triggered: 'Triggered by a change to another resource',
+}
+
 const styles = {
   metadata: '[&>dl>div]:grid-cols-[auto_minmax(0,1fr)]',
   dependencyTitle: 'flex min-w-0 items-center gap-1.5 [&_img]:size-4 [&_.service-icon]:size-4',
@@ -37,7 +43,7 @@ export function ResourceDetails({ icons, ...props }: ResourceDetailsOptions & { 
   const { rows, technical, resourceGroup, relations, toRow } = describeResource(props)
   const { replacementOrder, replacementPaths, replacementReason } = props.item.node ?? {}
   if (replacementOrder) rows.push(['Replacement order', replacementOrderLabels[replacementOrder]])
-  if (replacementReason) rows.push(['Replacement reason', replacementReason === 'tainted' ? 'Resource was tainted' : 'Replacement was requested'])
+  if (replacementReason) rows.push(['Replacement reason', replacementReasonLabels[replacementReason]])
   const renderRows = (edges: GraphEdge[], shared?: Endpoint) => (
     <RelationRows edges={edges} byId={byId} icons={icons} shared={shared} toRow={toRow} />
   )
