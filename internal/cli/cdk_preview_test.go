@@ -34,15 +34,29 @@ func TestCDKPreview(t *testing.T) {
 	}
 	const projectConfig = `{"app":"test-cdk-app"}`
 	write(filepath.Join(project, "cdk.json"), projectConfig)
+	cdkFixture, err := os.ReadFile("../../testdata/cdk/change-set-preflight.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	awsFixture, err := os.ReadFile("../../testdata/cdk/describe-stacks.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "aws"), awsFixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", project+string(os.PathListSeparator)+os.Getenv("PATH"))
 	write(filepath.Join(bin, "cdk"), `#!/bin/sh
 set -eu
-test -f cdk.json
-test "$1 $2 $3 $4 $5 $6 $7 $8 $9" = "diff ** --no-lookups --method=${TEST_CDK_METHOD:-template} --strict --no-quiet --no-fail --no-security-only --output"
+`+string(cdkFixture)+`test -f cdk.json
+test "$1 $2 $3 $5 $6 $7 $8 $9" = "diff ** --no-lookups --strict --no-quiet --no-fail --no-security-only --output"
 if [ "${TEST_CDK_METHOD:-template}" = change-set ]; then
-	test "$#" = 11
+	test "$#" = 13
+	test "$4 ${12} ${13}" = "--method=change-set --app ${10}"
 	case "${11}" in --change-set-name=laytrace-diff-?*) ;; *) exit 5 ;; esac
 else
 	test "$#" = 10
+	test "$4" = --no-change-set
 fi
 case "${TEST_CDK_DIFF:-}" in
 	failure) echo CANARY_SECRET >&2; exit 1 ;;
@@ -83,7 +97,7 @@ printf 'Stack Empty\nThere were no differences\n\n'
 printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResources\n\033[32m[+]\033[39m AWS::S3::Bucket Bucket\n'
 `)
 	t.Setenv("TMPDIR", scratch)
-	t.Setenv("PATH", "")
+	t.Setenv("PATH", project)
 	t.Chdir(project)
 	var logs bytes.Buffer
 	cli := newTestCLI(&logs, &logs, map[string]app.Provider{"aws-cdk": {Adapter: adapter.New(awscdk.Adapter{})}})
@@ -231,6 +245,18 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 	t.Setenv("TEST_CDK_METHOD", "change-set")
 	t.Setenv("TEST_CDK_DIFF", "denied")
 	changeSetArgs := append(append([]string{}, args...), "--cdk-diff-method=change-set")
+	for _, check := range []struct{ env, value, message string }{
+		{"TEST_CDK_LEGACY", "1", "upgrade the AWS CDK CLI"},
+		{"TEST_CDK_STACK_STATUS", "REVIEW_IN_PROGRESS", "stable deployed state"},
+	} {
+		t.Setenv(check.env, check.value)
+		logs.Reset()
+		if cli.Run(changeSetArgs) == 0 || !strings.Contains(logs.String(), check.message) ||
+			strings.Contains(logs.String(), "Check for change set") {
+			t.Fatalf("unsafe change-set preflight: %s", logs.String())
+		}
+		t.Setenv(check.env, "")
+	}
 	logs.Reset()
 	if cli.Run(changeSetArgs) == 0 || !strings.Contains(logs.String(), "CDK deploy role") ||
 		!strings.Contains(logs.String(), "Check for change set laytrace-diff-") || strings.Contains(logs.String(), "CANARY_SECRET") {
@@ -244,6 +270,7 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 	}
 	t.Setenv("TEST_CDK_METHOD", "template")
 	t.Setenv("TEST_CDK_DIFF", "costs")
+	t.Setenv("PATH", "")
 	logs.Reset()
 	if cli.Run([]string{"preview", "--provider=aws-cdk", "--costs", "--no-open", "--output", "cost-preview.html"}) != 0 {
 		t.Fatal(logs.String())

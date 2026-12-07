@@ -7,16 +7,19 @@ import (
 	"strings"
 )
 
-const maxQueryGraphBytes = 32 << 20
+// MaxJSONBytes bounds both saved graph JSON and query input.
+const MaxJSONBytes = 32 << 20
+
+var ErrJSONSize = errors.New("graph file exceeds 32 MiB")
 
 // ReadJSON reads a normalized Laytrace graph, validates it, and sorts its results.
 func ReadJSON(r io.Reader) (Graph, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxQueryGraphBytes+1))
+	data, err := io.ReadAll(io.LimitReader(r, MaxJSONBytes+1))
 	if err != nil {
 		return Graph{}, errors.New("cannot read graph file")
 	}
-	if len(data) > maxQueryGraphBytes {
-		return Graph{}, errors.New("graph file exceeds 32 MiB")
+	if len(data) > MaxJSONBytes {
+		return Graph{}, ErrJSONSize
 	}
 	var g Graph
 	if err := json.Unmarshal(data, &g); err != nil {

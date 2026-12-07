@@ -159,7 +159,7 @@ func (b *graphBuilder) readSource(source Source) error {
 			return errors.New("unsupported Pulumi export version; expected version 3")
 		}
 		for _, res := range doc.Deployment.Resources {
-			if err := b.addNode(res, "", stack, &root); err != nil {
+			if err := b.addNode(res, "", stack, &root, false); err != nil {
 				return err
 			}
 			b.resources = append(b.resources, resourceState{res, ""})
@@ -181,20 +181,25 @@ func (b *graphBuilder) readSource(source Source) error {
 	return nil
 }
 
-func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack string, root *string) error {
+func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack string, root *string, previous bool) error {
 	parts := strings.Split(res.URN, "::")
 	if len(parts) != 4 || !strings.HasPrefix(parts[0], "urn:pulumi:") || parts[1] == "" || parts[2] == "" || parts[3] == "" || res.Type == "" {
 		return errors.New("invalid Pulumi resource identity")
 	}
-	if _, seen := b.nodeIDs[res.URN]; seen {
+	if _, seen := b.nodeIDs[res.URN]; seen && !previous {
 		return errors.New("duplicate Pulumi resource")
 	}
 	stack := parts[1] + "/" + strings.TrimPrefix(parts[0], "urn:pulumi:")
 	if expectedStack != "" && expectedStack != stack {
 		return errors.New("input stack identity does not match resource URN")
 	}
-	b.nodeIDs[res.URN] = ""
+	if !previous {
+		b.nodeIDs[res.URN] = ""
+	}
 	isStackRoot := res.Type == "pulumi:pulumi:Stack"
+	if isStackRoot && previous {
+		return errors.New("invalid Pulumi stack root deletion")
+	}
 	if isStackRoot {
 		if *root != "" {
 			return errors.New("multiple stack roots in one input")
@@ -208,14 +213,20 @@ func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack 
 		return nil
 	}
 	nodeID := id(res.URN)
-	b.nodeIDs[res.URN] = nodeID
+	name := parts[3]
+	if previous {
+		nodeID = id(res.URN + "\x00" + res.ID)
+		name += " (previous instance)"
+	} else {
+		b.nodeIDs[res.URN] = nodeID
+	}
 	provider, path, _ := strings.Cut(res.Type, ":")
 	service := ""
 	if provider == "aws" {
 		service = awsService(path)
 	}
 	b.graph.Nodes = append(b.graph.Nodes, graph.Node{
-		ID: nodeID, Name: parts[3], Type: res.Type, Provider: provider, Service: service,
+		ID: nodeID, Name: name, Type: res.Type, Provider: provider, Service: service,
 		Change: change, Stack: stack, StackRoot: isStackRoot,
 	})
 	return nil
@@ -230,7 +241,17 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 	replacements := replacementSteps(steps)
 	for i, s := range steps {
 		switch s.Op {
-		case "refresh", "create-replacement", "delete-replaced", "discard-replaced", "remove-pending-replace", "import-replacement":
+		case "refresh", "create-replacement", "discard-replaced", "remove-pending-replace", "import-replacement":
+			continue
+		case "delete-replaced":
+			if s.Old == nil || s.Old.URN != s.URN {
+				return errors.New("invalid Pulumi deletion of a replaced resource")
+			}
+			if !s.Old.RetainOnDelete && !replacements[s.oldIdentity()].logical {
+				if err := b.addNode(*s.Old, graph.Delete, stack, root, true); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		// With --show-reads, external resources also appear in the preview. Keep
@@ -247,12 +268,12 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 			res = s.Old
 		}
 		nodeCount := len(b.graph.Nodes)
-		if err := b.addNode(*res, change, stack, root); err != nil {
+		if err := b.addNode(*res, change, stack, root, false); err != nil {
 			return err
 		}
 		if change == graph.Replace && len(b.graph.Nodes) > nodeCount {
 			node := &b.graph.Nodes[nodeCount]
-			node.ReplacementOrder = replacements[s.URN].order(i, s.Old)
+			node.ReplacementOrder = replacements[s.oldIdentity()].order(i)
 			node.ReplacementPaths = s.replacementPaths()
 		}
 		if s.Old != nil {

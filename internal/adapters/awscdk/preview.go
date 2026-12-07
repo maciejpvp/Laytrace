@@ -59,13 +59,17 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	if method == "" {
 		method = "template"
 	}
-	args := []string{"diff", "**", "--no-lookups", "--method=" + method,
+	args := []string{"diff", "**", "--no-lookups", "--no-change-set",
 		"--strict", "--no-quiet", "--no-fail", "--no-security-only", "--output", assemblyDir}
 	var changeSetName string
 	commandContext := ctx
 	if method == "change-set" {
+		if err := a.prepareChangeSet(ctx, assemblyDir); err != nil {
+			return graph.Graph{}, err
+		}
 		changeSetName = "laytrace-diff-" + rand.Text()
-		args = append(args, "--change-set-name="+changeSetName)
+		args[3] = "--method=change-set"
+		args = append(args, "--change-set-name="+changeSetName, "--app", assemblyDir)
 		commandContext = context.WithoutCancel(ctx)
 	}
 	cmd, err := cdkCommand(commandContext, a.directory, args...)
@@ -84,15 +88,15 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	if err != nil || ctx.Err() != nil {
 		hint := awsHint(string(diff))
 		if changeSetName != "" && (hint == "" || strings.Contains(hint, "identity")) {
-			hint = "Check that the CDK deploy role can create and delete CloudFormation change sets and delete temporary stacks for new deployments."
+			hint = "Check that the CDK deploy role can create and delete CloudFormation change sets."
 		}
-		retry := fmt.Sprintf("Run cdk diff \"**\" --no-lookups --method=%s in the project folder to check the provider diagnostics.", method)
+		retry := "Run cdk diff \"**\" --no-lookups --no-change-set in the project folder to check the provider diagnostics."
 		if changeSetName != "" && ctx.Err() != nil {
 			retry = "The report was not saved."
 		}
 		failure := adapter.CommandError(ctx, err, "CDK diff", retry, hint)
 		if changeSetName != "" && err != nil && cmd.Process != nil {
-			failure = fmt.Errorf("%w CloudFormation cleanup could not be confirmed. Check for change set %s and any associated stack in REVIEW_IN_PROGRESS.", failure, changeSetName)
+			failure = fmt.Errorf("%w CloudFormation cleanup could not be confirmed. Check for change set %s.", failure, changeSetName)
 		}
 		return graph.Graph{}, failure
 	}
@@ -120,7 +124,7 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	}
 	g.CDKDiffMethod = method
 	if err := applyDiff(&g, sources, string(diff)); err != nil {
-		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups --method=%s to check diagnostics", err, method)
+		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups --no-change-set to check diagnostics", err)
 	}
 	if inventory != nil {
 		adapter.Advance(advance)

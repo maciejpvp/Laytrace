@@ -24,6 +24,14 @@ func TestPreviewSelectedTargetsTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cdkFixture, err := os.ReadFile("../../testdata/cdk/change-set-preflight.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	awsFixture, err := os.ReadFile("../../testdata/cdk/describe-stacks.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
 	t.Chdir(root)
 	t.Setenv("PATH", root)
@@ -38,8 +46,13 @@ func TestPreviewSelectedTargetsTogether(t *testing.T) {
 		}
 	}
 	write("infra/cdk app/cdk.json", "{}")
+	if err := os.WriteFile(filepath.Join(root, "aws"), awsFixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", root+string(os.PathListSeparator)+os.Getenv("PATH"))
 	write("infra/cdk app/node_modules/.bin/cdk", `#!/bin/sh
-[ -f cdk.json ] && [ "$4" = "--method=change-set" ] || exit 7
+set -eu
+`+string(cdkFixture)+`[ -f cdk.json ] && [ "$4" = "--method=change-set" ] || exit 7
 out="${10}"
 printf '%s' '{"artifacts":{"Main":{"type":"aws:cloudformation:stack","properties":{"templateFile":"Main.json"}}}}' > "$out/manifest.json"
 printf '%s' '{"Resources":{"Queue":{"Type":"AWS::SQS::Queue"},"Topic":{"Type":"AWS::SNS::Topic","DependsOn":"Queue"}}}' > "$out/Main.json"

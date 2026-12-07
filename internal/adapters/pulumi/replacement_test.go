@@ -34,17 +34,17 @@ func TestReplacementPreview(t *testing.T) {
 		if s.Op != "replace" || !strings.HasSuffix(s.URN, "::deleteFirst") {
 			continue
 		}
-		pair := replacementSteps(preview.Steps)[s.URN]
+		pair := replacementSteps(preview.Steps)[s.oldIdentity()]
 		if pair.deleteOld == nil {
 			t.Fatal("fixture is missing a delete step")
 		}
 		pair.deleteOld.RetainOnDelete = true
-		if order := pair.order(i, s.Old); order != "" {
+		if order := pair.order(i); order != "" {
 			t.Fatalf("retained resource showed a delete: %q", order)
 		}
 		pair.deleteOld.RetainOnDelete = false
 		pair.ambiguous = true
-		if order := pair.order(i, s.Old); order != "" {
+		if order := pair.order(i); order != "" {
 			t.Fatalf("ambiguous steps showed an order: %q", order)
 		}
 	}
@@ -80,5 +80,26 @@ func TestLogicalReplacementPaths(t *testing.T) {
 	}
 	if node := g.Nodes[0]; node.ReplacementOrder != "" || !reflect.DeepEqual(node.ReplacementPaths, []string{`["public\backup"].name`, "settings[0].name"}) {
 		t.Fatalf("unexpected replacement paths: %+v", node)
+	}
+}
+
+func TestPreviewShowsPendingDeletionAlongsideCurrentResource(t *testing.T) {
+	const preview = `{"steps":[
+		{"op":"same","urn":"urn:pulumi:dev::example::pkg:index:Thing::thing",
+		 "oldState":{"urn":"urn:pulumi:dev::example::pkg:index:Thing::thing","type":"pkg:index:Thing","id":"current"}},
+		{"op":"delete-replaced","urn":"urn:pulumi:dev::example::pkg:index:Thing::thing",
+		 "oldState":{"urn":"urn:pulumi:dev::example::pkg:index:Thing::thing","type":"pkg:index:Thing","id":"previous"}}
+	]}`
+	g, err := Read(strings.NewReader(preview))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]graph.Change)
+	for _, node := range g.Nodes {
+		got[node.Name] = node.Change
+	}
+	want := map[string]graph.Change{"thing": graph.Unchanged, "thing (previous instance)": graph.Delete}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("changes = %v, want %v", got, want)
 	}
 }

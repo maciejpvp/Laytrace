@@ -21,7 +21,7 @@ laytrace preview --provider=terraform
 By default, `preview` writes `laytrace.html` and opens it in your browser. Use `--no-open` to save it without launching a browser, or `--output review.html` to choose the destination. Each output is replaced only after its write succeeds. If a requested JSON output fails after HTML is saved, the command returns an error and prints the paths it saved.
 
 - **Pulumi** uses the active stack and runs `pulumi preview --json --show-sames --non-interactive --refresh=true --show-replacement-steps`. Install the Pulumi CLI, select a stack with `pulumi stack select`, and configure the backend access, dependencies, and provider credentials your project needs. The preview reads the live state of managed resources so the plan can account for drift.
-- **AWS CDK** uses the project-local CDK CLI when available and otherwise looks for `cdk` on your `PATH`. It synthesizes and compares templates with context lookups disabled. The default `--cdk-diff-method=template` requires CloudFormation read access in the target account and region. To use CloudFormation's replacement classification, run `laytrace preview --provider=aws-cdk --cdk-diff-method=change-set`. The CDK deploy role must be able to create and remove temporary CloudFormation change sets. For a stack that has never been deployed, the role also needs `cloudformation:DeleteStack` so CDK can remove the temporary stack. CDK may publish assets. On cancellation or timeout, Laytrace gives CDK up to two minutes to finish and clean up, then identifies the change set if cleanup could not be confirmed. In a mixed report, the flag applies to all CDK targets.
+- **AWS CDK** uses the project-local CDK CLI when available and otherwise looks for `cdk` on your `PATH`. It synthesizes and compares templates with context lookups disabled. The default `--cdk-diff-method=template` requires CloudFormation read access in the target account and region. To use CloudFormation's replacement classification, run `laytrace preview --provider=aws-cdk --cdk-diff-method=change-set`. This mode requires a CDK CLI that supports named diff change sets and the AWS CLI with `cloudformation:DescribeStacks` access to each stack account. Each stack needs a concrete account and region and must already be deployed in a stable state. Use template diff for a new stack or during deployment. The CDK deploy role needs permission to create and remove temporary CloudFormation change sets. Use a role without `cloudformation:DeleteStack` to protect against a concurrent stack deletion or recreation after the preflight check. CDK may publish assets. On cancellation or timeout, Laytrace gives CDK up to two minutes to finish and clean up, then identifies the change set if cleanup could not be confirmed. In a mixed report, the flag applies to all CDK targets.
 - **Terraform** uses the `terraform` binary on your `PATH` and plans against the selected Terraform workspace. Run `terraform init` in the project folder first and provide the input variables, backend access, and credentials the project requires. Laytrace runs `terraform plan` non-interactively and reads the same saved plan with `terraform show -json` and `terraform graph -type=plan`. It removes the temporary plan and JSON after preview.
 
 Preview workflows can execute IaC project code, including Terraform external data sources, without deploying resources. Saved-file workflows read the input locally without invoking provider tools.
@@ -61,7 +61,7 @@ laytrace query --input review.json --name UploadsQueue
 
 Both `preview` and `render` can produce HTML and graph JSON in one run. Add `--costs --cost-output costs.json` to export the same cost inputs and rates that the report uses. Use a new file or a previous Laytrace report of the matching type for each JSON output. `query` prints JSON and exits. A single match includes direct relationships and evidence. CDK preview relationships describe the target template, and results identify graph coverage and omitted references. [Query options](../AGENT_GUIDE.md#query-a-graph)
 
-`query --change replace` includes possible CDK replacements. A possible replacement has `change: "update"` and `mayReplace: true`. Terraform and Pulumi reports show the planned replacement order and trigger attributes when the input includes them. Deleting first can interrupt availability.
+`query --change replace` includes possible CDK replacements. A possible replacement has `change: "update"` and `mayReplace: true`. Terraform and Pulumi reports show the planned replacement order and trigger attributes when the input includes them. Deleting first can interrupt availability. Pulumi reports a deletion pending from an earlier replacement as a previous instance.
 
 Report generation, queries, and rendering use no LLM calls inside Laytrace.
 
@@ -169,7 +169,7 @@ assumptions are marked in the report.
 ## Render saved infrastructure data
 
 Use `render` for HTML or `graph` for the normalized JSON graph.
-Use a new file or an existing Laytrace graph report as the output for `graph`.
+Use a new file or an existing Laytrace graph report as the output for `graph`. Graph JSON outputs and `query` share a 32 MiB limit.
 
 ```bash
 pulumi stack export --file stack.json

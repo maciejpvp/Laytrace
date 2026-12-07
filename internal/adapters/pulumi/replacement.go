@@ -10,33 +10,45 @@ import (
 )
 
 type replacementPair struct {
-	create, delete       int
-	createOld, deleteOld *resource
-	ambiguous            bool
+	create, delete int
+	deleteOld      *resource
+	logical        bool
+	ambiguous      bool
 }
 
-func replacementSteps(steps []step) map[string]replacementPair {
-	pairs := make(map[string]replacementPair)
+type physicalResource struct{ urn, id string }
+
+func (s step) oldIdentity() physicalResource {
+	return physicalResource{s.URN, s.Old.ID}
+}
+
+func replacementSteps(steps []step) map[physicalResource]replacementPair {
+	pairs := make(map[physicalResource]replacementPair)
 	for i, s := range steps {
-		switch s.Op {
-		case "create-replacement", "delete-replaced":
-			pair := pairs[s.URN]
-			if s.Op == "create-replacement" {
-				pair.ambiguous = pair.ambiguous || pair.create != 0
-				pair.create, pair.createOld = i+1, s.Old
-			} else {
-				pair.ambiguous = pair.ambiguous || pair.delete != 0
-				pair.delete, pair.deleteOld = i+1, s.Old
-			}
-			pairs[s.URN] = pair
+		if s.Old == nil || s.Old.URN != s.URN || s.Old.ID == "" {
+			continue
 		}
+		id := s.oldIdentity()
+		pair := pairs[id]
+		switch s.Op {
+		case "replace":
+			pair.logical = true
+		case "create-replacement":
+			pair.ambiguous = pair.ambiguous || pair.create != 0
+			pair.create = i + 1
+		case "delete-replaced":
+			pair.ambiguous = pair.ambiguous || pair.delete != 0
+			pair.delete, pair.deleteOld = i+1, s.Old
+		default:
+			continue
+		}
+		pairs[id] = pair
 	}
 	return pairs
 }
 
-func (p replacementPair) order(index int, old *resource) graph.ReplacementOrder {
-	if p.ambiguous || p.createOld == nil || p.deleteOld == nil || old.ID == "" || p.deleteOld.RetainOnDelete ||
-		p.createOld.URN != old.URN || p.deleteOld.URN != old.URN || p.createOld.ID != old.ID || p.deleteOld.ID != old.ID {
+func (p replacementPair) order(index int) graph.ReplacementOrder {
+	if p.ambiguous || p.create == 0 || p.deleteOld == nil || p.deleteOld.RetainOnDelete {
 		return ""
 	}
 	logical := index + 1
@@ -60,10 +72,19 @@ func (s step) replacementPaths() []string {
 	if len(paths) == 0 {
 		paths = slices.Clone(s.ReplaceReasons)
 	}
+	secretProperties := make(map[string]bool)
+	isSecret := func(name string) bool {
+		if secret, ok := secretProperties[name]; ok {
+			return secret
+		}
+		secret := hasSecretProperty(s.Old, name) || hasSecretProperty(s.New, name)
+		secretProperties[name] = secret
+		return secret
+	}
 	paths = slices.DeleteFunc(paths, func(path string) bool {
 		root := replacementPathRoot(path)
 		return root == "" || strings.ContainsFunc(path, unicode.IsControl) ||
-			hasSecretPath(s.Old, root, path) || hasSecretPath(s.New, root, path)
+			isSecret(root) || isSecret(path)
 	})
 	slices.Sort(paths)
 	return slices.Compact(paths)
@@ -90,14 +111,12 @@ func replacementPathRoot(path string) string {
 }
 
 // A path may contain a key from within a secret value redacted by Pulumi.
-func hasSecretPath(state *resource, root, path string) bool {
-	for _, name := range []string{root, path} {
-		for _, properties := range []map[string]json.RawMessage{state.Inputs, state.Outputs} {
-			if raw, ok := properties[name]; ok {
-				var value any
-				if json.Unmarshal(raw, &value) != nil || containsPreviewSecret(value) {
-					return true
-				}
+func hasSecretProperty(state *resource, name string) bool {
+	for _, properties := range []map[string]json.RawMessage{state.Inputs, state.Outputs} {
+		if raw, ok := properties[name]; ok {
+			var value any
+			if json.Unmarshal(raw, &value) != nil || containsPreviewSecret(value) {
+				return true
 			}
 		}
 	}

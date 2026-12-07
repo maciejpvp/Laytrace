@@ -102,9 +102,21 @@ func TestCanceledChangeSetPreviewWaitsForCleanup(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "cdk.json"), []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	const cdk = `#!/bin/sh
+	cdkFixture, err := os.ReadFile("../../../testdata/cdk/change-set-preflight.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	awsFixture, err := os.ReadFile("../../../testdata/cdk/describe-stacks.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "aws"), awsFixture, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", project+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cdk := `#!/bin/sh
 set -eu
-test "$4" = --method=change-set
+` + string(cdkFixture) + `test "$4" = --method=change-set
 case "${11}" in --change-set-name=laytrace-diff-?*) ;; *) exit 5 ;; esac
 printf '%s' "${11#*=}" > started
 while [ ! -f finish ]; do sleep 0.01; done
