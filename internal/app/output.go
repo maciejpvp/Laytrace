@@ -15,12 +15,21 @@ import (
 	"laytrace/internal/render"
 )
 
-type outputFormat uint8
+type outputFormat string
 
 const (
-	outputJSON outputFormat = iota
-	outputCostJSON
+	outputJSON     outputFormat = "graph"
+	outputCostJSON outputFormat = "cost"
 )
+
+type jsonOutput struct {
+	path   string
+	format outputFormat
+}
+
+func (s Sidecars) outputs() [2]jsonOutput {
+	return [2]jsonOutput{{s.Graph, outputJSON}, {s.Cost, outputCostJSON}}
+}
 
 func inspectOutput(path string) (os.FileInfo, error) {
 	info, err := fileio.StatRegular(path)
@@ -84,44 +93,45 @@ func writeReport(output string, sidecars Sidecars, g graph.Graph, costs *cost.Re
 		return Report{}, err
 	}
 	report := Report{Path: output, OmittedRelations: g.OmittedRelations}
-	if sidecars.Graph != "" {
+	for _, destination := range sidecars.outputs() {
+		if destination.path == "" {
+			continue
+		}
 		if _, err := inspectReportOutputs(output, sidecars); err != nil {
 			return report, err
 		}
-		if err := checkSidecar(sidecars.Graph, outputJSON); err != nil {
+		if err := destination.checkExisting(); err != nil {
 			return report, err
 		}
-		if err := writeGraph(sidecars.Graph, g); err != nil {
-			return report, fmt.Errorf("cannot save graph: %w", err)
+		switch destination.format {
+		case outputJSON:
+			if err := writeGraph(destination.path, g); err != nil {
+				return report, fmt.Errorf("cannot save graph: %w", err)
+			}
+			report.GraphPath = destination.path
+		case outputCostJSON:
+			if err := fileio.WriteAtomic(destination.path, func(w io.Writer) error {
+				return json.NewEncoder(w).Encode(costs)
+			}); err != nil {
+				return report, fmt.Errorf("cannot save cost data: %w", err)
+			}
+			report.CostPath = destination.path
 		}
-		report.GraphPath = sidecars.Graph
-	}
-	if sidecars.Cost != "" {
-		if _, err := inspectReportOutputs(output, sidecars); err != nil {
-			return report, err
-		}
-		if err := checkSidecar(sidecars.Cost, outputCostJSON); err != nil {
-			return report, err
-		}
-		err := fileio.WriteAtomic(sidecars.Cost, func(w io.Writer) error {
-			return json.NewEncoder(w).Encode(costs)
-		})
-		if err != nil {
-			return report, fmt.Errorf("cannot save cost data: %w", err)
-		}
-		report.CostPath = sidecars.Cost
 	}
 	return report, nil
 }
 
 func checkSidecars(sidecars Sidecars) error {
-	if err := checkSidecar(sidecars.Graph, outputJSON); err != nil {
-		return err
+	for _, destination := range sidecars.outputs() {
+		if err := destination.checkExisting(); err != nil {
+			return err
+		}
 	}
-	return checkSidecar(sidecars.Cost, outputCostJSON)
+	return nil
 }
 
-func checkSidecar(path string, format outputFormat) error {
+func (destination jsonOutput) checkExisting() error {
+	path := destination.path
 	if path == "" {
 		return nil
 	}
@@ -144,8 +154,7 @@ func checkSidecar(path string, format outputFormat) error {
 	decoder := json.NewDecoder(file)
 	decoder.DisallowUnknownFields()
 	var valid bool
-	kind := "graph"
-	if format == outputJSON {
+	if destination.format == outputJSON {
 		var report struct {
 			graph.Graph
 			OmittedRelations *int `json:"omittedRelations"`
@@ -155,7 +164,6 @@ func checkSidecar(path string, format outputFormat) error {
 			valid = report.Graph.Validate() == nil
 		}
 	} else {
-		kind = "cost"
 		var report cost.Report
 		if decoder.Decode(&report) == nil && report.After != nil && report.Rates != nil {
 			_, err := time.Parse(time.DateOnly, report.Date)
@@ -164,7 +172,7 @@ func checkSidecar(path string, format outputFormat) error {
 	}
 	var extra json.RawMessage
 	if !valid || decoder.Decode(&extra) != io.EOF {
-		return fmt.Errorf("existing JSON output is not a Laytrace %s report; choose a new output path", kind)
+		return fmt.Errorf("existing JSON output is not a Laytrace %s report; choose a new output path", destination.format)
 	}
 	return nil
 }

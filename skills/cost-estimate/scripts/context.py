@@ -135,7 +135,8 @@ def graph_context(args):
         return graph, payload, summary, None
     inputs = [absolute_input(value) for value in args.input]
     stamps = [file_hash(path) for _, path in inputs]
-    key = fingerprint([VERSION, version, args.provider, [value for value, _ in inputs], stamps])
+    identity = [args.provider, [value for value, _ in inputs], stamps]
+    key = fingerprint([VERSION, version, *identity])
     graph = CACHE / f"graph-{key}.json"
     summary_path = CACHE / f"summary-{key}.json"
     summary = read_cache(summary_path)
@@ -151,7 +152,7 @@ def graph_context(args):
                 raise ValueError("infrastructure inputs changed while generating the graph")
             output.replace(graph)
             write_cache(summary_path, summary)
-    return graph, read_json(graph), summary, fingerprint([args.provider, [value for value, _ in inputs], stamps])
+    return graph, read_json(graph), summary, fingerprint(identity)
 
 
 def graph_signatures(graph, summary):

@@ -21,38 +21,41 @@ type PreviewProject struct {
 	Directory string
 }
 
-func (a *Adapter) WithPreviewProjects(projects []PreviewProject) (*Adapter, error) {
-	provider, ok := a.provider.(interface {
-		WithPreviewProjects([]PreviewProject) Provider
-	})
-	if !ok {
-		return nil, errors.New("--project is only supported for Pulumi previews")
-	}
-	return New(provider.WithPreviewProjects(projects)), nil
+type PreviewOptions struct {
+	Projects      []PreviewProject
+	Directory     string
+	CDKDiffMethod string
 }
 
-func (a *Adapter) WithPreviewDirectory(directory string) (*Adapter, error) {
-	provider, ok := a.provider.(interface{ WithPreviewDirectory(string) Provider })
-	if !ok {
-		return nil, errors.New("provider does not support a preview directory")
+func (a *Adapter) PreparePreview(options PreviewOptions, inventory *cost.Inventory) (Preview, error) {
+	provider := a.provider
+	if len(options.Projects) > 0 {
+		configured, ok := provider.(interface {
+			WithPreviewProjects([]PreviewProject) Provider
+		})
+		if !ok {
+			return Preview{}, errors.New("--project is only supported for Pulumi previews")
+		}
+		provider = configured.WithPreviewProjects(options.Projects)
+	} else if options.Directory != "" {
+		configured, ok := provider.(interface{ WithPreviewDirectory(string) Provider })
+		if !ok {
+			return Preview{}, errors.New("provider does not support a preview directory")
+		}
+		provider = configured.WithPreviewDirectory(options.Directory)
 	}
-	return New(provider.WithPreviewDirectory(directory)), nil
-}
-
-func (a *Adapter) WithCDKDiffMethod(method string) (*Adapter, error) {
-	provider, ok := a.provider.(interface{ WithCDKDiffMethod(string) Provider })
-	if !ok {
-		return nil, errors.New("provider does not support a CDK diff method")
+	if options.CDKDiffMethod != "" {
+		configured, ok := provider.(interface{ WithCDKDiffMethod(string) Provider })
+		if !ok {
+			return Preview{}, errors.New("provider does not support a CDK diff method")
+		}
+		provider = configured.WithCDKDiffMethod(options.CDKDiffMethod)
 	}
-	return New(provider.WithCDKDiffMethod(method)), nil
-}
-
-func (a *Adapter) PreparePreview(inventory *cost.Inventory) Preview {
 	return Preview{
-		provider:  a.provider,
-		stages:    a.provider.PreviewStages(inventory != nil),
+		provider:  provider,
+		stages:    provider.PreviewStages(inventory != nil),
 		inventory: inventory,
-	}
+	}, nil
 }
 
 func (p Preview) StageCount() int {

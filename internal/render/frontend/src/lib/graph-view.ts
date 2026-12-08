@@ -62,8 +62,6 @@ const formatChanges = (counts: ReadonlyMap<Change, number>, compact = false) =>
     return `${compact ? label.split(' ', 1)[0] : label} ${count}`
   }).join(' · ')
 
-export const countChanges = (nodes: Iterable<Resource | undefined>) => formatChanges(changesByStatus(nodes))
-
 export const groupChanges = (members: ReadonlySet<string>, byId: ResourcesById) => {
   const counts = changesByStatus([...members].map((id) => byId.get(id)))
   const change = counts.size === 1 ? counts.keys().next().value : undefined
@@ -73,5 +71,5 @@ export const groupChanges = (members: ReadonlySet<string>, byId: ResourcesById) 
 
 export const changeSummary = (item: HierarchyItem | ProjectedItem, byId: ResourcesById) =>
   item.group
-    ? countChanges([...item.members].map((id) => byId.get(id))) || 'unchanged'
+    ? groupChanges(item.members, byId).summary
     : changeLabels[item.node.change ?? 'unchanged']

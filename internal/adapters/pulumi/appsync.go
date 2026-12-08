@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"laytrace/internal/adapter"
 	"laytrace/internal/graph"
 )
 
@@ -14,24 +15,17 @@ const (
 	appsyncResolverType = "aws:appsync/resolver:Resolver"
 )
 
-type appSyncTarget struct {
-	urn, property string
-}
-
 func (a *awsResolver) linkAppSync(resources []resource) {
 	owners := map[string]string{}
-	sources, functions := map[[2]string]string{}, map[[2]string]string{}
-	targets := map[string]appSyncTarget{}
-	index := func(entries map[[2]string]string, api, value, urn string) {
+	sources, functions := adapter.AppSyncNames{}, adapter.AppSyncNames{}
+	links := adapter.NewAppSyncLinks(func(from, to string, evidence graph.Evidence) {
+		a.flow(from, to, graph.ConnectsTo, evidence)
+	})
+	index := func(entries adapter.AppSyncNames, api, value, urn string) {
 		if value == "" || value == "[secret]" || strings.Contains(value, unknownValue) {
 			return
 		}
-		key := [2]string{api, value}
-		if previous, exists := entries[key]; exists && previous != urn {
-			entries[key] = ""
-		} else {
-			entries[key] = urn
-		}
+		entries.Add(api, value, urn)
 	}
 	for _, r := range resources {
 		switch r.Type {
@@ -55,9 +49,8 @@ func (a *awsResolver) linkAppSync(resources []resource) {
 		case appsyncSourceType:
 			index(sources, api, scalar(r.Inputs["name"]), r.URN)
 			index(sources, api, scalar(r.Outputs["name"]), r.URN)
-			if target := a.appSyncTarget(r); target.urn != "" {
-				targets[r.URN] = target
-			}
+			target, property := a.appSyncTarget(r)
+			links.AddSource(r.URN, target, property)
 		case appsyncFunctionType:
 			index(functions, api, scalar(r.Outputs["functionId"]), r.URN)
 			if apiID := a.byURN[api].ID; apiID != "" {
@@ -78,7 +71,6 @@ func (a *awsResolver) linkAppSync(resources []resource) {
 		return sources[[2]string{api, scalar(raw)}]
 	}
 
-	described := map[[2]string]bool{}
 	for urn, api := range owners {
 		r := a.byURN[urn]
 		if r.Type != appsyncResolverType {
@@ -88,48 +80,35 @@ func (a *awsResolver) linkAppSync(resources []resource) {
 		if label == "" {
 			continue
 		}
-		link := func(source, property string) {
-			if target := targets[source].urn; target != "" {
-				described[[2]string{api, target}] = true
-				a.flow(api, target, graph.ConnectsTo, graph.Evidence{Resource: urn, Property: property, Label: label})
-			}
-		}
 		switch scalar(r.Inputs["kind"]) {
 		case "", "UNIT":
 			property := "inputs.dataSource"
 			if unavailable(r.Inputs["dataSource"]) {
 				property = "propertyDependencies.dataSource"
 			}
-			link(dataSource(api, r), property)
+			links.LinkResolver(api, urn, dataSource(api, r), property, label)
 		case "PIPELINE":
 			var pipeline struct{ Functions []json.RawMessage }
 			raw := r.Inputs["pipelineConfig"]
 			if json.Unmarshal(raw, &pipeline) == nil {
 				for _, value := range pipeline.Functions {
 					fn := functions[[2]string{api, scalar(value)}]
-					link(dataSource(api, a.byURN[fn]), "inputs.pipelineConfig.functions")
+					links.LinkResolver(api, urn, dataSource(api, a.byURN[fn]), "inputs.pipelineConfig.functions", label)
 				}
 			}
 			// Whole-property dependencies cannot identify an individual step in a partially known list.
 			if unavailable(raw) && (len(pipeline.Functions) == 0 ||
 				(len(pipeline.Functions) == 1 && unavailable(pipeline.Functions[0]))) {
 				if fn := a.dependency(r, "pipelineConfig", appsyncFunctionType); owners[fn] == api {
-					link(dataSource(api, a.byURN[fn]), "propertyDependencies.pipelineConfig")
+					links.LinkResolver(api, urn, dataSource(api, a.byURN[fn]), "propertyDependencies.pipelineConfig", label)
 				}
 			}
 		}
 	}
-	for urn, target := range targets {
-		api := owners[urn]
-		label := ""
-		if !described[[2]string{api, target.urn}] {
-			label = "AppSync data source"
-		}
-		a.flow(api, target.urn, graph.ConnectsTo, graph.Evidence{Resource: urn, Property: target.property, Label: label})
-	}
+	links.LinkSources(owners)
 }
 
-func (a *awsResolver) appSyncTarget(r resource) appSyncTarget {
+func (a *awsResolver) appSyncTarget(r resource) (target, property string) {
 	var config, field, kind string
 	switch scalar(r.Inputs["type"]) {
 	case "AWS_LAMBDA":
@@ -137,14 +116,14 @@ func (a *awsResolver) appSyncTarget(r resource) appSyncTarget {
 	case "AMAZON_DYNAMODB":
 		config, field, kind = "dynamodbConfig", "tableName", tableType
 	default:
-		return appSyncTarget{}
+		return "", ""
 	}
 	raw := r.Inputs[config]
 	var values map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &values)
 	value := values[field]
 	if unavailable(value) && (unavailable(raw) || len(value) != 0) {
-		return appSyncTarget{a.dependency(r, config, kind), "propertyDependencies." + config}
+		return a.dependency(r, config, kind), "propertyDependencies." + config
 	}
-	return appSyncTarget{a.find(scalar(value), kind), "inputs." + config + "." + field}
+	return a.find(scalar(value), kind), "inputs." + config + "." + field
 }

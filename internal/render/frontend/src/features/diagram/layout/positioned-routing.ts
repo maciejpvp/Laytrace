@@ -1,5 +1,6 @@
 import type { GraphView } from '../../../lib/graph.types.ts'
 import type { Layout, Point, Route, Size } from './layout-model.ts'
+import { orthogonalPath } from './layout-model.ts'
 import type { Wire } from './route-traffic.ts'
 import { GROUP_HEADER_HEIGHT } from './dimensions.ts'
 import { compareTraffic, LANE_GAP, routeTraffic } from './route-traffic.ts'
@@ -173,12 +174,7 @@ export function simplifyRoute(points: Point[]) {
   return result
 }
 function svgRoute(points: Point[]): Route {
-  return {
-    points,
-    d: points
-      .map((p, i) => (i === 0 ? `M${p.x} ${p.y}` : p.x === points[i - 1].x ? `V${p.y}` : `H${p.x}`))
-      .join(' '),
-  }
+  return { points, d: orthogonalPath(points) }
 }
 function straightRoute(obstacles: Obstacle[], starts: Port[], goals: Port[], trafficCost?: SegmentCost) {
   let lowerBound = Infinity

@@ -1,6 +1,9 @@
 package awscdk
 
-import "laytrace/internal/graph"
+import (
+	"laytrace/internal/adapter"
+	"laytrace/internal/graph"
+)
 
 const (
 	appsyncAPI      = "AWS::AppSync::GraphQLApi"
@@ -11,8 +14,11 @@ const (
 
 func (doc template) linkAppSync(b *stackGraph) {
 	owners := map[string]string{}
-	sources := map[[2]string]string{}
-	targets := map[string]struct{ id, property string }{}
+	sources := adapter.AppSyncNames{}
+	links := adapter.NewAppSyncLinks(func(from, to string, evidence graph.Evidence) {
+		evidence.Resource = b.ids[evidence.Resource]
+		b.linkEvidence(from, to, graph.ConnectsTo, evidence)
+	})
 	for id, res := range doc.Resources {
 		switch res.Type {
 		case appsyncSource, appsyncFunction, appsyncResolver, "AWS::AppSync::GraphQLSchema", "AWS::AppSync::ApiKey":
@@ -27,17 +33,10 @@ func (doc template) linkAppSync(b *stackGraph) {
 		b.link(id, api, graph.DependsOn, id, graph.AppSyncAPISource, "Properties.ApiId")
 		if res.Type == appsyncSource {
 			if name, ok := res.Properties["Name"].(string); ok && name != "" {
-				key := [2]string{api, name}
-				if _, duplicate := sources[key]; duplicate {
-					sources[key] = ""
-				} else {
-					sources[key] = id
-				}
+				sources.Add(api, name, id)
 			}
 			target, property := doc.appSyncTarget(res.Properties)
-			if target != "" {
-				targets[id] = struct{ id, property string }{target, property}
-			}
+			links.AddSource(id, target, property)
 		}
 	}
 	dataSource := func(api string, props map[string]any) string {
@@ -50,7 +49,6 @@ func (doc template) linkAppSync(b *stackGraph) {
 		}
 		return ""
 	}
-	described := map[[2]string]bool{}
 	for id, api := range owners {
 		res := doc.Resources[id]
 		if res.Type != appsyncResolver {
@@ -62,38 +60,21 @@ func (doc template) linkAppSync(b *stackGraph) {
 		if label == "" {
 			continue
 		}
-		link := func(source, property string) {
-			if target := targets[source].id; target != "" {
-				described[[2]string{api, target}] = true
-				b.linkEvidence(api, target, graph.ConnectsTo, graph.Evidence{
-					Source: "AppSync resolver", Resource: b.ids[id], Property: property, Label: label,
-				})
-			}
-		}
 		switch res.Properties["Kind"] {
 		case nil, "", "UNIT":
-			link(dataSource(api, res.Properties), "Properties.DataSourceName")
+			links.LinkResolver(api, id, dataSource(api, res.Properties), "Properties.DataSourceName", label)
 		case "PIPELINE":
 			pipeline, _ := res.Properties["PipelineConfig"].(map[string]any)
 			functions, _ := pipeline["Functions"].([]any)
 			for _, ref := range functions {
 				fn := doc.resolve(ref, appsyncFunction, "FunctionId")
 				if owners[fn] == api {
-					link(dataSource(api, doc.Resources[fn].Properties), "Properties.PipelineConfig.Functions")
+					links.LinkResolver(api, id, dataSource(api, doc.Resources[fn].Properties), "Properties.PipelineConfig.Functions", label)
 				}
 			}
 		}
 	}
-	for source, target := range targets {
-		api := owners[source]
-		label := ""
-		if !described[[2]string{api, target.id}] {
-			label = "AppSync data source"
-		}
-		b.linkEvidence(api, target.id, graph.ConnectsTo, graph.Evidence{
-			Source: "AppSync data source", Resource: b.ids[source], Property: target.property, Label: label,
-		})
-	}
+	links.LinkSources(owners)
 }
 
 func (doc template) appSyncTarget(props map[string]any) (target, property string) {

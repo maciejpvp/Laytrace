@@ -37,23 +37,31 @@ type PreviewTarget struct {
 	Directory string
 }
 
-func (a *App) Graph(providerName string, inputs []string, output string) (Report, error) {
+func (a *App) fileAdapter(providerName string) (*adapter.Adapter, error) {
 	provider, err := a.provider(providerName)
 	if err != nil {
-		return Report{}, err
+		return nil, err
 	}
 	if provider.Adapter == nil {
-		return Report{}, fmt.Errorf("provider %q does not support file inputs", providerName)
+		return nil, fmt.Errorf("provider %q does not support file inputs", providerName)
+	}
+	return provider.Adapter, nil
+}
+
+func (a *App) Graph(providerName string, inputs []string, output string) (Report, error) {
+	source, err := a.fileAdapter(providerName)
+	if err != nil {
+		return Report{}, err
 	}
 	info, err := inspectOutput(output)
 	if err != nil {
 		return Report{}, err
 	}
-	g, err := provider.Adapter.ReadInputs(inputs, nil, info)
+	g, err := source.ReadInputs(inputs, nil, info)
 	if err != nil {
 		return Report{}, err
 	}
-	if err := checkSidecar(output, outputJSON); err != nil {
+	if err := (jsonOutput{output, outputJSON}).checkExisting(); err != nil {
 		return Report{}, err
 	}
 	if err := writeGraph(output, g); err != nil {
@@ -67,19 +75,16 @@ func (a *App) Render(ctx context.Context, inputs []string, options ReportOptions
 	if err != nil {
 		return Report{}, err
 	}
-	provider, err := a.provider(options.Provider)
+	source, err := a.fileAdapter(options.Provider)
 	if err != nil {
 		return Report{}, err
-	}
-	if provider.Adapter == nil {
-		return Report{}, fmt.Errorf("provider %q does not support file inputs", options.Provider)
 	}
 	destinations, err := inspectReportOutputs(options.Output, options.Sidecars)
 	if err != nil {
 		return Report{}, err
 	}
 	inventory := options.Costs.inventory()
-	g, err := provider.Adapter.ReadInputs(inputs, inventory, destinations...)
+	g, err := source.ReadInputs(inputs, inventory, destinations...)
 	if err != nil {
 		return Report{}, err
 	}

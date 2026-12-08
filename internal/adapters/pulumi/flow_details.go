@@ -2,7 +2,9 @@ package pulumi
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -86,12 +88,11 @@ func eventLabel(raw json.RawMessage, fallback string) string {
 		return fallback
 	}
 	sort.Strings(events)
-	result := make([]string, 0, len(events))
-	for _, event := range events {
+	for i, event := range events {
 		data, _ := json.Marshal(event)
-		result = append(result, detailValue(data))
+		events[i] = detailValue(data)
 	}
-	return strings.Join(result, ", ")
+	return strings.Join(events, ", ")
 }
 
 func mappingDescription(r resource, dynamo bool) (string, string) {
@@ -155,19 +156,11 @@ func dynamoFilterEvents(raw json.RawMessage) ([]string, bool) {
 			}
 		}
 	}
-	names := make([]string, 0, len(events))
-	for name := range events {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names, true
+	return slices.Sorted(maps.Keys(events)), true
 }
 
 func eventBridgeDescription(r resource) (string, string) {
-	inputs := map[string]json.RawMessage{}
-	for key, value := range r.Inputs {
-		inputs[key] = value
-	}
+	inputs := r.Inputs
 	label := "EventBridge"
 	if raw, ok := r.Inputs["scheduleExpression"]; ok {
 		label = detailValue(raw)
@@ -181,6 +174,7 @@ func eventBridgeDescription(r resource) (string, string) {
 				}
 				pattern["detail"], _ = json.Marshal(detail)
 			}
+			inputs = maps.Clone(inputs)
 			inputs["eventPattern"], _ = json.Marshal(pattern)
 			parts := []string{}
 			for _, key := range []string{"source", "detail-type"} {

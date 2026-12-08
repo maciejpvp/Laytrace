@@ -72,7 +72,7 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 		}
 		namespace := appendPreviewGraph(&g, report, job)
 		if inventory != nil {
-			appendPreviewCosts(inventory, job.inventory, namespace, job.label)
+			namespace.appendCosts(inventory, job.inventory)
 		}
 	}
 	if len(previews) > 1 {

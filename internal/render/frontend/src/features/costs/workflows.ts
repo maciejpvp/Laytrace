@@ -1,3 +1,4 @@
+import { activeEdges, isFlow } from '../../lib/graph-projection.ts'
 import type { Graph, GraphEdge, Topology } from '../../lib/graph.types.ts'
 import type { Charge, CostReport, Estimate, Metric, Tier } from './costs.ts'
 import { tieredCost } from './costs.ts'
@@ -78,8 +79,8 @@ const stepFees = (steps: WorkflowStep[], edits: WorkflowEdits, side: Topology, s
 
 type PoolEntry = { rate: string; quantity: number }
 
-export const priceWorkflowFees = (
-  entries: { fee: WorkflowFee; runs: number | null }[], rates: Record<string, Tier[]>, issues: string[] = [],
+const priceWorkflowFees = (
+  entries: { fee: WorkflowFee; runs: number | null }[], rates: Record<string, Tier[]>, issues: string[],
 ) => {
   const pools = new Map<string, number>()
   const rows = entries.map(({ fee, runs }) => {
@@ -228,9 +229,9 @@ export const workflowPath = (graph: Graph, workflow: Workflow | undefined, side:
   const state = workflow?.[side]
   if (!workflow) return undefined
   if (!state?.steps.length) return { side, nodes: new Set(), edges: new Set(), inferred: [] }
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]))
+  const resourceIds = new Set(graph.nodes.map(({ id }) => id))
   const byStep = new Map(state.steps.map((step) => [step.id, step]))
-  const nodes = new Set(state.steps.flatMap(({ resourceId }) => resourceId && byId.has(resourceId) ? [resourceId] : []))
+  const nodes = new Set(state.steps.flatMap(({ resourceId }) => resourceId && resourceIds.has(resourceId) ? [resourceId] : []))
   const outgoing = new Map<string, WorkflowLink[]>()
   for (const link of state.links ?? []) {
     const links = outgoing.get(link.from) ?? []
@@ -238,8 +239,8 @@ export const workflowPath = (graph: Graph, workflow: Workflow | undefined, side:
     outgoing.set(link.from, links)
   }
   const flow = new Map<string, GraphEdge[]>()
-  for (const edge of graph.edges) {
-    if ((edge.state && edge.state !== side) || (edge.kind !== 'connects_to' && edge.kind !== 'triggers')) continue
+  for (const edge of activeEdges(graph, side)) {
+    if (!isFlow(edge)) continue
     const key = workflowKey(edge.from, edge.to)
     const matching = flow.get(key) ?? []
     matching.push(edge)

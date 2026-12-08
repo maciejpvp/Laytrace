@@ -305,9 +305,8 @@ func (u *UsageFile) Workload(inventory Inventory) (*WorkflowReport, error) {
 		if err != nil {
 			return nil, fmt.Errorf("workflow %s, After: %w", spec.ID, err)
 		}
-		var before *WorkflowState
 		// Validate the other state even when the input represents only After.
-		before, err = resolveWorkflowState(spec.Before, inventory.Before)
+		before, err := resolveWorkflowState(spec.Before, inventory.Before)
 		if err != nil {
 			return nil, fmt.Errorf("workflow %s, Before: %w", spec.ID, err)
 		}
@@ -397,41 +396,56 @@ func reconcileShared(steps []WorkflowStep, items []Item) {
 	}
 }
 
-// Exclude already-counted components in the total while keeping the reason visible.
-func (w *WorkflowReport) reconcile(report *Report) {
-	apply := func(shared []WorkflowStep, items []Item, before bool) {
-		reconcileShared(shared, items)
-		missing := make(map[string][]string, len(items))
-		for _, item := range items {
-			missing[item.ID] = item.Usage.Missing
-		}
-		for _, workflow := range w.Items {
-			state := workflow.After
-			if before {
-				state = workflow.Before
-			}
-			if state == nil {
-				continue
-			}
-			for i := range state.Steps {
-				step := &state.Steps[i]
-				for j := range step.Meters {
-					meter := &step.Meters[j]
-					if meter.usesModel {
-						for _, reason := range missing[step.ResourceID] {
-							meter.Pricing.missing(reason)
-						}
-					}
-					slices.Sort(meter.Pricing.Missing)
-					slices.SortFunc(meter.Pricing.Charges, func(a, b Charge) int {
-						return strings.Compare(a.Rate, b.Rate)
-					})
-				}
-			}
+type workflowSnapshot struct {
+	shared []WorkflowStep
+	steps  []*WorkflowStep // Shared monthly steps precede per-run steps.
+}
+
+func (w *WorkflowReport) snapshot(before bool) (snapshot workflowSnapshot) {
+	if w == nil {
+		return snapshot
+	}
+	snapshot.shared = w.Shared.After
+	if before {
+		snapshot.shared = w.Shared.Before
+	}
+	add := func(steps []WorkflowStep) {
+		for i := range steps {
+			snapshot.steps = append(snapshot.steps, &steps[i])
 		}
 	}
-	apply(w.Shared.After, report.After, false)
-	if report.Before != nil {
-		apply(w.Shared.Before, *report.Before, true)
+	add(snapshot.shared)
+	for _, workflow := range w.Items {
+		state := workflow.After
+		if before {
+			state = workflow.Before
+		}
+		if state != nil {
+			add(state.Steps)
+		}
+	}
+	return snapshot
+}
+
+// Exclude already-counted components in the total while keeping the reason visible.
+func (s workflowSnapshot) reconcile(items []Item) {
+	if len(s.steps) == 0 {
+		return
+	}
+	reconcileShared(s.shared, items)
+	missing := make(map[string][]string, len(items))
+	for _, item := range items {
+		missing[item.ID] = item.Usage.Missing
+	}
+	for _, step := range s.steps[len(s.shared):] {
+		for j := range step.Meters {
+			meter := &step.Meters[j]
+			if meter.usesModel {
+				for _, reason := range missing[step.ResourceID] {
+					meter.Pricing.missing(reason)
+				}
+			}
+			meter.Pricing.sort()
+		}
 	}
 }
