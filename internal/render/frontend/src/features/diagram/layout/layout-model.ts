@@ -7,6 +7,13 @@ export type Position = Point & Size & { depth: number }
 export type RouteLabel = { text: string; style: { left: number; top: number } }
 export type Route = { points: Point[]; d: string; label?: RouteLabel }
 
+export function orthogonalPath(points: Point[]) {
+  return points.map(({ x, y }, index) => {
+    if (index === 0) return `M${x} ${y}`
+    return x === points[index - 1].x ? `V${y}` : `H${x}`
+  }).join(' ')
+}
+
 const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
 const toward = (a: Point, b: Point, step: number): Point => ({
   x: a.x + Math.sign(b.x - a.x) * step,

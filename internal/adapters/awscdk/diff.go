@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	errDiffFormat = errors.New("unexpected or incomplete CDK diff output; run cdk diff '**' --no-lookups --method=template to check diagnostics")
+	errDiffFormat = errors.New("unexpected or incomplete CDK diff output")
 	diffColor     = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	diffEnv       = regexp.MustCompile(` \(aws://[^()[:space:]]+\)$`)
 )

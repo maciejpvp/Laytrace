@@ -44,7 +44,10 @@ var (
 	resourceType = regexp.MustCompile(`^(?:[A-Za-z0-9]+::[A-Za-z0-9]+::[A-Za-z0-9]+|Custom::[A-Za-z0-9_@-]+)$`)
 )
 
-type Adapter struct{ directory string }
+type Adapter struct {
+	directory  string
+	diffMethod string
+}
 
 // ReadInputs builds a graph from one or more JSON templates emitted by cdk synth.
 func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {

@@ -16,20 +16,21 @@ func (b *graphBuilder) collectCosts(inventory *cost.Inventory) {
 	}
 	before, after := map[string]resource{}, map[string]resource{}
 	for _, entry := range b.resources {
-		change := changes[id(entry.res.URN)]
+		identity := entry.res.identity()
+		change := changes[id(identity)]
 		if entry.state != "after" && change != graph.Create {
-			before[entry.res.URN] = entry.res
+			before[identity] = entry.res
 		}
 		if entry.state != "before" && change != graph.Delete {
-			after[entry.res.URN] = entry.res
+			after[identity] = entry.res
 		}
 	}
 	if b.preview {
-		for urn, old := range before {
-			if changes[id(urn)] != graph.Unchanged {
+		for identity, old := range before {
+			if changes[id(identity)] != graph.Unchanged {
 				continue
 			}
-			if current, ok := after[urn]; ok {
+			if current, ok := after[identity]; ok {
 				if len(old.Inputs) > 0 {
 					inputs := maps.Clone(old.Inputs)
 					maps.Copy(inputs, current.Inputs)
@@ -38,7 +39,7 @@ func (b *graphBuilder) collectCosts(inventory *cost.Inventory) {
 				if current.Provider == "" {
 					current.Provider = old.Provider
 				}
-				after[urn] = current
+				after[identity] = current
 			}
 		}
 		inventory.Compare = true
@@ -50,7 +51,7 @@ func (b *graphBuilder) collectCosts(inventory *cost.Inventory) {
 func costResources(resources map[string]resource) []cost.Resource {
 	var priced []cost.Resource
 	functions := map[string]cost.Resource{}
-	for _, res := range resources {
+	for identity, res := range resources {
 		provider, path, _ := strings.Cut(res.Type, ":")
 		if provider != "aws" && provider != "aws-native" {
 			continue
@@ -74,7 +75,11 @@ func costResources(resources map[string]resource) []cost.Resource {
 		region, _ := properties["region"].(string)
 		if !cost.ValidRegion(region) {
 			if separator := strings.LastIndex(res.Provider, "::"); separator >= 0 {
-				provider := resources[res.Provider[:separator]]
+				urn := res.Provider[:separator]
+				provider, ok := resources[urn+"\x00"+res.Provider[separator+2:]]
+				if !ok {
+					provider = resources[urn]
+				}
 				region = scalar(provider.Inputs["region"])
 				if !cost.ValidRegion(region) {
 					region = scalar(provider.Outputs["region"])
@@ -99,8 +104,12 @@ func costResources(resources map[string]resource) []cost.Resource {
 		case "ebs":
 			service = "ec2"
 		}
+		name := parts[len(parts)-1]
+		if res.previous {
+			name += previousInstanceSuffix
+		}
 		entry := cost.Resource{
-			ID: id(res.URN), Name: parts[len(parts)-1], Type: res.Type, Service: service,
+			ID: id(identity), Name: name, Type: res.Type, Service: service,
 			Region: region, Stack: parts[1] + "/" + strings.TrimPrefix(parts[0], "urn:pulumi:"), Properties: properties,
 		}
 		priced = append(priced, entry)

@@ -2,7 +2,7 @@ import type { NodeProps } from '@xyflow/react'
 import { Handle, Position } from '@xyflow/react'
 import { ServiceIcon } from '../../components/service-icon'
 import { isAppSyncAPI, serviceFor } from '../../lib/graph-projection.ts'
-import { changeLabels, countLabel, groupChanges, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
+import { changeLabels, countLabel, groupChanges, replacementOrderLabels, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
 import { cn } from '../../lib/utils'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -86,6 +86,7 @@ export function DiagramItem({ data }: NodeProps<DiagramNode>) {
           <>
             {showHeaderIcon && <ServiceIcon icon={icon} />}
             <Text className={styles.headerName}>{item.name}</Text>
+            {changeBadge && <Text className={changeBadge.className}>{changeBadge.text}</Text>}
             <Text className={styles.groupCount}>{count}</Text>
           </>
         ) : (
@@ -158,6 +159,8 @@ const getCardPresentation = ({
   const groupStatus = item.group ? groupChanges(item.members, byId) : undefined
   const change = item.group ? groupStatus?.change : item.node.change
   const hasChange = change && change !== 'unchanged'
+  const replacementOrder = item.node?.replacementOrder
+  const orderLabel = replacementOrder ? replacementOrderLabels[replacementOrder] : undefined
   const statusColor = styles.changeColor[change ?? 'unchanged']
   const resourceCount = countLabel(item.members.size, 'resource')
   const groupLabel = groupStatus ? `${resourceCount} · ${groupStatus.summary}` : undefined
@@ -183,7 +186,7 @@ const getCardPresentation = ({
       'data-node': item.group ? undefined : item.id,
       'data-change': (item.group && change === 'unchanged' ? undefined : change) ?? '',
       'data-dependent': dependent || undefined,
-      'aria-label': `${item.name}, ${item.group ? groupLabel : item.node.type}${dependent ? (item.group ? ', contains dependents' : ', dependent resource') : ''}${workflowUsage?.length ? ', per run: ' + workflowUsage.join(', ') : ''}`,
+      'aria-label': `${item.name}, ${item.group ? groupLabel : item.node.type}${orderLabel ? ', Replace, ' + orderLabel : ''}${dependent ? (item.group ? ', contains dependents' : ', dependent resource') : ''}${workflowUsage?.length ? ', per run: ' + workflowUsage.join(', ') : ''}`,
       'aria-haspopup': 'dialog' as const,
       title: groupLabel ? `${item.name}\n${groupLabel}` : undefined,
       className: cn(
@@ -226,9 +229,10 @@ const getCardPresentation = ({
     type: !item.group && service?.icon ? `${service.name} · ${type}` : type,
     accent: { backgroundColor: service?.color || '#8ba6be' },
     meta: groupStatus ? `${resourceCount} · ${groupStatus.compactSummary}` : item.stack,
-    changeBadge: !item.group && hasChange
-      ? { text: changeLabels[change], className: styles.change }
-      : null,
+    changeBadge: orderLabel ? {
+      text: `Replace · ${orderLabel}`,
+      className: cn('change-replace shrink-0 text-[11px]', replacementOrder === 'delete-before-create' && 'font-semibold'),
+    } : !item.group && hasChange ? { text: changeLabels[change], className: styles.change } : null,
     toggleProps: item.group
       ? {
           id: item.id,

@@ -44,6 +44,16 @@ func TestPlanGraph(t *testing.T) {
 		name := node.Stack + "." + node.Name
 		nodeNames[node.ID] = name
 		gotChanges[name] = node.Change
+		switch name {
+		case slow:
+			if node.ReplacementOrder != graph.CreateBeforeDelete || !reflect.DeepEqual(node.ReplacementPaths, []string{"settings[0].name", `tags["team.name"]`}) {
+				t.Fatalf("unexpected create-first replacement: %+v", node)
+			}
+		case east:
+			if node.ReplacementOrder != graph.DeleteBeforeCreate || node.ReplacementReason != graph.ReplacementRequested || len(node.ReplacementPaths) != 0 {
+				t.Fatalf("unexpected delete-first replacement: %+v", node)
+			}
+		}
 	}
 	if !reflect.DeepEqual(gotChanges, wantChanges) {
 		t.Fatalf("unexpected resources: %v", gotChanges)
@@ -75,6 +85,26 @@ func TestPlanGraph(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gotEdges, wantEdges) || g.OmittedRelations != 1 {
 		t.Fatalf("unexpected dependencies: %v (omitted %d)", gotEdges, g.OmittedRelations)
+	}
+}
+
+func TestReplacementTriggeredByAnotherResource(t *testing.T) {
+	const plan = `{
+		"format_version":"1.2",
+		"planned_values":{},
+		"configuration":{"root_module":{}},
+		"resource_changes":[{
+			"address":"terraform_data.service",
+			"mode":"managed",
+			"type":"terraform_data",
+			"name":"service",
+			"action_reason":"replace_by_triggers",
+			"change":{"actions":["delete","create"]}
+		}]
+	}`
+	g, err := read(strings.NewReader(plan), nil)
+	if err != nil || len(g.Nodes) != 1 || g.Nodes[0].ReplacementReason != graph.ReplacementTriggered {
+		t.Fatalf("expected a lifecycle-triggered replacement: %+v, %v", g, err)
 	}
 }
 

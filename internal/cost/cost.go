@@ -169,22 +169,13 @@ func (e Estimator) build(ctx context.Context, inventory Inventory, offers offerI
 		report: report, fallback: fallbackRegion(e.Region), rules: e.Rules, offers: offers,
 		requests: map[catalogKey]*catalogRequest{}, noOffer: map[catalogKey]bool{}, regions: map[string]bool{},
 	}
-	var beforeSteps, afterSteps [][]WorkflowStep
-	if workflows != nil {
-		beforeSteps, afterSteps = append(beforeSteps, workflows.Shared.Before), append(afterSteps, workflows.Shared.After)
-		for _, workflow := range workflows.Items {
-			if workflow.Before != nil {
-				beforeSteps = append(beforeSteps, workflow.Before.Steps)
-			}
-			if workflow.After != nil {
-				afterSteps = append(afterSteps, workflow.After.Steps)
-			}
-		}
-	}
-	report.After = b.prepareSnapshot(inventory.After, afterSteps)
+	after := workflows.snapshot(false)
+	report.After = b.prepareSnapshot(inventory.After, after)
+	var before workflowSnapshot
 	if inventory.Compare {
-		before := b.prepareSnapshot(inventory.Before, beforeSteps)
-		report.Before = &before
+		before = workflows.snapshot(true)
+		items := b.prepareSnapshot(inventory.Before, before)
+		report.Before = &items
 	}
 	report.Regions = slices.Sorted(maps.Keys(b.regions))
 	for key := range b.noOffer {
@@ -197,8 +188,9 @@ func (e Estimator) build(ctx context.Context, inventory Inventory, offers offerI
 
 	b.loadCatalogs(ctx, load)
 	report.sort()
-	if workflows != nil {
-		workflows.reconcile(report)
+	after.reconcile(report.After)
+	if report.Before != nil {
+		before.reconcile(*report.Before)
 	}
 	return report
 }
@@ -230,7 +222,7 @@ func (b *reportBuilder) queue(components []pending, resourceRegion, service stri
 	}
 }
 
-func (b *reportBuilder) prepareSnapshot(resources []Resource, states [][]WorkflowStep) []Item {
+func (b *reportBuilder) prepareSnapshot(resources []Resource, workflows workflowSnapshot) []Item {
 	resources = slices.Clone(resources)
 	slices.SortFunc(resources, func(a, b Resource) int {
 		return cmp.Compare(a.ID, b.ID)
@@ -257,23 +249,20 @@ func (b *reportBuilder) prepareSnapshot(resources []Resource, states [][]Workflo
 			}
 		}
 		b.queue(components, r.Region, r.Service)
-		if len(states) > 0 {
+		if len(workflows.steps) > 0 {
 			modeled[r.ID] = components
 		}
 	}
-	for _, steps := range states {
-		for i := range steps {
-			step := &steps[i]
-			region, service := b.fallback, ""
-			if step.resource != nil {
-				service = serviceName(step.resource.Service)
-				if ValidRegion(step.resource.Region) {
-					region = step.resource.Region
-				}
+	for _, step := range workflows.steps {
+		region, service := b.fallback, ""
+		if step.resource != nil {
+			service = serviceName(step.resource.Service)
+			if ValidRegion(step.resource.Region) {
+				region = step.resource.Region
 			}
-			for j := range step.Meters {
-				b.queue(step.Meters[j].quotes(step, modeled[step.ResourceID]), region, service)
-			}
+		}
+		for j := range step.Meters {
+			b.queue(step.Meters[j].quotes(step, modeled[step.ResourceID]), region, service)
 		}
 	}
 	return items
@@ -342,18 +331,19 @@ func (r *Report) sort() {
 	}
 	sortMetrics := func(items []Item) {
 		for i := range items {
-			for _, metric := range []*Metric{&items[i].Monthly, &items[i].Usage} {
-				slices.Sort(metric.Missing)
-				slices.SortFunc(metric.Charges, func(a, b Charge) int {
-					return cmp.Compare(a.Rate, b.Rate)
-				})
-			}
+			items[i].Monthly.sort()
+			items[i].Usage.sort()
 		}
 	}
 	sortMetrics(r.After)
 	if r.Before != nil {
 		sortMetrics(*r.Before)
 	}
+}
+
+func (m *Metric) sort() {
+	slices.Sort(m.Missing)
+	slices.SortFunc(m.Charges, func(a, b Charge) int { return cmp.Compare(a.Rate, b.Rate) })
 }
 
 func (m *Metric) missing(reason string) {

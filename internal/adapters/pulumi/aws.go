@@ -69,7 +69,9 @@ func (b *graphBuilder) linkAWSRelations() {
 	for _, entry := range b.resources {
 		switch entry.state {
 		case "before":
-			before = append(before, entry.res)
+			res := entry.res
+			res.URN = res.identity()
+			before = append(before, res)
 		case "after":
 			after = append(after, entry.res)
 		default:

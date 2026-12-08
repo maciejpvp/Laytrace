@@ -72,7 +72,7 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 		}
 		namespace := appendPreviewGraph(&g, report, job)
 		if inventory != nil {
-			appendPreviewCosts(inventory, job.inventory, namespace, job.label)
+			namespace.appendCosts(inventory, job.inventory)
 		}
 	}
 	if len(previews) > 1 {
@@ -100,6 +100,9 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 
 func appendPreviewGraph(report *graph.Graph, project graph.Graph, job previewJob) previewNamespace {
 	namespace := previewNamespace{job.label}
+	if project.CDKDiffMethod != "" {
+		report.CDKDiffMethod = project.CDKDiffMethod
+	}
 	for _, node := range project.Nodes {
 		node.ID = namespace.id(node.ID)
 		node.Stack = namespace.stack(node.Stack)

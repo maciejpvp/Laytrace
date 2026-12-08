@@ -18,8 +18,7 @@ import { Icon } from '../../ui/icon'
 import { NativeSelect } from '../../ui/native-select'
 import { NativeSelectOption } from '../../ui/native-select-option'
 import { Text } from '../../ui/text'
-import { inspectorServiceIconSrc } from './describe-details'
-import { EdgeDetails, ResourceDetails } from './details'
+import { EdgeDetails, inspectorServiceIconSrc, ResourceDetails } from './details'
 import type { InspectorPage, OpenRelation, OpenResource, useInspector } from './use-inspector'
 
 const styles = {

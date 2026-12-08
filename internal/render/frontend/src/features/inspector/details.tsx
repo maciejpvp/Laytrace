@@ -1,20 +1,34 @@
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import type { MouseEventHandler, ReactNode } from 'react'
-import { DetailSection, DetailSections, Metadata } from '../../components/detail-sections'
+import { DetailSection, DetailSections, Metadata, type MetadataRow } from '../../components/detail-sections'
 import { ServiceIcon } from '../../components/service-icon'
-import { serviceFor } from '../../lib/graph-projection'
-import { changeIndicators, countLabel, shortResourceType } from '../../lib/graph-view'
-import type { EdgeKind, GraphEdge, ResourcesById, ServiceIcons } from '../../lib/graph.types'
+import { flowDescriptions, serviceFor } from '../../lib/graph-projection'
+import { changeIndicators, changeLabels, changeSummary, countLabel, relationNames, replacementOrderLabels, serviceIconSrc, shortResourceType, topologyNames } from '../../lib/graph-view'
+import type { EdgeKind, Evidence as EdgeEvidence, GraphEdge, HierarchyItem, ResourcesById, Service, ServiceIcons } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { List } from '../../ui/list'
 import { ListItem } from '../../ui/list-item'
 import { Text } from '../../ui/text'
-import type { EdgeDetailsProps, EvidenceGroup, ResourceDetailsOptions } from './describe-details'
-import { describeEdges, describeResource, inspectorServiceIconSrc } from './describe-details'
-import { type Endpoint, groupBySharedEndpoint, groupDependenciesByService } from './relation-groups'
-import type { OpenResource } from './use-inspector'
+import { type Endpoint, groupBySharedEndpoint, groupDependenciesByService, groupRelations } from './relation-groups'
+import type { OpenRelation, OpenResource } from './use-inspector'
+
+const replacementReasonLabels = {
+  tainted: 'Resource was tainted',
+  requested: 'Replacement was requested',
+  triggered: 'Triggered by a change to another resource',
+}
+
+const relationNotes: Record<EdgeKind, string> = {
+  triggers: 'Configured event or invocation route.',
+  connects_to: 'Source configuration references the target. The reference does not specify read or write direction.',
+  depends_on: 'The source depends on the target during deployment. A dependency does not imply data flow.',
+  contains: 'Parent and child relationship in the infrastructure hierarchy.',
+}
+
+export const inspectorServiceIconSrc = (service: Service, icons: ServiceIcons) =>
+  service.id === 'aws:appsync' && Object.hasOwn(icons, 'appsync') ? icons.appsync : serviceIconSrc(service, icons)
 
 const styles = {
   metadata: '[&>dl>div]:grid-cols-[auto_minmax(0,1fr)]',
@@ -32,46 +46,76 @@ const styles = {
   evidenceProperty: 'block font-mono whitespace-pre-wrap wrap-anywhere text-foreground',
 }
 
-export function ResourceDetails({ icons, ...props }: ResourceDetailsOptions & { icons: ServiceIcons }) {
-  const { byId } = props
-  const { rows, technical, resourceGroup, relations, toRow } = describeResource(props)
+type ResourceDisplay = { byId: ResourcesById; icons: ServiceIcons }
+
+export function ResourceDetails({ item, links, byId, icons, onResource, onEdges }: ResourceDisplay & {
+  item: HierarchyItem
+  links: GraphEdge[]
+  onResource: OpenResource
+  onEdges: OpenRelation
+}) {
+  const { node } = item
+  const { replacementOrder, replacementPaths, replacementReason } = node ?? {}
+  const relations = groupRelations(links)
+  const rows: MetadataRow[] = [
+    ['Stack', item.stack || '—'],
+    ['Change', changeSummary(item, byId), undefined, node?.change && `change-${node.change}`],
+  ]
+  if (!node) rows.unshift(['Type', item.service?.name || 'Resource group'])
+  if (replacementOrder) rows.push(['Replacement order', replacementOrderLabels[replacementOrder]])
+  if (replacementReason) rows.push(['Replacement reason', replacementReasonLabels[replacementReason]])
   const renderRows = (edges: GraphEdge[], shared?: Endpoint) => (
-    <RelationRows edges={edges} byId={byId} icons={icons} shared={shared} toRow={toRow} />
+    <RelationRows edges={edges} byId={byId} icons={icons} shared={shared} item={item} onEdges={onEdges} />
   )
   return (
     <>
       <InspectorMetadata rows={rows} />
+      {replacementOrder === 'delete-before-create' && (
+        <Text as="p" className={styles.note}>The resource may be unavailable between deletion and creation.</Text>
+      )}
+      {!!replacementPaths?.length && (
+        <Box className="mb-2 border-b pb-2">
+          <Text as="h3" className="mb-1 text-xs font-semibold">Attributes that forced replacement</Text>
+          <List className="space-y-1">
+            {replacementPaths.map((path) => (
+              <ListItem key={path}><code className="wrap-anywhere text-xs">{path}</code></ListItem>
+            ))}
+          </List>
+        </Box>
+      )}
       <DetailSections type="multiple" defaultValue={relations.filter(({ kind }) => kind !== 'contains').map(({ kind }) => kind)}>
-        {resourceGroup && (
-          <DetailSection value="members" title={resourceGroup.title}>
+        {item.group && (
+          <DetailSection value="members" title={`Resources in group (${item.members.size})`}>
             <Box>
-              {resourceGroup.entries.map(({ id, resource, onClick }) => (
-                <DetailRow key={id} onClick={onClick} title={`${resource.name} · ${resource.type}`}>
+              {[...item.members].sort().map((id) => {
+                const resource = byId.get(id)!
+                const change = changeIndicators[resource.change ?? 'unchanged']
+                return <DetailRow key={id} onClick={(event) => onResource(id, event.currentTarget)} title={`${resource.name} · ${resource.type}`}>
                   <Text className={styles.memberRow}>
                     <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-                    <Text className={`text-center change-${resource.change ?? 'unchanged'}`} title={changeIndicators[resource.change ?? 'unchanged'].name}>
-                      <span aria-hidden="true">{changeIndicators[resource.change ?? 'unchanged'].symbol}</span>
-                      <span className="sr-only">{changeIndicators[resource.change ?? 'unchanged'].name}</span>
+                    <Text className={`text-center change-${resource.change ?? 'unchanged'}`} title={change.name}>
+                      <span aria-hidden="true">{change.symbol}</span>
+                      <span className="sr-only">{change.name}</span>
                     </Text>
                     <Text data-member-id={id} className={styles.rowName}>{resource.name}</Text>
                     <Text className={`${styles.rowCaption} max-w-24`}>{shortResourceType(resource)}</Text>
                     <Icon icon={ChevronRight} className="size-3.5 text-muted-foreground" />
                   </Text>
                 </DetailRow>
-              ))}
+              })}
             </Box>
           </DetailSection>
         )}
-        {relations.map(({ kind, title, edges }) => (
-          <DetailSection key={kind} value={kind} title={title}>
+        {relations.map(({ kind, edges }) => (
+          <DetailSection key={kind} value={kind} title={`${relationNames[kind]} (${edges.length})`}>
             <ConnectionGroups kind={kind} edges={edges} byId={byId} icons={icons}>
               {renderRows}
             </ConnectionGroups>
           </DetailSection>
         ))}
-        {!!technical.length && (
+        {node && (
           <DetailSection value="technical" title="Technical details">
-            <InspectorMetadata rows={technical} />
+            <InspectorMetadata rows={[['Resource name', node.name], ['Resource type', node.type], ['Resource ID', node.id]]} />
           </DetailSection>
         )}
       </DetailSections>
@@ -79,11 +123,15 @@ export function ResourceDetails({ icons, ...props }: ResourceDetailsOptions & { 
   )
 }
 
-export function EdgeDetails({ onResource, ...props }: EdgeDetailsProps & { onResource: OpenResource }) {
-  const { byId, icons, edges } = props
-  const { rows, endpoints, sections, toEntry, defaultSections } = describeEdges(props)
-  const renderEntries = (edges: GraphEdge[], shared?: Endpoint) => (
-    <ConnectionEntries edges={edges} byId={byId} icons={icons} shared={shared} toEntry={toEntry} />
+export function EdgeDetails({ onResource, byId, icons, edges }: ResourceDisplay & { edges: GraphEdge[]; onResource: OpenResource }) {
+  const sections = groupRelations(edges)
+  const states = [...new Set(edges.map((edge) => edge.state).filter((state) => state !== undefined))].sort().reverse()
+  const evidenceCount = edges.reduce((sum, edge) => sum + edge.evidence.length, 0)
+  const rows: MetadataRow[] = [['Evidence', countLabel(evidenceCount, 'evidence item')]]
+  if (states.length) rows.push(['Topology', states.map((state) => topologyNames[state]).join(' · ')])
+  const grouped = edges.length > 1
+  const renderEntries = (entries: GraphEdge[], shared?: Endpoint) => (
+    <ConnectionEntries edges={entries} byId={byId} icons={icons} shared={shared} showEndpoints={grouped} showTopology={states.length > 1} />
   )
   return (
     <>
@@ -105,19 +153,19 @@ export function EdgeDetails({ onResource, ...props }: EdgeDetailsProps & { onRes
           )
         })}
       </List>}
-      <DetailSections type="multiple" defaultValue={defaultSections}>
-        {sections.map(({ kind, title, note, edges }) => (
-          <DetailSection key={kind} value={kind} title={title}>
+      <DetailSections type="multiple" defaultValue={sections.length === 1 ? [sections[0].kind] : []}>
+        {sections.map(({ kind, edges }) => (
+          <DetailSection key={kind} value={kind} title={`${relationNames[kind]} · ${countLabel(edges.length, 'connection')}`}>
             <Text as="p" className={styles.note}>
-              {note}
+              {relationNotes[kind]}
             </Text>
-            <ConnectionGroups kind={kind} edges={edges} byId={byId} icons={icons} groupDependencies={props.edges.length > 1}>
+            <ConnectionGroups kind={kind} edges={edges} byId={byId} icons={icons} groupDependencies={grouped}>
               {renderEntries}
             </ConnectionGroups>
           </DetailSection>
         ))}
-        {!!endpoints.length && <DetailSection value="endpoints" title="Endpoint details">
-          <InspectorMetadata rows={endpoints} />
+        {edges.length === 1 && <DetailSection value="endpoints" title="Endpoint details">
+          <InspectorMetadata rows={endpointRows(edges[0], byId, icons)} />
         </DetailSection>}
       </DetailSections>
     </>
@@ -219,19 +267,20 @@ function RelationGroups({ edges, byId, icons, children }: {
   )
 }
 
-function RelationRows({ edges, byId, icons, shared, toRow }: {
-  edges: GraphEdge[]
-  byId: ResourcesById
-  icons: ServiceIcons
-  shared?: Endpoint
-  toRow: ReturnType<typeof describeResource>['toRow']
+type RelationList = ResourceDisplay & { edges: GraphEdge[]; shared?: Endpoint }
+
+function RelationRows({ edges, byId, icons, shared, item, onEdges }: RelationList & {
+  item: HierarchyItem
+  onEdges: OpenRelation
 }) {
   return (
     <Box>
       {edges.map((edge) => {
-        const { descriptions, summary, onClick } = toRow(edge)
+        const descriptions = flowDescriptions([edge]).map(({ label }) => label).join(' · ')
+        const summary = countLabel(edge.evidence.length, 'evidence item') +
+          (item.group && item.members.has(edge.from) && item.members.has(edge.to) ? ' · within group' : '')
         return (
-          <DetailRow key={JSON.stringify([edge.from, edge.to, edge.state])} onClick={onClick}
+          <DetailRow key={JSON.stringify([edge.from, edge.to, edge.state])} onClick={(event) => onEdges(edge, event.currentTarget)}
             title={`${byId.get(edge.from)!.name} → ${byId.get(edge.to)!.name} · ${descriptions ? descriptions + ' · ' : ''}${summary}`}>
             <Text className="flex min-w-0 items-center justify-between gap-1.5">
               <RelationEndpoints edge={edge} byId={byId} icons={icons} shared={shared} />
@@ -274,25 +323,23 @@ function RelationEndpoints({ edge, byId, icons, shared }: {
   )
 }
 
-function ConnectionEntries({ edges, byId, icons, shared, toEntry }: {
-  edges: GraphEdge[]
-  byId: ResourcesById
-  icons: ServiceIcons
-  shared?: Endpoint
-  toEntry: ReturnType<typeof describeEdges>['toEntry']
+function ConnectionEntries({ edges, byId, icons, shared, showEndpoints, showTopology }: RelationList & {
+  showEndpoints: boolean
+  showTopology: boolean
 }) {
   return (
     <Box>
       {edges.map((edge) => {
-        const { endpoints, topology, evidence } = toEntry(edge)
+        const topology = showTopology && edge.state && topologyNames[edge.state]
+        const evidence = groupEvidence(edge.evidence, byId)
         return (
           <Box key={JSON.stringify([edge.from, edge.to, edge.state])} className={styles.connection}>
-            {endpoints.length > 0 && (
+            {showEndpoints && (
               <>
                 <Text as="h3" className={styles.connectionTitle}>
                   <RelationEndpoints edge={edge} byId={byId} icons={icons} shared={shared} />
                 </Text>
-                <InspectorMetadata rows={endpoints} />
+                <InspectorMetadata rows={endpointRows(edge, byId, icons)} />
               </>
             )}
             {topology && <Text as="p" className={styles.note}>{topology}</Text>}
@@ -302,6 +349,37 @@ function ConnectionEntries({ edges, byId, icons, shared, toEntry }: {
       })}
     </Box>
   )
+}
+
+type EvidenceGroup = {
+  key: string
+  label?: string
+  details?: string
+  entries: { source: string; resource?: string; property: string }[]
+}
+
+const endpointRows = ({ from, to }: GraphEdge, byId: ResourcesById, icons: ServiceIcons): MetadataRow[] =>
+  [
+    ['Source', from],
+    ['Target', to],
+  ].map(([label, id]) => {
+    const resource = byId.get(id)!
+    const { name, stack, type, change } = resource
+    return [label, `${name} · ${stack || 'No stack'} · ${type} · ${changeLabels[change ?? 'unchanged']}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
+  })
+
+const groupEvidence = (evidence: EdgeEvidence[], byId: ResourcesById) => {
+  const groups = new Map<string, EvidenceGroup>()
+  for (const proof of evidence) {
+    const key = JSON.stringify([proof.label || '', proof.details || ''])
+    if (!groups.has(key)) groups.set(key, { key, label: proof.label, details: proof.details, entries: [] })
+    groups.get(key)!.entries.push({
+      source: proof.source,
+      resource: proof.resource && (byId.get(proof.resource)?.name || proof.resource),
+      property: proof.property || proof.source,
+    })
+  }
+  return [...groups.values()]
 }
 
 function Evidence({ groups }: { groups: EvidenceGroup[] }) {

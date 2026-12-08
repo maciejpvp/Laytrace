@@ -1,6 +1,7 @@
 import type { ElkExtendedEdge, ElkNode, ElkPoint } from 'elkjs/lib/elk.bundled.js'
 import type { GraphView } from '../../../lib/graph.types.ts'
 import type { DiagramLayout, Position, Route } from './layout-model.ts'
+import { orthogonalPath } from './layout-model.ts'
 
 import { CARD, GROUP_HEADER_HEIGHT, edgeCaptionHeight, edgeCaptionPadding } from './dimensions.ts'
 import ELK from 'elkjs/lib/elk.bundled.js'
@@ -75,12 +76,6 @@ const toRoute = (edge: ElkExtendedEdge, text: string, reversed: boolean): Route 
   const points = simplifyRoute(raw)
   if (points.length < 2) return null
   if (reversed) points.reverse()
-  const d = points
-    .map((point, index) => {
-      if (index === 0) return `M${point.x} ${point.y}`
-      return point.x === points[index - 1].x ? `V${point.y}` : `H${point.x}`
-    })
-    .join(' ')
   const title = edge.labels?.[0]
   const label =
     title?.x !== undefined && title.y !== undefined
@@ -89,7 +84,7 @@ const toRoute = (edge: ElkExtendedEdge, text: string, reversed: boolean): Route 
           style: { left: title.x + edgeCaptionPadding, top: title.y + edgeCaptionPadding },
         }
       : undefined
-  return { points, d, label }
+  return { points, d: orthogonalPath(points), label }
 }
 
 // Assign supporting cards to the nearest flow participant in the dependency graph.

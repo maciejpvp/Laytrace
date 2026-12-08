@@ -37,3 +37,21 @@ func TestDescriptionNormalization(t *testing.T) {
 		t.Fatal("unstable description order")
 	}
 }
+
+func TestValidateContainmentWithSharedAncestors(t *testing.T) {
+	g := Graph{SchemaVersion: 1}
+	for _, id := range []string{"root", "branch", "left", "right"} {
+		g.Nodes = append(g.Nodes, Node{ID: id, Name: id, Type: "test"})
+	}
+	contains := func(from, to string) Edge {
+		return Edge{From: from, To: to, Kind: Contains, Evidence: []Evidence{{Source: "test"}}}
+	}
+	g.Edges = []Edge{contains("root", "branch"), contains("branch", "left"), contains("branch", "right")}
+	if err := g.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	g.Edges = append(g.Edges, contains("left", "root"))
+	if err := g.Validate(); err == nil || err.Error() != "cyclic resource parents" {
+		t.Fatalf("expected containment cycle, got %v", err)
+	}
+}

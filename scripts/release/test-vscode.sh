@@ -60,17 +60,44 @@ if [[ $os == windows ]]; then
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-assert.equal(process.argv[2], 'diff');
-const out = process.argv.at(-1);
+const args = process.argv.slice(2);
+if (args[1] === '--help') {
+  console.log('--method, -m\n--change-set-name');
+  process.exit(0);
+}
+const outputFlag = process.argv.indexOf('--output');
+assert.ok(outputFlag >= 0);
+const out = process.argv[outputFlag + 1];
 fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify({ artifacts: {
-  Example: { type: 'aws:cloudformation:stack', properties: { templateFile: 'Example.template.json' } },
+  Example: { type: 'aws:cloudformation:stack', environment: 'aws://123456789012/eu-west-1', properties: { templateFile: 'Example.template.json' } },
 } }));
 fs.writeFileSync(path.join(out, 'Example.template.json'), '{"Resources":{"Queue":{"Type":"AWS::SQS::Queue"}}}');
-console.log('Stack Example\nResources\n[+] AWS::SQS::Queue Queue');
+if (args[0] !== 'synth') {
+  assert.equal(args[0], 'diff');
+  if (args.includes('--method=change-set')) {
+    assert.equal(args[args.indexOf('--app') + 1], out);
+  } else {
+    assert.ok(args.includes('--method=template'));
+  }
+  console.log('Stack Example\nResources\n[+] AWS::SQS::Queue Queue');
+}
 JS
+  cat > "$work/aws.go" <<'GO'
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println(`{"Stacks":[{"StackId":"arn:aws:cloudformation:eu-west-1:123456789012:stack/Example/id","StackName":"Example","StackStatus":"UPDATE_COMPLETE"}]}`)
+}
+GO
+  go build -o "$work/aws.exe" "$work/aws.go"
   (
+    export PATH="$(realpath "$work"):$PATH"
     cd "$work/CDK project"
     "$executable" preview --provider=aws-cdk --no-open
     grep -Fq 'AWS::SQS::Queue' laytrace.html
+    "$executable" preview --provider=aws-cdk --cdk-diff-method=change-set --no-open --output change-set.html
+    grep -Fq '"cdkDiffMethod":"change-set"' change-set.html
   )
 fi

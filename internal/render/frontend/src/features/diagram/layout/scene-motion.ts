@@ -1,14 +1,13 @@
 import { edgeCaption } from '../../../lib/graph-projection.ts'
 import type { GraphView, ProjectedEdge } from '../../../lib/graph.types.ts'
 import type { Layout, Point, Position, Route, Scene } from './layout-model.ts'
+import { orthogonalPath } from './layout-model.ts'
 import { placeEdgeLabel, routeEdges } from './positioned-routing.ts'
 import { routeBoxes } from './route-traffic.ts'
 
 import { CARD, GROUP_HEADER_HEIGHT, edgeCaptionHeight, edgeCaptionPadding } from './dimensions.ts'
 export const edgeKey = (edge: ProjectedEdge) => JSON.stringify([edge.from, edge.kind, edge.to, edge.state])
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-const path = (points: Point[]) =>
-  points.map((p, i) => !i ? `M${p.x} ${p.y}` : p.x === points[i - 1].x ? `V${p.y}` : `H${p.x}`).join(' ')
 type Bounds = Pick<Position, 'x' | 'y' | 'width' | 'height'>
 const overlaps = (a: Bounds, b: Bounds, gap = 0) =>
   a.x < b.x + b.width + gap && a.x + a.width + gap > b.x &&
@@ -47,7 +46,7 @@ export const translateScene = (scene: Scene, delta: Point): Scene => {
       const label = route.label && { ...route.label, style: {
         left: route.label.style.left + delta.x, top: route.label.style.top + delta.y,
       } }
-      return { points, d: path(points), label }
+      return { points, d: orthogonalPath(points), label }
     }),
   }
 }
@@ -208,7 +207,7 @@ export const followRoute = (
   const label = route.label && { ...route.label, style: {
     left: route.label.style.left + (dx + tx) / 2, top: route.label.style.top + (dy + ty) / 2,
   } }
-  return { points, d: path(points), label }
+  return { points, d: orthogonalPath(points), label }
 }
 
 const interpolateRoute = (previous: Route, next: Route, t: number): Route | undefined => {
@@ -225,7 +224,7 @@ const interpolateRoute = (previous: Route, next: Route, t: number): Route | unde
     left: mix(previous.label.style.left, next.label.style.left, t),
     top: mix(previous.label.style.top, next.label.style.top, t),
   } } : next.label
-  return { points, d: path(points), label }
+  return { points, d: orthogonalPath(points), label }
 }
 
 export const moveCard = (scene: Scene, id: string, point: Point): Scene => {
