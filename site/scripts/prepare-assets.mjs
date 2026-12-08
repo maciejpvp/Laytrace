@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -13,7 +13,7 @@ cpSync(join(root, 'site/showcase'), join(publicDir, 'showcase'), { recursive: tr
 cpSync(join(viewer, 'src/assets/brand'), join(assets, 'brand'), { recursive: true })
 
 for (const file of ['AGENT_GUIDE.md', 'docs/images/demo-flow.png', 'docs/images/demo-flow-light.png', 'docs/images/vscode-demo.gif', 'site/sitemap.xml', 'site/google5b10bb6d768da377.html']) {
-  copyFileSync(join(root, file), join(publicDir, file.split('/').at(-1)))
+  copyFileSync(join(root, file), join(publicDir, basename(file)))
 }
 copyFileSync(join(viewer, 'dist/viewer.css'), join(assets, 'viewer.css'))
 copyFileSync(join(viewer, 'dist/licenses.md'), join(assets, 'viewer-licenses.md'))
@@ -27,9 +27,10 @@ const skillDownloads = join(publicDir, 'skills')
 const markdown = ['SKILL.md', 'example-prompt.md']
 
 for (const [name, support] of Object.entries(skills)) {
-  mkdirSync(join(skillDownloads, name), { recursive: true })
+  const download = join(skillDownloads, name)
+  mkdirSync(download, { recursive: true })
   for (const file of markdown) {
-    copyFileSync(join(skillSources, name, file), join(skillDownloads, name, file))
+    copyFileSync(join(skillSources, name, file), join(download, file))
   }
   execFileSync('tar', [
     '-czf', join(skillDownloads, `${name}.tar.gz`), '-C', skillSources,

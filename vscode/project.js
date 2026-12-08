@@ -7,16 +7,15 @@ const { promisify } = require('node:util');
 const execFileAsync = promisify(execFile);
 
 const providers = new Map([
-  ['pulumi', { markers: ['Pulumi.yaml', 'Pulumi.yml'], costs: true }],
-  ['aws-cdk', { markers: ['cdk.json'], costs: true }],
+  ['pulumi', { markers: ['Pulumi.yaml', 'Pulumi.yml'] }],
+  ['aws-cdk', { markers: ['cdk.json'] }],
   ['terraform', {
-    costs: true,
     matches: name => !name.startsWith('.') && (name.endsWith('.tf') || name.endsWith('.tf.json')),
     requirement: 'a .tf or .tf.json file',
   }],
 ]);
 
-const supportsCosts = provider => providers.get(provider)?.costs === true;
+const supportsCosts = provider => providers.has(provider);
 
 async function fileInfo(file, inspect = fs.stat) {
   try {
@@ -26,12 +25,18 @@ async function fileInfo(file, inspect = fs.stat) {
   }
 }
 
-async function providersAt(folder) {
+async function providersAt(folder, entries) {
   const detected = [];
   for (const [provider, { markers, matches }] of providers) {
-    const files = markers ?? ((await fileInfo(folder, fs.readdir)) ?? []).filter(matches);
+    const files = entries
+      ? entries.filter(({ name }) => matches ? matches(name) : markers.includes(name))
+      : markers ?? ((await fileInfo(folder, fs.readdir)) ?? []).filter(matches);
     for (const file of files) {
-      if ((await fileInfo(path.join(folder, file)))?.isFile()) {
+      const name = typeof file === 'string' ? file : file.name;
+      const regular = typeof file === 'string' || file.isSymbolicLink()
+        ? (await fileInfo(path.join(folder, name)))?.isFile()
+        : file.isFile();
+      if (regular) {
         detected.push(provider);
         break;
       }
@@ -40,10 +45,9 @@ async function providersAt(folder) {
   return detected;
 }
 
-function containsFolder(root, folder) {
-  const relative = path.relative(root, folder);
-  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
-}
+const withinRoot = relative =>
+  relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+const containsFolder = (root, folder) => withinRoot(path.relative(root, folder));
 
 async function scanProjects(root, executable) {
   const excluded = new Set(['.git', '.pulumi', '.terraform', 'node_modules', 'vendor', 'cdk.out']);
@@ -52,17 +56,8 @@ async function scanProjects(root, executable) {
   while (folders.length) {
     const directory = folders.pop();
     const entries = await fs.readdir(directory, { withFileTypes: true });
-    for (const [provider, { markers, matches }] of providers) {
-      const matchesConfig = matches ?? (name => markers.includes(name));
-      for (const entry of entries) {
-        if (!matchesConfig(entry.name)) continue;
-        const file = entry.isFile() ||
-          (entry.isSymbolicLink() && (await fileInfo(path.join(directory, entry.name)))?.isFile());
-        if (file) {
-          projects.push({ provider, directory });
-          break;
-        }
-      }
+    for (const provider of await providersAt(directory, entries)) {
+      projects.push({ provider, directory });
     }
     for (const entry of entries) {
       if (entry.isDirectory() && !excluded.has(entry.name)) folders.push(path.join(directory, entry.name));
@@ -110,14 +105,11 @@ async function pulumiStacks(folder) {
 
 async function defaultProject(root, activeFile) {
   if (!root || !activeFile) return root;
-  let folder = path.dirname(activeFile);
-  let relative = path.relative(root, folder);
-  while (relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
+  for (let folder = path.dirname(activeFile); ; folder = path.dirname(folder)) {
+    const relative = path.relative(root, folder);
+    if (!relative || !withinRoot(relative)) return root;
     if ((await providersAt(folder)).length) return folder;
-    folder = path.dirname(folder);
-    relative = path.relative(root, folder);
   }
-  return root;
 }
 
 function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provider, scanComplete, targets = [] }) {

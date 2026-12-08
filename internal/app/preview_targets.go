@@ -34,26 +34,19 @@ func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
 		if err != nil {
 			return err
 		}
-		configured := provider.Adapter
-		if configured == nil {
+		if provider.Adapter == nil {
 			return fmt.Errorf("provider %q does not support preview", providerName)
 		}
-		if len(projects) > 0 {
-			configured, err = configured.WithPreviewProjects(projects)
-		} else if directory != "" {
-			configured, err = configured.WithPreviewDirectory(directory)
+		config := adapter.PreviewOptions{Projects: projects, Directory: directory}
+		if providerName == "aws-cdk" {
+			config.CDKDiffMethod = options.CDKDiffMethod
 		}
+		inventory := options.Costs.inventory()
+		preview, err := provider.Adapter.PreparePreview(config, inventory)
 		if err != nil {
 			return err
 		}
-		if providerName == "aws-cdk" && options.CDKDiffMethod != "" {
-			configured, err = configured.WithCDKDiffMethod(options.CDKDiffMethod)
-			if err != nil {
-				return err
-			}
-		}
-		inventory := options.Costs.inventory()
-		jobs = append(jobs, previewJob{configured.PreparePreview(inventory), inventory, providerName, label})
+		jobs = append(jobs, previewJob{preview, inventory, providerName, label})
 		return nil
 	}
 	if len(options.Targets) == 0 {
@@ -74,10 +67,7 @@ func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
 			return nil, err
 		}
 	}
-	root, err := filepath.Abs(".")
-	if err == nil {
-		root, err = filepath.EvalSymlinks(root)
-	}
+	root, err := canonicalDirectory(".")
 	if err != nil {
 		return nil, errors.New("cannot resolve the report directory")
 	}
@@ -86,10 +76,7 @@ func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
 		if target.Directory == "" {
 			return nil, errors.New("preview target directory must not be empty")
 		}
-		absolute, err := filepath.Abs(target.Directory)
-		if err == nil {
-			absolute, err = filepath.EvalSymlinks(absolute)
-		}
+		absolute, err := canonicalDirectory(target.Directory)
 		if err != nil {
 			return nil, fmt.Errorf("cannot resolve preview target directory %q", target.Directory)
 		}
@@ -110,6 +97,14 @@ func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
 	return jobs, nil
 }
 
+func canonicalDirectory(directory string) (string, error) {
+	absolute, err := filepath.Abs(directory)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(absolute)
+}
+
 type previewNamespace struct{ label string }
 
 func (p previewNamespace) id(id string) string { return adapter.ResourceID(p.label + "\x00" + id) }
@@ -121,11 +116,11 @@ func (p previewNamespace) stack(stack string) string {
 	return p.label + " / " + stack
 }
 
-func appendPreviewCosts(report, project *cost.Inventory, namespace previewNamespace, label string) {
+func (p previewNamespace) appendCosts(report, project *cost.Inventory) {
 	appendResources := func(output []cost.Resource, entries []cost.Resource) []cost.Resource {
 		for _, resource := range entries {
-			resource.ID = namespace.id(resource.ID)
-			resource.Stack = namespace.stack(resource.Stack)
+			resource.ID = p.id(resource.ID)
+			resource.Stack = p.stack(resource.Stack)
 			output = append(output, resource)
 		}
 		return output
@@ -134,6 +129,6 @@ func appendPreviewCosts(report, project *cost.Inventory, namespace previewNamesp
 	report.After = appendResources(report.After, project.After)
 	report.Compare = report.Compare || project.Compare
 	for _, issue := range project.BeforeIssues {
-		report.BeforeIssues = append(report.BeforeIssues, label+": "+issue)
+		report.BeforeIssues = append(report.BeforeIssues, p.label+": "+issue)
 	}
 }

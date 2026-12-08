@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"laytrace/internal/testutil/mockgo"
 )
 
 func write(t *testing.T, path, content string, mode os.FileMode) {
@@ -29,19 +31,7 @@ func TestRunWithMockedGoCommand(t *testing.T) {
 	write(t, filepath.Join(project, "Pulumi.yaml"), "name: base\n", 0600)
 	write(t, filepath.Join(module, ".aws", "credentials"), "CANARY_SECRET", 0600)
 	write(t, filepath.Join(module, ".env"), "CANARY_SECRET", 0600)
-	tools := filepath.Join(dir, "tools")
-	write(t, filepath.Join(tools, "go"), `#!/bin/sh
-set -eu
-test -z "${AWS_ACCESS_KEY_ID:-}"
-test -z "${PULUMI_ACCESS_TOKEN:-}"
-test "$GOPROXY" = off
-test "$GOWORK" = off
-test -f zz_laytrace_simulation_test.go
-test ! -f ../../.aws/credentials
-test ! -f ../../.env
-printf '%s' '{"version":3,"deployment":{"resources":[{"urn":"urn:pulumi:dev::base::pulumi:pulumi:Stack::base-dev","type":"pulumi:pulumi:Stack"},{"urn":"urn:pulumi:dev::base::test:Resource::item","type":"test:Resource"}]}}' > "$LAYTRACE_CAPTURE"
-`, 0700)
-	t.Setenv("PATH", tools)
+	mockgo.Install(t, "nested")
 	t.Setenv("AWS_ACCESS_KEY_ID", "CANARY_SECRET")
 	t.Setenv("PULUMI_ACCESS_TOKEN", "CANARY_SECRET")
 	g, err := Run(context.Background(), []Project{{Stack: "org/base/dev", Directory: project}}, filepath.Join(dir, "result.html"))
@@ -88,9 +78,7 @@ func TestFailureDoesNotLeakLogs(t *testing.T) {
 	module := filepath.Join(dir, "source")
 	write(t, filepath.Join(module, "go.mod"), "module example\n", 0600)
 	write(t, filepath.Join(module, "main.go"), "package main\n", 0600)
-	tools := filepath.Join(dir, "tools")
-	write(t, filepath.Join(tools, "go"), "#!/bin/sh\necho CANARY_SECRET >&2\nexit 1\n", 0700)
-	t.Setenv("PATH", tools)
+	mockgo.Install(t, "fail")
 	_, err := Run(context.Background(), []Project{{Stack: "org/base/dev", Directory: module}}, filepath.Join(dir, "out.html"))
 	if err == nil || strings.Contains(err.Error(), "CANARY_SECRET") {
 		t.Fatal("missing or unsafe error")

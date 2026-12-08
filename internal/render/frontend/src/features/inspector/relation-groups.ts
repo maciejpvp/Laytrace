@@ -1,7 +1,14 @@
-import type { GraphEdge, ResourcesById, Service } from '../../lib/graph.types.ts'
+import type { EdgeKind, GraphEdge, ResourcesById, Service } from '../../lib/graph.types.ts'
 import { serviceFor } from '../../lib/graph-projection.ts'
+import { relationNames } from '../../lib/graph-view.ts'
 
 export type Endpoint = 'from' | 'to'
+
+export const groupRelations = (edges: GraphEdge[]) =>
+  (Object.keys(relationNames) as EdgeKind[]).flatMap((kind) => {
+    const matches = edges.filter((edge) => edge.kind === kind)
+    return matches.length ? [{ kind, edges: matches }] : []
+  })
 
 export const groupBySharedEndpoint = (edges: GraphEdge[]) => {
   const groups = new Map<string, { key: string; endpoint: Endpoint; id: string; edges: GraphEdge[] }>()

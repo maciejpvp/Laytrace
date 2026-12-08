@@ -2,8 +2,9 @@
 package graph
 
 import (
+	"cmp"
 	"errors"
-	"sort"
+	"slices"
 )
 
 type Change string
@@ -83,37 +84,15 @@ type Edge struct {
 }
 
 func (g *Graph) Normalize() {
-	sort.Slice(g.Nodes, func(i, j int) bool { return g.Nodes[i].ID < g.Nodes[j].ID })
-	sort.Slice(g.Edges, func(i, j int) bool {
-		a, b := g.Edges[i], g.Edges[j]
-		if a.From != b.From {
-			return a.From < b.From
-		}
-		if a.To != b.To {
-			return a.To < b.To
-		}
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		return a.State < b.State
+	slices.SortFunc(g.Nodes, func(a, b Node) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(g.Edges, func(a, b Edge) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To),
+			cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.State, b.State))
 	})
-	for i := range g.Edges {
-		e := &g.Edges[i]
-		sort.Slice(e.Evidence, func(i, j int) bool {
-			a, b := e.Evidence[i], e.Evidence[j]
-			if a.Source != b.Source {
-				return a.Source < b.Source
-			}
-			if a.Property != b.Property {
-				return a.Property < b.Property
-			}
-			if a.Resource != b.Resource {
-				return a.Resource < b.Resource
-			}
-			if a.Label != b.Label {
-				return a.Label < b.Label
-			}
-			return a.Details < b.Details
+	for _, edge := range g.Edges {
+		slices.SortFunc(edge.Evidence, func(a, b Evidence) int {
+			return cmp.Or(cmp.Compare(a.Source, b.Source), cmp.Compare(a.Property, b.Property),
+				cmp.Compare(a.Resource, b.Resource), cmp.Compare(a.Label, b.Label), cmp.Compare(a.Details, b.Details))
 		})
 	}
 }
@@ -188,17 +167,18 @@ func (g Graph) Validate() error {
 		}
 	}
 	for _, p := range parents {
-		done := map[string]bool{}
+		visitedFrom := map[string]string{}
 		for child := range p {
-			path := map[string]bool{}
-			for n := child; n != "" && !done[n]; n = p[n] {
-				if path[n] {
+			// A repeated node on this walk is a cycle. Earlier walks reached a root.
+			for n := child; n != ""; n = p[n] {
+				start := visitedFrom[n]
+				if start == child {
 					return errors.New("cyclic resource parents")
 				}
-				path[n] = true
-			}
-			for n := range path {
-				done[n] = true
+				if start != "" {
+					break
+				}
+				visitedFrom[n] = child
 			}
 		}
 	}

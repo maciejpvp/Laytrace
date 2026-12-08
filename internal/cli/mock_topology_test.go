@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"laytrace/internal/testutil/mockgo"
 )
 
 func TestMockTopologyCommand(t *testing.T) {
@@ -19,17 +21,7 @@ func TestMockTopologyCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tools := filepath.Join(dir, "tools")
-	if err := os.Mkdir(tools, 0700); err != nil {
-		t.Fatal(err)
-	}
-	script := `#!/bin/sh
-printf '%s' '{"version":3,"deployment":{"resources":[{"urn":"urn:pulumi:dev::base::pulumi:pulumi:Stack::base-dev","type":"pulumi:pulumi:Stack"},{"urn":"urn:pulumi:dev::base::test:Resource::item","type":"test:Resource"}]}}' > "$LAYTRACE_CAPTURE"
-`
-	if err := os.WriteFile(filepath.Join(tools, "go"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", tools)
+	mockgo.Install(t, "")
 	output := filepath.Join(dir, "result.html")
 	var logs bytes.Buffer
 	cli := newPulumiCLI(&logs, &logs)
