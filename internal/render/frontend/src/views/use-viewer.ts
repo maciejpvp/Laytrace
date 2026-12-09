@@ -44,6 +44,8 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     baseGraph.previewProvider !== 'mixed' && activeEdges(baseGraph, defaultTopology).some(isFlow) ? 'flow' : 'infra',
   )
   const byId = useMemo(() => new Map(baseGraph.nodes.map((node) => [node.id, node])), [baseGraph])
+  const changeRules = useMemo(() => baseGraph.changeRules &&
+    new Map(baseGraph.changeRules.rules.map((rule) => [rule.id, rule])), [baseGraph.changeRules])
   const provider = useMemo(() => {
     if (baseGraph.previewProvider === 'aws-cdk') return baseGraph.cdkDiffMethod === 'change-set' ? 'AWS CDK · Change set' : 'AWS CDK · Template diff'
     if (baseGraph.previewProvider === 'pulumi') return 'Pulumi'
@@ -322,6 +324,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
         moveCard,
         byId,
         icons,
+        changeRules,
         selection: dependents ? currentSelection : pendingItem ?? currentSelection,
         dependents,
         onlyConnections,
@@ -425,7 +428,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
           })
         },
       } : undefined,
-      byId, icons, onResource: showResource, onEdges: navigateEdges,
+      byId, icons, changeRules, onResource: showResource, onEdges: navigateEdges,
     },
   }
 }

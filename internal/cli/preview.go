@@ -14,11 +14,12 @@ import (
 	"laytrace/internal/app"
 )
 
-const previewUsage = "Laytrace preview [--provider NAME] [--project ORG/PROJECT/STACK=DIRECTORY ...] [--target PROVIDER=DIRECTORY ...] [--cdk-diff-method template|change-set] [--output laytrace.html] [--no-open]" + sidecarUsage + costUsage
+const previewUsage = "Laytrace preview [--provider NAME] [--project ORG/PROJECT/STACK=DIRECTORY ...] [--target PROVIDER=DIRECTORY ...] [--cdk-diff-method template|change-set] [--output laytrace.html] [--no-open]" + sidecarUsage + costUsage + changeRulesUsage
 
 func (c *CLI) preview(args []string) error {
 	flags := newFlagSet("preview")
 	costs := costFlags(flags)
+	changeRules := flags.String("change-rules", "", changeRulesHelp)
 	providerName := flags.String("provider", "", "IaC provider")
 	var cdkDiffMethod string
 	flags.Func("cdk-diff-method", "AWS CDK preview method (template or change-set)", func(value string) error {
@@ -70,7 +71,7 @@ func (c *CLI) preview(args []string) error {
 	defer stop()
 	report, err := c.app.Preview(ctx, app.ReportOptions{
 		Provider: *providerName, Projects: projects, Targets: targets, Output: *output, Sidecars: *sidecars, Costs: *costs,
-		CDKDiffMethod: cdkDiffMethod,
+		CDKDiffMethod: cdkDiffMethod, ChangeRulesPath: *changeRules,
 	})
 	if report.Path != "" {
 		c.reportOmittedRelations(report)

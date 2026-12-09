@@ -12,7 +12,7 @@ import (
 )
 
 func read(reader, dependencies io.Reader) (graph.Graph, error) {
-	return readPlan(reader, dependencies, previewSources{}, nil)
+	return (Adapter{}).readPlan(reader, dependencies, previewSources{}, nil)
 }
 
 func TestPlanGraph(t *testing.T) {

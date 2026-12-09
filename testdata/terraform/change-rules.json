@@ -1,0 +1,25 @@
+[
+  {
+    "id": "full-backup",
+    "message": "Full backup enabled",
+    "resourceType": "aws_s3_bucket",
+    "path": ["tags", "Backup"],
+    "becomes": "full",
+    "color": "#fa0",
+    "showValues": true
+  },
+  {
+    "id": "short-retention",
+    "message": "Log retention set to seven days",
+    "resourceType": "aws_cloudwatch_log_group",
+    "path": ["retention_in_days"],
+    "becomes": 7
+  },
+  {
+    "id": "force-destroy",
+    "message": "Bucket force-destroy changed",
+    "resourceType": "aws_s3_bucket",
+    "path": ["force_destroy"],
+    "changed": true
+  }
+]

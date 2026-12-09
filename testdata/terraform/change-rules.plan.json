@@ -1,0 +1,30 @@
+{
+  "format_version": "1.2",
+  "configuration": {"root_module": {}},
+  "prior_state": {"values":{"root_module":{"resources":[
+    {"address":"aws_s3_bucket.old_sensitive_tag","mode":"managed","type":"aws_s3_bucket","name":"old_sensitive_tag",
+     "sensitive_values":{"tags":{"Backup":true}}}
+  ]}}},
+  "planned_values": {"root_module":{"resources":[
+    {"address":"aws_s3_bucket.first","mode":"managed","type":"aws_s3_bucket","name":"first",
+     "sensitive_values":{"tags":{"Other":true}}},
+    {"address":"aws_s3_bucket.planned_sensitive_tag","mode":"managed","type":"aws_s3_bucket","name":"planned_sensitive_tag",
+     "sensitive_values":{"tags":{"Backup":true}}}
+  ]}},
+  "resource_changes": [
+    {"address":"aws_s3_bucket.first","mode":"managed","type":"aws_s3_bucket","name":"first",
+     "change":{"actions":["update"],"before":{"tags":{"Backup":"daily"}},"after":{"tags":{"Backup":"full"}}}},
+    {"address":"aws_s3_bucket.second","mode":"managed","type":"aws_s3_bucket","name":"second",
+     "change":{"actions":["create"],"before":null,"after":{"tags":{"Backup":"full"}}}},
+    {"address":"aws_s3_bucket.unchanged_tag","mode":"managed","type":"aws_s3_bucket","name":"unchanged_tag",
+     "change":{"actions":["update"],"before":{"tags":{"Backup":"full"}},"after":{"tags":{"Backup":"full","Other":"CANARY_RULE_VALUE"}}}},
+    {"address":"aws_s3_bucket.unknown_tag","mode":"managed","type":"aws_s3_bucket","name":"unknown_tag",
+     "change":{"actions":["update"],"before":{"tags":{"Backup":"full"}},"after":{"tags":{}},"after_unknown":{"tags":{"Backup":true}}}},
+    {"address":"aws_s3_bucket.sensitive_tag","previous_address":"aws_s3_bucket.old_sensitive_tag","mode":"managed","type":"aws_s3_bucket","name":"sensitive_tag",
+     "change":{"actions":["update"],"before":{"tags":{"Backup":"CANARY_RULE_PRIOR_SECRET"}},"after":{"tags":{"Backup":"full"}}}},
+    {"address":"aws_s3_bucket.planned_sensitive_tag","mode":"managed","type":"aws_s3_bucket","name":"planned_sensitive_tag",
+     "change":{"actions":["update"],"before":{"tags":{"Backup":"CANARY_RULE_PLANNED_SECRET"}},"after":{"tags":{"Backup":"full"}}}},
+    {"address":"aws_cloudwatch_log_group.app","mode":"managed","type":"aws_cloudwatch_log_group","name":"app",
+     "change":{"actions":["update"],"before":{"retention_in_days":30},"after":{"retention_in_days":7}}}
+  ]
+}

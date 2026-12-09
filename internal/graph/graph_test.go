@@ -2,6 +2,17 @@ package graph
 
 import "testing"
 
+func TestChangeRulesRequireAnArray(t *testing.T) {
+	g := Graph{SchemaVersion: 1, ChangeRules: &ChangeRuleReport{}}
+	if g.Validate() == nil {
+		t.Fatal("accepted a change rules report without a rules array")
+	}
+	g.ChangeRules.Rules = []ChangeRule{}
+	if err := g.Validate(); err != nil {
+		t.Fatalf("rejected an empty rules array: %v", err)
+	}
+}
+
 func TestValidateTopology(t *testing.T) {
 	base := func(kind Kind) Graph {
 		return Graph{SchemaVersion: 1, Nodes: []Node{{ID: "a", Name: "a", Type: "test"}, {ID: "b", Name: "b", Type: "test"}}, Edges: []Edge{{From: "a", To: "b", Kind: kind, Evidence: []Evidence{{Source: "test"}}}, {From: "b", To: "a", Kind: kind, Evidence: []Evidence{{Source: "test"}}}}}

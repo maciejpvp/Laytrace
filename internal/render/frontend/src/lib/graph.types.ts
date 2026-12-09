@@ -14,6 +14,9 @@ export type Resource = {
   replacementOrder?: ReplacementOrder
   replacementPaths?: string[]
   replacementReason?: 'tainted' | 'requested' | 'triggered'
+  changeRuleMatches?: string[]
+  changeRuleUnavailable?: string[]
+  changeRuleValues?: Record<string, { before?: string; after?: string }>
   stack?: string
   stackRoot?: boolean
 }
@@ -41,6 +44,21 @@ export type Graph = {
   cdkDiffMethod?: 'template' | 'change-set'
   simulated?: boolean
   omittedRelations?: number
+  changeRules?: ChangeRuleReport
+}
+
+export type ChangeRule = {
+  id: string
+  message: string
+  path: string[]
+  color?: string
+  unavailable?: number
+}
+
+export type ChangeRuleReport = {
+  rules: ChangeRule[]
+  evaluated?: string[]
+  skipped?: string[]
 }
 
 export type EmbeddedGraph = Omit<Graph, 'nodes' | 'edges'> & {
