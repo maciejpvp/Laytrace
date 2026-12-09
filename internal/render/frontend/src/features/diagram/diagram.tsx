@@ -63,7 +63,7 @@ export function Diagram({
       <Box className="report-diagram-row relative flex min-h-0 min-w-0 flex-1" inert={costMaximized}>
         <Box as="main" id="stage" aria-label="Interactive infrastructure diagram" className={stageStyles.stage} inert={inspectorModal} {...stage}>
           {canvas && <MemoizedDiagramCanvas {...canvas} hoveredItem={hoveredItem} />}
-          <ChangeSummary resources={toolbar.report.nodes} icons={toolbar.icons}
+          <ChangeSummary resources={toolbar.report.nodes} changeRules={toolbar.report.changeRules} icons={toolbar.icons}
             onHover={setHoveredResource} {...resourceChanges} />
           <AnimatePresence initial={false}>
             {(layoutFailed || isEmpty || noFlow || layingOut) && (

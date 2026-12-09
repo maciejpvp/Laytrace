@@ -73,7 +73,7 @@ func TestTerraformCostValueSources(t *testing.T) {
 	  ]
 	}`
 	var inventory cost.Inventory
-	g, err := readPlan(strings.NewReader(input), nil, previewSources{}, &inventory)
+	g, err := (Adapter{}).readPlan(strings.NewReader(input), nil, previewSources{}, &inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

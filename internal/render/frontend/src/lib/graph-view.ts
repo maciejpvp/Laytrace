@@ -1,4 +1,4 @@
-import type { Change, HierarchyItem, ProjectedItem, ReplacementOrder, Resource, ResourcesById, Service, ServiceIcons } from './graph.types'
+import type { Change, ChangeRule, HierarchyItem, ProjectedItem, ReplacementOrder, Resource, ResourcesById, Service, ServiceIcons } from './graph.types'
 
 export const relationNames = {
   triggers: 'Events / invocations',
@@ -13,6 +13,20 @@ export const changeLabels = {
   delete: '− delete',
   replace: '↻ replace',
   unchanged: 'unchanged',
+}
+
+export function changeRuleBorder(matches: readonly string[] | undefined, rules: ReadonlyMap<string, ChangeRule> | undefined) {
+  for (const id of matches ?? []) {
+    const color = rules?.get(id)?.color
+    if (color) return color
+  }
+}
+
+export function filterResourceChanges(resources: readonly Resource[], rules?: ReadonlySet<string>) {
+  return resources.filter((resource): resource is Resource & { change: Change } =>
+    !!resource.change && resource.change !== 'unchanged' &&
+    (!rules?.size || resource.changeRuleMatches?.some((id) => rules.has(id)) === true),
+  )
 }
 
 export const changeIndicators = {

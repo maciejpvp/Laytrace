@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"laytrace/internal/adapter"
+	"laytrace/internal/changerules"
 	"laytrace/internal/cost"
 )
 
@@ -15,7 +16,16 @@ type previewJob struct {
 	provider, label string
 }
 
-func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
+func (a *App) preparePreviews(options ReportOptions, rules *changerules.Rules) ([]previewJob, error) {
+	if rules != nil {
+		hasTerraform := options.Provider == "terraform"
+		for _, target := range options.Targets {
+			hasTerraform = hasTerraform || target.Provider == "terraform"
+		}
+		if !hasTerraform {
+			return nil, errors.New("--change-rules requires a Terraform preview")
+		}
+	}
 	if method := options.CDKDiffMethod; method != "" {
 		if method != "template" && method != "change-set" {
 			return nil, errors.New("--cdk-diff-method requires template or change-set")
@@ -37,12 +47,19 @@ func (a *App) preparePreviews(options ReportOptions) ([]previewJob, error) {
 		if provider.Adapter == nil {
 			return fmt.Errorf("provider %q does not support preview", providerName)
 		}
+		source := provider.Adapter
+		if rules != nil && providerName == "terraform" {
+			source, err = source.WithChangeRules(rules)
+			if err != nil {
+				return err
+			}
+		}
 		config := adapter.PreviewOptions{Projects: projects, Directory: directory}
 		if providerName == "aws-cdk" {
 			config.CDKDiffMethod = options.CDKDiffMethod
 		}
 		inventory := options.Costs.inventory()
-		preview, err := provider.Adapter.PreparePreview(config, inventory)
+		preview, err := source.PreparePreview(config, inventory)
 		if err != nil {
 			return err
 		}

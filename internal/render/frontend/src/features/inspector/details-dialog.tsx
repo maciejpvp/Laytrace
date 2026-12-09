@@ -8,7 +8,7 @@ import { ResizeHandle } from '../../components/resize-handle'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
 import { shortResourceType, topologyNames } from '../../lib/graph-view'
-import type { GraphEdge, ResourcesById, ServiceIcons, Topology } from '../../lib/graph.types'
+import type { ChangeRule, GraphEdge, ResourcesById, ServiceIcons, Topology } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
 import { Dialog } from '../../ui/dialog'
@@ -102,6 +102,7 @@ export function DetailsDialog({
   icons,
   onResource,
   onEdges,
+  changeRules,
   dependents,
   resourceWorkflows,
   compact,
@@ -112,6 +113,7 @@ export function DetailsDialog({
   icons: ServiceIcons
   onResource: OpenResource
   onEdges: OpenRelation
+  changeRules?: ReadonlyMap<string, ChangeRule>
   dependents?: DependentControls
   resourceWorkflows?: ResourceWorkflowLinks
   compact: boolean
@@ -191,6 +193,7 @@ export function DetailsDialog({
                             icons={icons}
                             onResource={onResource}
                             onEdges={onEdges}
+                            changeRules={changeRules}
                           />
                           {entry.item.node && resourceWorkflows && <ResourceWorkflows {...resourceWorkflows} id={entry.item.node.id} />}
                         </>

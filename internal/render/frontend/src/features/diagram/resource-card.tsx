@@ -153,6 +153,7 @@ const getCardPresentation = ({
   canIsolate,
   toggle,
   workflowUsage,
+  ruleBorder,
 }: DiagramItemData) => {
   const service = item.service || (item.node && serviceFor(item.node))
   const icon = serviceIconSrc(service, icons)
@@ -211,7 +212,7 @@ const getCardPresentation = ({
         selected && styles.selected,
         muted && !item.expanded && styles.mutedItem,
       ),
-      style: item.expanded ? { height: GROUP_HEADER_HEIGHT } : undefined,
+      style: item.expanded ? { height: GROUP_HEADER_HEIGHT } : ruleBorder ? { borderColor: ruleBorder } : undefined,
       ...open,
       onDoubleClick: canIsolate ? () => onItem(item.id, 'connections') : undefined,
     },

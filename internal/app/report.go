@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"laytrace/internal/adapter"
@@ -22,13 +23,14 @@ type Sidecars struct {
 }
 
 type ReportOptions struct {
-	CDKDiffMethod string
-	Provider      string
-	Projects      []adapter.PreviewProject
-	Targets       []PreviewTarget
-	Output        string
-	Sidecars      Sidecars
-	Costs         CostOptions
+	CDKDiffMethod   string
+	ChangeRulesPath string
+	Provider        string
+	Projects        []adapter.PreviewProject
+	Targets         []PreviewTarget
+	Output          string
+	Sidecars        Sidecars
+	Costs           CostOptions
 }
 
 // PreviewTarget selects a CDK or Terraform project directory.
@@ -79,6 +81,19 @@ func (a *App) Render(ctx context.Context, inputs []string, options ReportOptions
 	if err != nil {
 		return Report{}, err
 	}
+	rules, err := loadChangeRules(options)
+	if err != nil {
+		return Report{}, err
+	}
+	if rules != nil {
+		if options.Provider != "terraform" {
+			return Report{}, errors.New("--change-rules requires a Terraform plan")
+		}
+		source, err = source.WithChangeRules(rules)
+		if err != nil {
+			return Report{}, err
+		}
+	}
 	destinations, err := inspectReportOutputs(options.Output, options.Sidecars)
 	if err != nil {
 		return Report{}, err
@@ -87,6 +102,9 @@ func (a *App) Render(ctx context.Context, inputs []string, options ReportOptions
 	g, err := source.ReadInputs(inputs, inventory, destinations...)
 	if err != nil {
 		return Report{}, err
+	}
+	if g.ChangeRules != nil {
+		g.ChangeRules.Evaluated = []string{"Terraform"}
 	}
 	costs, err := a.estimateCosts(ctx, g, inventory, pricing, func() {
 		a.notify("Estimating costs from public AWS prices.")

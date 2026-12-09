@@ -22,6 +22,13 @@ To find infrastructure in subfolders, choose the repository root and click **Sca
 
 The extension bundles Laytrace for macOS, Windows, and Linux on x64 and ARM64. Generating a report runs your IaC project code and requires a trusted local workspace. [Provider requirements and preview behavior](https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#preview-planned-changes)
 
+## Highlight Terraform changes
+
+After selecting a Terraform project, choose an optional JSON file under
+**Report options → Change rules file**. The report applies the rules to the
+selected Terraform projects, including in mixed previews. Select **Clear** to
+generate a report without the file.
+
 ## Estimate AWS costs
 
 Select **Include AWS cost estimates** to fetch prices for supported resources. Workflow estimates depend on usage, such as run frequency and data volume. Laytrace uses `cost-assumptions.json` when it exists in the project folder. Use **Copy cost-estimate prompt for AI** if you want your coding assistant to help prepare that file, then generate the report again.

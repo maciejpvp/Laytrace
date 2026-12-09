@@ -14,7 +14,11 @@ import (
 const MockTopologyDeprecated = "The mock-topology command is deprecated."
 
 func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error) {
-	previews, err := a.preparePreviews(options)
+	rules, err := loadChangeRules(options)
+	if err != nil {
+		return Report{}, err
+	}
+	previews, err := a.preparePreviews(options, rules)
 	if err != nil {
 		return Report{}, err
 	}
@@ -49,6 +53,7 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 
 	g := adapter.NewGraph()
 	g.PreviewProvider = "mixed"
+	g.ChangeRules = rules.Report()
 	for _, job := range previews {
 		report, err := job.preview.Run(ctx, func(message string) {
 			if job.label != "" {
@@ -65,12 +70,29 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 		if len(previews) == 1 {
 			g, inventory = report, job.inventory
 			g.PreviewProvider = job.provider
+			if g.ChangeRules != nil {
+				label := job.label
+				if label == "" {
+					label = "Terraform"
+				}
+				g.ChangeRules.Evaluated = []string{label}
+			}
 			break
 		}
 		if err := report.Validate(); err != nil {
 			return Report{}, fmt.Errorf("%s: %w", job.label, err)
 		}
 		namespace := appendPreviewGraph(&g, report, job)
+		if g.ChangeRules != nil {
+			if report.ChangeRules == nil {
+				g.ChangeRules.Skipped = append(g.ChangeRules.Skipped, job.label)
+			} else {
+				g.ChangeRules.Evaluated = append(g.ChangeRules.Evaluated, job.label)
+				for i, rule := range report.ChangeRules.Rules {
+					g.ChangeRules.Rules[i].Unavailable += rule.Unavailable
+				}
+			}
+		}
 		if inventory != nil {
 			namespace.appendCosts(inventory, job.inventory)
 		}

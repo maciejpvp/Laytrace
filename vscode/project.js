@@ -16,6 +16,9 @@ const providers = new Map([
 ]);
 
 const supportsCosts = provider => providers.has(provider);
+const supportsChangeRules = (provider, targets) => targets.some(target => target.included)
+  ? targets.some(target => target.included && target.provider === 'terraform')
+  : provider === 'terraform';
 
 async function fileInfo(file, inspect = fs.stat) {
   try {
@@ -127,7 +130,7 @@ function projectBlocker({ local, hasWorkspace, trusted, folder, detected, provid
   return '';
 }
 
-async function previewInvocation(folder, provider, costs, trusted, targets = []) {
+async function previewInvocation(folder, provider, costs, trusted, targets = [], changeRulesPath = '') {
   if (!trusted) throw new Error('Trust this workspace to generate a report.');
   if (!folder) throw new Error('Choose an IaC project folder.');
   const args = ['preview', '--no-open'];
@@ -162,6 +165,7 @@ async function previewInvocation(folder, provider, costs, trusted, targets = [])
     // Let the CLI validate existing inputs, including broken symlinks and directories.
     if (await fileInfo(assumptions, fs.lstat)) args.push('--cost-assumptions', assumptions);
   }
+  if (changeRulesPath && supportsChangeRules(provider, targets)) args.push('--change-rules', changeRulesPath);
   return { args, report: path.join(folder, 'laytrace.html') };
 }
 
@@ -210,5 +214,5 @@ function runPreview(executable, args, cwd, output, onProgress = () => {}) {
 
 module.exports = {
   bundledCLI, containsFolder, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt,
-  pulumiStacks, runPreview, scanProjects, supportsCosts,
+  pulumiStacks, runPreview, scanProjects, supportsChangeRules, supportsCosts,
 };

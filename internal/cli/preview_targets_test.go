@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ func TestPreviewSelectedTargetsTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	rulePlan, rules := changeRulesFixtures(t)
 	cdkFixture, err := os.ReadFile("../../testdata/cdk/change-set-preflight.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +66,7 @@ printf 'Stack Main\nResources\n[+] AWS::SQS::Queue Queue\n[+] AWS::SNS::Topic To
 [ -f main.tf ] || exit 7
 case "$1" in
 	plan) [ -z "$LAYTRACE_TEST_FAIL_TERRAFORM" ] || exit 1; printf plan > "${5#-out=}" ;;
-	show) exec /bin/cat "$LAYTRACE_TEST_FIXTURES/shop.plan.json" ;;
+	show) exec /bin/cat "${LAYTRACE_TEST_PLAN:-$LAYTRACE_TEST_FIXTURES/shop.plan.json}" ;;
 	graph) exec /bin/cat "$LAYTRACE_TEST_FIXTURES/shop.plan.dot" ;;
 	*) exit 7 ;;
 esac
@@ -127,5 +129,35 @@ printf '%s' '{"steps":[{"op":"create","urn":"urn:pulumi:dev::base::pulumi:pulumi
 		if err != nil || !bytes.Equal(current, previous) {
 			t.Fatalf("failed preview replaced %s: %v", name, err)
 		}
+	}
+
+	t.Setenv("LAYTRACE_TEST_FAIL_TERRAFORM", "")
+	t.Setenv("LAYTRACE_TEST_PLAN", rulePlan)
+	stderr.Reset()
+	if cli.Run(append(args, "--change-rules", rules)) != 0 {
+		t.Fatalf("mixed preview with rules failed: %s", &stderr)
+	}
+	mixed, err := graph.ReadJSON(bytes.NewReader(readChangeReport(t, "graph.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	coverage := mixed.ChangeRules
+	if coverage == nil || !slices.Equal(coverage.Evaluated, []string{"infra/network (terraform)", "infra/network-copy (terraform)"}) ||
+		!slices.Equal(coverage.Skipped, []string{"Pulumi", "infra/cdk app (aws-cdk)"}) || coverage.Rules[0].Unavailable != 6 {
+		t.Fatalf("incorrect mixed rule coverage: %+v", coverage)
+	}
+	matches := 0
+	for _, node := range mixed.Nodes {
+		if slices.Contains(node.ChangeRuleMatches, "full-backup") {
+			matches++
+		}
+	}
+	if matches != 4 {
+		t.Fatalf("merged report has %d full backup matches, want 4", matches)
+	}
+	stderr.Reset()
+	if cli.Run([]string{"preview", "--provider=aws-cdk", "--no-open", "--change-rules", rules}) == 0 ||
+		!strings.Contains(stderr.String(), "--change-rules requires a Terraform preview") {
+		t.Fatalf("expected a Terraform coverage error: %s", &stderr)
 	}
 }

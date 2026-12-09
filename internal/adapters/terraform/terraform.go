@@ -10,13 +10,22 @@ import (
 	"strings"
 
 	"laytrace/internal/adapter"
+	"laytrace/internal/changerules"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
 
-type Adapter struct{ directory string }
+type Adapter struct {
+	directory   string
+	changeRules *changerules.Rules
+}
 
-func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
+func (a Adapter) WithChangeRules(rules *changerules.Rules) adapter.Provider {
+	a.changeRules = rules
+	return a
+}
+
+func (a Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
 	if len(inputs) < 1 || len(inputs) > 2 {
 		return graph.Graph{}, errors.New("Terraform requires a plan JSON file and accepts one optional Terraform plan graph")
 	}
@@ -31,7 +40,7 @@ func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error),
 			return graph.Graph{}, err
 		}
 	}
-	return readPlan(reader, dependencies, previewSources{}, inventory)
+	return a.readPlan(reader, dependencies, previewSources{}, inventory)
 }
 
 type plan struct {
@@ -100,7 +109,7 @@ type resourceChange struct {
 
 var planVersion = regexp.MustCompile(`^1\.[0-9]+$`)
 
-func readPlan(reader, dependencies io.Reader, sources previewSources, inventory *cost.Inventory) (graph.Graph, error) {
+func (a Adapter) readPlan(reader, dependencies io.Reader, sources previewSources, inventory *cost.Inventory) (graph.Graph, error) {
 	var doc plan
 	decoder := json.NewDecoder(reader)
 	if decoder.Decode(&doc) != nil || !adapter.AtJSONEnd(decoder) {
@@ -130,10 +139,10 @@ func readPlan(reader, dependencies io.Reader, sources previewSources, inventory 
 		// Native HCL preserves instance selectors that the DOT graph broadens.
 		locals[name] = refs
 	}
-	return doc.buildGraph(locals, sources, inventory)
+	return doc.buildGraph(locals, sources, inventory, a.changeRules)
 }
 
-func (doc plan) buildGraph(locals map[string][]string, sources previewSources, inventory *cost.Inventory) (graph.Graph, error) {
+func (doc plan) buildGraph(locals map[string][]string, sources previewSources, inventory *cost.Inventory, rules *changerules.Rules) (graph.Graph, error) {
 	before, after := map[string]resource{}, map[string]resource{}
 	if err := doc.Prior.Values.Root.collect(before); err != nil {
 		return graph.Graph{}, err
@@ -180,6 +189,7 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 
 	g := adapter.NewGraph()
 	g.PreviewProvider = "terraform"
+	g.ChangeRules = rules.Report()
 	nodes := map[string]graph.Node{}
 	beforeIDs := map[string]string{}
 	for address, res := range before {
@@ -195,6 +205,23 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 	}
 	for address, res := range after {
 		nodes[address] = res.node(address, changes[address])
+	}
+	if rules != nil {
+		for _, entry := range doc.Changes {
+			node, ok := nodes[entry.Address]
+			if !ok || node.Change == graph.Unchanged || entry.Deposed != "" || entry.Mode != "managed" {
+				continue
+			}
+			change := entry.Change
+			prior := before[entry.Address]
+			if moved, exists := before[entry.PreviousAddress]; exists {
+				prior = moved
+			}
+			rules.Evaluate(&node, g.ChangeRules,
+				changerules.Snapshot{Values: change.Before, Sensitive: change.BeforeSensitive, StateSensitive: prior.Sensitive},
+				changerules.Snapshot{Values: change.After, Sensitive: change.AfterSensitive, StateSensitive: after[entry.Address].Sensitive, Unknown: change.AfterUnknown})
+			nodes[entry.Address] = node
+		}
 	}
 	for address, node := range nodes {
 		if entry, ok := replacements[address]; ok {

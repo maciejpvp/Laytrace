@@ -65,6 +65,56 @@ Both `preview` and `render` can produce HTML and graph JSON in one run. Add `--c
 
 Report generation, queries, and rendering use no LLM calls inside Laytrace.
 
+## Highlight changes to Terraform fields
+
+Pass `--change-rules rules.json` to `preview` or `render` to highlight changes to
+fields that matter to your team. Keep the rules file alongside your infrastructure code.
+
+```json
+[
+  {
+    "id": "full-backup",
+    "message": "Full backup enabled",
+    "resourceType": "aws_s3_bucket",
+    "path": ["tags", "Backup"],
+    "becomes": "full",
+    "color": "#F59E0B",
+    "showValues": true
+  },
+  {
+    "id": "log-retention",
+    "message": "Log retention changed",
+    "resourceType": "aws_cloudwatch_log_group",
+    "path": ["retention_in_days"],
+    "changed": true
+  }
+]
+```
+
+```sh
+laytrace preview --provider terraform --change-rules rules.json
+laytrace render --provider terraform --input plan.json --change-rules rules.json \
+  --output report.html --graph-output graph.json
+```
+
+Give each rule a unique ID, an exact Terraform resource type, and an array of
+object keys. `changed: true` covers adding, removing, or changing the field.
+`becomes` matches a transition to a string, number, boolean, or explicit
+`null`. A missing field and a field set to `null` are distinct. Rules apply
+to managed resources, including planned creates and deletes.
+
+Open **Resource changes** to see counts and filter by rule. The resource
+inspector shows each matched rule and the path it checked. Use `color` with
+`#RGB` or `#RRGGBB` to override the resource card border. When several
+matching rules specify a color, the first one in the file wins.
+
+Set `showValues: true` to include before and after scalar values for the
+matched field in the inspector and graph JSON. Graph JSON stores the values as
+JSON literals inside strings and omits the corresponding key for a missing
+field. Values are omitted by default. Unknown or Terraform-marked sensitive
+fields count as cases that could not be evaluated. In mixed previews, the
+panel lists the Terraform projects evaluated and the other projects skipped.
+
 ## Estimate AWS costs
 
 Add `--costs` to a preview or HTML report to fetch regional AWS on-demand prices. Open **Costs** in the report to see how much each service and modeled workflow contributes to the estimate. The public diagram demo shows topology and planned changes.

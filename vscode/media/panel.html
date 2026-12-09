@@ -101,18 +101,29 @@
           </div>
         </section>
 
-        <section id="cost-options" class="settings-section" aria-labelledby="options-title">
+        <section class="settings-section" aria-labelledby="options-title">
           <h2 id="options-title">Report options</h2>
           <div class="section-controls">
-            <div class="field">
-              <label class="check"><input id="costs" type="checkbox" aria-describedby="cost-help" disabled> Include AWS cost estimates</label>
-              <p id="cost-help" class="field-help">Fetches prices for supported AWS resources.</p>
+            <div class="field" id="change-rules-field" hidden>
+              <label for="change-rules">Change rules file</label>
+              <div class="row">
+                <input id="change-rules" type="text" readonly placeholder="No rules file selected" aria-describedby="change-rules-help">
+                <button id="choose-change-rules" type="button" disabled>Choose JSON file…</button>
+                <button id="clear-change-rules" type="button" aria-label="Clear change rules file" hidden>Clear</button>
+              </div>
+              <p id="change-rules-help" class="field-help">Optional. Highlights field changes in the selected Terraform projects.</p>
             </div>
-            <div id="cost-prompt" hidden>
-              <p id="prompt-help" class="field-help">Workflow estimates use <code>cost-assumptions.json</code> if present. Copy the prompt to create it with a coding assistant.</p>
-              <button id="copy" type="button" aria-describedby="prompt-help" disabled>Copy cost-estimate prompt for AI</button>
-              <p id="cost-status" class="feedback" role="status"></p>
+            <div id="cost-options">
+              <div class="field">
+                <label class="check"><input id="costs" type="checkbox" aria-describedby="cost-help" disabled> Include AWS cost estimates</label>
+                <p id="cost-help" class="field-help">Fetches prices for supported AWS resources.</p>
+              </div>
+              <div id="cost-prompt" hidden>
+                <p id="prompt-help" class="field-help">Workflow estimates use <code>cost-assumptions.json</code> if present. Copy the prompt to create it with a coding assistant.</p>
+                <button id="copy" type="button" aria-describedby="prompt-help" disabled>Copy cost-estimate prompt for AI</button>
+              </div>
             </div>
+            <p id="options-status" class="feedback" role="status"></p>
           </div>
         </section>
 

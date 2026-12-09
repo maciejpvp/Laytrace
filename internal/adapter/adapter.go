@@ -3,8 +3,10 @@ package adapter
 
 import (
 	"context"
+	"errors"
 	"io"
 
+	"laytrace/internal/changerules"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
@@ -26,4 +28,14 @@ type Adapter struct {
 
 func New(provider Provider) *Adapter {
 	return &Adapter{provider: provider}
+}
+
+func (a *Adapter) WithChangeRules(rules *changerules.Rules) (*Adapter, error) {
+	configured, ok := a.provider.(interface {
+		WithChangeRules(*changerules.Rules) Provider
+	})
+	if !ok {
+		return nil, errors.New("provider does not support --change-rules")
+	}
+	return New(configured.WithChangeRules(rules)), nil
 }
