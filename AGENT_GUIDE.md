@@ -37,6 +37,8 @@ The summary includes counts by change status. `unclassified` means the resource 
 
 `--change replace` includes possible CDK replacements. Report resources with `mayReplace: true` as possible replacements. They remain updates in `changeCounts` and appear separately in `possibleReplacements`.
 
+Resources with `retained: true` leave management and are kept in the provider. They remain deletes in `changeCounts` and appear separately in `retainedRemovals`.
+
 A single match includes direct relationships, their direction, and evidence. Use `--id` for a specific match, then follow the relevant `from` or `to` IDs to inspect the next hop. Set `--relation-offset` to the result's `nextRelationOffset` to read more edges for that resource. Check `coverage` and `omittedRelations` before drawing conclusions. CDK preview relationships describe the target template and cover only the after state.
 
 ### Write change rules for the user
@@ -44,13 +46,13 @@ A single match includes direct relationships, their direction, and evidence. Use
 Use `--change-rules` when the user wants a preview to highlight changes to specific resource fields. A rule flags a transition in the plan. A resource that already has the target value and keeps it produces no match.
 
 1. **Identify the affected resources.** Use the intended project and stack or workspace. Copy the exact, case-sensitive resource type from the source artifact or the graph's `nodes[].type`. A rule applies to every changed resource of that type in the selected preview. If the user names one bucket, call out that type-wide scope before presenting the rule. To cover different types or providers, give each rule its own ID.
-2. **Verify the field path.** Inspect the provider data or the project's IaC for the actual keys and value types. For Terraform, find the resource in `resource_changes` and inspect `change.before` and `change.after`. For Pulumi, look at `oldState.inputs` and `newState.inputs` in the preview steps. For AWS CDK, use the logical resource's CloudFormation `Properties`. Paths start inside those objects. Write one string per key and keep dots inside a key literal. For example, `["tags", "ops.backup"]` selects one tag. Array indices, wildcards, and dotted path strings are unsupported. CDK's `Tags` list is addressed by tag key.
+2. **Verify the field path.** Inspect the provider data or the project's IaC for the actual keys and value types. For Terraform, find the resource in `resource_changes` and inspect `change.before` and `change.after`. For Pulumi, look at `oldState.inputs` and `newState.inputs` in the preview steps. To flag a change to the Pulumi AWS provider's default tag, target `pulumi:providers:aws` and use `["defaultTags", "tags", "Backup"]`. For AWS CDK, use the logical resource's CloudFormation `Properties`. Paths start inside those objects. Write one string per key and keep dots inside a key literal. For example, `["tags", "ops.backup"]` selects one tag. Array indices, wildcards, and dotted path strings are unsupported. CDK's `Tags` list is addressed by tag key.
 3. **Choose the condition the user described.** Use `"changed": true` for any addition, removal, or change at the path. Use `"becomes": VALUE` for a transition to a specific string, number, boolean, or explicit `null`. Write one rule per target value and preserve the JSON type. For example, use `7` for numeric retention days. An absent key and an explicit `null` are distinct. Rules also evaluate planned creates and deletes where the provider supplies the required state.
-4. **Save a usable rules file.** Write a single JSON array, up to 1 MiB, with `id`, `message`, `resourceType`, `path`, and exactly one condition per object. Laytrace rejects unknown fields. Use short, stable IDs and messages that tell the user what happened. When editing a file, keep unrelated rules and their order. Optional `color` accepts `#RGB` or `#RRGGBB`. The first matching rule with a color wins. Leave `showValues` off by default. If requested, it writes available scalar values into the HTML and graph JSON. In CDK it works only for literal tag values.
+4. **Save a usable rules file.** Write a single JSON array, up to 1 MiB, with `id`, `message`, `resourceType`, `path`, and exactly one condition per object. Laytrace rejects unknown fields. Use short, stable IDs and messages that tell the user what happened. When editing a file, keep unrelated rules and their order. Optional `color` accepts `#RGB` or `#RRGGBB`. For creates and updates, the first matching rule with a color wins. Deletions and replacements use red. Leave `showValues` off by default. If requested, it writes available scalar values into the HTML and graph JSON. In CDK it works only for literal tag values.
 
 #### Example rules file
 
-For “flag buckets whose `Backup` tag changes to `full`,” use the entry for each provider in the user's preview. Replace example types and paths with the actual ones. For instance, a Pulumi project may use `aws:s3/bucket:Bucket` in place of `aws:s3/bucketV2:BucketV2`.
+For “flag buckets whose `Backup` tag changes to `full`,” use the entry for each provider in the user's preview. Terraform's `tags_all` includes tags inherited from the AWS provider's `default_tags`. Use `tags` for tags set directly on the resource. In Pulumi, use `tagsAll` to check effective AWS tags when the preview exposes them in both resource states. For CDK, check that the tag appears in the resource template. See [provider coverage](docs/USAGE.md#highlight-changes-to-resource-fields) for inherited tags. Replace example types and paths with the actual ones. For instance, a Pulumi project may use `aws:s3/bucket:Bucket` in place of `aws:s3/bucketV2:BucketV2`.
 
 ```json
 [
@@ -58,7 +60,7 @@ For “flag buckets whose `Backup` tag changes to `full`,” use the entry for e
     "id": "terraform-s3-full-backup",
     "message": "Terraform bucket enabled full backup",
     "resourceType": "aws_s3_bucket",
-    "path": ["tags", "Backup"],
+    "path": ["tags_all", "Backup"],
     "becomes": "full"
   },
   {

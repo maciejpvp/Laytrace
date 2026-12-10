@@ -19,11 +19,11 @@ func (a Adapter) WithChangeRules(rules *changerules.Rules) adapter.Provider {
 	return a
 }
 
-func changedNodesByStack(nodes []graph.Node, retained map[string]bool) map[string][]*graph.Node {
+func changedNodesByStack(nodes []graph.Node) map[string][]*graph.Node {
 	byStack := make(map[string][]*graph.Node)
 	for i := range nodes {
 		node := &nodes[i]
-		if node.Change != graph.Unchanged && !retained[node.ID] {
+		if node.Change != graph.Unchanged && !node.Retained {
 			byStack[node.Stack] = append(byStack[node.Stack], node)
 		}
 	}

@@ -18,6 +18,10 @@ Install **Laytrace — Infrastructure Diagrams** from the [Visual Studio Marketp
 
 To try an example offline, run **Laytrace: Open Sample Report** from the Command Palette.
 
+To flag changes such as an S3 bucket enabling full backup, create a JSON rule
+file and select it under **Report options → Change rules file**.
+[Write change rules](docs/USAGE.md#highlight-changes-to-resource-fields)
+
 ## Standalone CLI
 
 Install the `laytrace` executable to generate reports directly from your terminal.

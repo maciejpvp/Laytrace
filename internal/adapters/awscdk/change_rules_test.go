@@ -123,7 +123,7 @@ printf '%s' '{"TemplateBody":{"Resources":{"Bucket":{"Type":"AWS::S3::Bucket","P
 		if node.Name == "Bucket" && !slices.Equal(node.ChangeRuleMatches, []string{"backup"}) {
 			t.Errorf("missing rule match on updated bucket: %+v", node)
 		}
-		if node.Name == "Retained" && (len(node.ChangeRuleMatches) != 0 || node.Change != graph.Delete) {
+		if node.Name == "Retained" && (len(node.ChangeRuleMatches) != 0 || node.Change != graph.Delete || !node.Retained) {
 			t.Errorf("retained resource was evaluated or lost its planned status: %+v", node)
 		}
 	}

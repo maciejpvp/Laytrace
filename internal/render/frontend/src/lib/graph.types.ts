@@ -1,5 +1,5 @@
 export type Change = 'unchanged' | 'create' | 'update' | 'delete' | 'replace'
-export type ReplacementOrder = 'delete-before-create' | 'create-before-delete'
+export type ReplacementOrder = 'delete-before-create' | 'create-before-delete' | 'forget-before-create' | 'create-before-forget'
 export type EdgeKind = 'contains' | 'depends_on' | 'connects_to' | 'triggers'
 export type Topology = 'before' | 'after'
 export type ViewMode = 'flow' | 'infra'
@@ -11,6 +11,8 @@ export type Resource = {
   provider?: string
   service?: string
   change?: Change
+  mayReplace?: boolean
+  retained?: boolean
   replacementOrder?: ReplacementOrder
   replacementPaths?: string[]
   replacementReason?: 'tainted' | 'requested' | 'triggered'

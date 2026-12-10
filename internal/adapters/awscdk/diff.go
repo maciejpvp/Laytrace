@@ -16,7 +16,7 @@ var (
 )
 
 // shortcut: CDK diff emits terminal text, switch to structured output when supported by the CDK CLI versions we use.
-func applyDiff(g *graph.Graph, sources []source, output string, retained map[string]bool) error {
+func applyDiff(g *graph.Graph, sources []source, output string) error {
 	stackNames := make(map[string]int, len(sources))
 	for i, src := range sources {
 		if _, exists := stackNames[src.diffName]; exists {
@@ -87,9 +87,7 @@ func applyDiff(g *graph.Graph, sources []source, output string, retained map[str
 			}
 			node := resourceNode(stack, id, kind)
 			node.Change = change
-			if retained != nil && strings.HasSuffix(line, " orphan") {
-				retained[node.ID] = true
-			}
+			node.Retained = strings.HasSuffix(line, " orphan")
 			nodes[key] = len(g.Nodes)
 			g.Nodes = append(g.Nodes, node)
 		} else {

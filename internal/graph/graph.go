@@ -25,6 +25,8 @@ type ReplacementOrder string
 const (
 	DeleteBeforeCreate ReplacementOrder = "delete-before-create"
 	CreateBeforeDelete ReplacementOrder = "create-before-delete"
+	ForgetBeforeCreate ReplacementOrder = "forget-before-create"
+	CreateBeforeForget ReplacementOrder = "create-before-forget"
 )
 
 type ReplacementReason string
@@ -96,6 +98,7 @@ type Node struct {
 	Service               string                      `json:"service,omitempty"`
 	Change                Change                      `json:"change,omitempty"`
 	MayReplace            bool                        `json:"mayReplace,omitempty"`
+	Retained              bool                        `json:"retained,omitempty"`
 	Stack                 string                      `json:"stack,omitempty"`
 	StackRoot             bool                        `json:"stackRoot,omitempty"`
 	ReplacementOrder      ReplacementOrder            `json:"replacementOrder,omitempty"`
@@ -167,8 +170,11 @@ func (g Graph) Validate() error {
 		if n.MayReplace && n.Change != Update {
 			return errors.New("possible replacement requires update status")
 		}
+		if n.Retained && n.Change != Delete {
+			return errors.New("retained resource requires delete status")
+		}
 		switch n.ReplacementOrder {
-		case "", DeleteBeforeCreate, CreateBeforeDelete:
+		case "", DeleteBeforeCreate, CreateBeforeDelete, ForgetBeforeCreate, CreateBeforeForget:
 		default:
 			return errors.New("invalid replacement order")
 		}

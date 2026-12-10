@@ -3,7 +3,7 @@ import type { MouseEventHandler, ReactNode } from 'react'
 import { DetailSection, DetailSections, Metadata, type MetadataRow } from '../../components/detail-sections'
 import { ServiceIcon } from '../../components/service-icon'
 import { flowDescriptions, serviceFor } from '../../lib/graph-projection'
-import { changeIndicators, changeLabels, changeSummary, countLabel, relationNames, replacementOrderLabels, serviceIconSrc, shortResourceType, topologyNames } from '../../lib/graph-view'
+import { changeIndicators, changeLabels, changeSummary, countLabel, displayChange, relationNames, replacementOrderLabels, serviceIconSrc, shortResourceType, topologyNames } from '../../lib/graph-view'
 import type { ChangeRule, EdgeKind, Evidence as EdgeEvidence, GraphEdge, HierarchyItem, ResourcesById, Service, ServiceIcons } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
@@ -69,7 +69,7 @@ export function ResourceDetails({ item, links, byId, icons, onResource, onEdges,
   const relations = groupRelations(links)
   const rows: MetadataRow[] = [
     ['Stack', item.stack || '—'],
-    ['Change', changeSummary(item, byId), undefined, node?.change && `change-${node.change}`],
+    ['Change', changeSummary(item, byId), undefined, node?.change && `change-${displayChange(node)}`],
   ]
   if (!node) rows.unshift(['Type', item.service?.name || 'Resource group'])
   if (replacementOrder) rows.push(['Replacement order', replacementOrderLabels[replacementOrder]])
@@ -133,11 +133,12 @@ export function ResourceDetails({ item, links, byId, icons, onResource, onEdges,
             <Box>
               {[...item.members].sort().map((id) => {
                 const resource = byId.get(id)!
-                const change = changeIndicators[resource.change ?? 'unchanged']
+                const status = displayChange(resource)
+                const change = changeIndicators[status]
                 return <DetailRow key={id} onClick={(event) => onResource(id, event.currentTarget)} title={`${resource.name} · ${resource.type}`}>
                   <Text className={styles.memberRow}>
                     <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-                    <Text className={`text-center change-${resource.change ?? 'unchanged'}`} title={change.name}>
+                    <Text className={`text-center change-${status}`} title={change.name}>
                       <span aria-hidden="true">{change.symbol}</span>
                       <span className="sr-only">{change.name}</span>
                     </Text>
@@ -408,8 +409,8 @@ const endpointRows = ({ from, to }: GraphEdge, byId: ResourcesById, icons: Servi
     ['Target', to],
   ].map(([label, id]) => {
     const resource = byId.get(id)!
-    const { name, stack, type, change } = resource
-    return [label, `${name} · ${stack || 'No stack'} · ${type} · ${changeLabels[change ?? 'unchanged']}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
+    const { name, stack, type } = resource
+    return [label, `${name} · ${stack || 'No stack'} · ${type} · ${changeLabels[displayChange(resource)]}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
   })
 
 const groupEvidence = (evidence: EdgeEvidence[], byId: ResourcesById) => {

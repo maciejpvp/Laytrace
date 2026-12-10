@@ -4,7 +4,7 @@ import { memo, useMemo, useState } from 'react'
 import { ServiceIcon } from '../../components/service-icon'
 import { serviceFor } from '../../lib/graph-projection'
 import type { Change, ChangeRule, ChangeRuleReport, Resource, Service, ServiceIcons } from '../../lib/graph.types'
-import { changeIndicators, changesByStatus, countLabel, filterResourceChanges, replacementOrderLabels, serviceIconSrc, shortResourceType } from '../../lib/graph-view'
+import { changeIndicators, changesByStatus, countLabel, displayChange, filterResourceChanges, replacementOrderLabels, serviceIconSrc, shortResourceType, type DisplayChange } from '../../lib/graph-view'
 import { cn } from '../../lib/utils'
 import { Accordion } from '../../ui/accordion'
 import { Button } from '../../ui/button'
@@ -15,7 +15,7 @@ type ChangedResource = Resource & { change: Change }
 
 const focus = 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
 
-function Operation({ change, count }: { change: Change; count?: number }) {
+function Operation({ change, count }: { change: DisplayChange; count?: number }) {
   const { symbol, name } = changeIndicators[change]
   const label = count === undefined ? name : `${name} ${countLabel(count, 'resource')}`
   return (
@@ -49,7 +49,7 @@ const ResourceRow = memo(function ResourceRow({ resource, rules, showStack, avai
   onHover: (id: string | undefined) => void
   onResource: (id: string) => void
 }) {
-  const { id, name, type, stack, change, replacementOrder } = resource
+  const { id, name, type, stack, replacementOrder } = resource
   const label = showStack ? `${name} · ${stack || 'No stack'}` : name
   const ruleNames = (ids?: string[]) => (ids ?? []).flatMap((ruleId) => rules.get(ruleId)?.message ?? [])
   const matched = ruleNames(resource.changeRuleMatches)
@@ -68,7 +68,7 @@ const ResourceRow = memo(function ResourceRow({ resource, rules, showStack, avai
         onPointerLeave={() => onHover(undefined)}
         onClick={() => onResource(id)}
       >
-        <Operation change={change} />
+        <Operation change={displayChange(resource)} />
         <span className="min-w-0">
           <span className="block truncate font-medium text-foreground" title={label}>{name}</span>
           {showStack && <span className="sr-only">{stack || 'No stack'}</span>}
@@ -159,7 +159,7 @@ export function ChangeSummary({ resources, changeRules, icons, available, select
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-foreground">Resource changes</span>
         {changeRules && <span className="shrink-0">{flagged} flagged</span>}
-        {(Object.keys(changeIndicators) as Change[]).map((change) => {
+        {(Object.keys(changeIndicators) as DisplayChange[]).map((change) => {
           const count = counts.get(change)
           return count && change !== 'unchanged' ? <Operation key={change} change={change} count={count} /> : null
         })}

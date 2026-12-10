@@ -146,6 +146,31 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: bash scripts/release/test-vscode.sh "$VERSION" linux "$ARCH" release-assets
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: matrix.arch == 'amd64'
+        with:
+          node-version: '22'
+      - name: Test rules in the installed VS Code package
+        if: matrix.arch == 'amd64'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tools_dir="$RUNNER_TEMP/laytrace-ui"
+          mkdir -p "$tools_dir/code" "$tools_dir/bin"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://update.code.visualstudio.com/1.149.1/linux-x64/stable -o "$tools_dir/code.tar.gz"
+          tar -xzf "$tools_dir/code.tar.gz" --strip-components=1 -C "$tools_dir/code"
+          terraform_release=https://releases.hashicorp.com/terraform/1.17.2
+          terraform_archive=terraform_1.17.2_linux_amd64.zip
+          curl --fail --silent --show-error --location --retry 3 \
+            "$terraform_release/$terraform_archive" -o "$tools_dir/$terraform_archive"
+          (cd "$tools_dir" && printf '%s  %s\n' \
+            e6f16b2f0b137ee5729caa8c4e79a3bae4ee261acd198a1fcfa8584a6296605b "$terraform_archive" | sha256sum --check)
+          unzip -q "$tools_dir/$terraform_archive" terraform -d "$tools_dir/bin"
+          npm install --prefix "$tools_dir" --no-audit --ignore-scripts --no-package-lock playwright-core@1.65.1
+          PATH="$tools_dir/bin:$PATH" LAYTRACE_PLAYWRIGHT="$tools_dir/node_modules/playwright-core/index.mjs" \
+            xvfb-run -a node scripts/release/test-ui.mjs vscode "release-assets/laytrace_$VERSION.vsix" \
+            "$tools_dir/code/bin/code" "$tools_dir/code/code"
       - name: Install index and signing tools
         run: |
           sudo apt-get update

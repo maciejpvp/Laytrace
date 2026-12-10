@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 
 	"laytrace/internal/adapter"
@@ -28,10 +29,12 @@ type resource struct {
 	AdditionalSecretOutputs []string                   `json:"additionalSecretOutputs"`
 	Inputs                  map[string]json.RawMessage `json:"inputs"`
 	Outputs                 map[string]json.RawMessage `json:"outputs"`
+	effectiveTags           json.RawMessage
 	previous                bool
 }
 
 const previousInstanceSuffix = " (previous instance)"
+const awsProviderType = "pulumi:providers:aws"
 
 func (r resource) identity() string {
 	if r.previous {
@@ -62,6 +65,7 @@ func id(urn string) string { return adapter.ResourceID(urn) }
 type Source struct {
 	Reader io.Reader
 	Stack  string
+	tags   previewTagOutputs
 }
 
 func Read(r io.Reader) (graph.Graph, error) {
@@ -181,7 +185,7 @@ func (b *graphBuilder) readSource(source Source) error {
 			b.resources = append(b.resources, resourceState{res, ""})
 		}
 	case doc.Deployment == nil && doc.Steps != nil:
-		if err := b.readPreview(doc.Steps, stack, &root); err != nil {
+		if err := b.readPreview(doc.Steps, stack, &root, source.tags); err != nil {
 			return err
 		}
 	default:
@@ -224,7 +228,8 @@ func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack 
 			return nil
 		}
 	}
-	if strings.HasPrefix(res.Type, "pulumi:providers:") {
+	if strings.HasPrefix(res.Type, "pulumi:providers:") &&
+		(res.Type != awsProviderType || change == graph.Unchanged || !b.changeRules.AppliesTo(res.Type)) {
 		return nil
 	}
 	nodeID := id(identity)
@@ -245,7 +250,7 @@ func (b *graphBuilder) addNode(res resource, change graph.Change, expectedStack 
 	return nil
 }
 
-func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *string) error {
+func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *string, tags previewTagOutputs) error {
 	var steps []step
 	if json.Unmarshal(raw, &steps) != nil || steps == nil {
 		return errors.New("invalid Pulumi preview steps")
@@ -293,11 +298,15 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		}
 		if len(b.graph.Nodes) > nodeCount {
 			node := &b.graph.Nodes[nodeCount]
+			node.Retained = change == graph.Delete && s.Old.RetainOnDelete
 			if change == graph.Replace {
 				node.ReplacementOrder = replacements[s.oldIdentity()].order(i)
 				node.ReplacementPaths = s.replacementPaths()
 			}
-			if change != graph.Unchanged && s.Op != "read" && !(change == graph.Delete && res.RetainOnDelete) {
+			if change != graph.Unchanged && s.Op != "read" && !node.Retained {
+				if s.New != nil {
+					s.New.effectiveTags = tags[previewTagKey(s.Op, s.URN, s.Old)]
+				}
 				b.evaluateChangeRules(node, s.Old, s.New)
 			}
 		}
@@ -321,14 +330,20 @@ func changeRuleSnapshot(state *resource) changerules.Snapshot {
 	if state == nil {
 		return changerules.Snapshot{}
 	}
+	values := state.Inputs
 	fields := make(map[string]any)
-	for key, raw := range state.Inputs {
-		var value any
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if decoder.Decode(&value) != nil {
-			fields[key] = true
-		} else if mask := changerules.UnresolvedMask(value, unavailableRuleValue); mask != nil {
+	// Pulumi's AWS provider serializes the configuration block as a JSON string.
+	if raw := bytes.TrimSpace(values["defaultTags"]); state.Type == awsProviderType && len(raw) != 0 && raw[0] == '"' {
+		var encoded string
+		if json.Unmarshal(raw, &encoded) == nil && json.Valid([]byte(encoded)) && strings.HasPrefix(strings.TrimSpace(encoded), "{") {
+			values = maps.Clone(values)
+			values["defaultTags"] = json.RawMessage(encoded)
+		} else {
+			fields["defaultTags"] = true
+		}
+	}
+	for key, raw := range values {
+		if mask := ruleValueMask(raw); mask != nil {
 			fields[key] = mask
 		}
 	}
@@ -336,8 +351,55 @@ func changeRuleSnapshot(state *resource) changerules.Snapshot {
 	for _, key := range state.AdditionalSecretOutputs {
 		fields[key] = true
 	}
+	if strings.HasPrefix(state.Type, "aws:") {
+		effective := state.effectiveTags
+		if len(effective) == 0 {
+			effective = bytes.TrimSpace(state.Outputs["tagsAll"])
+		}
+		if len(effective) == 0 || effective[0] != '{' {
+			fields["tagsAll"] = true
+		} else {
+			values = make(map[string]json.RawMessage, len(state.Inputs)+1)
+			maps.Copy(values, state.Inputs)
+			values["tagsAll"] = effective
+			// Effective tags can echo inputs even when the provider did not mark its output.
+			if mask := mergeTagMasks(fields["tags"], fields["tagsAll"], ruleValueMask(effective)); mask != nil {
+				fields["tagsAll"] = mask
+			}
+		}
+	}
 	unknown, _ := json.Marshal(fields)
-	return changerules.Snapshot{Values: state.Inputs, Unknown: unknown}
+	return changerules.Snapshot{Values: values, Partial: state.Inputs == nil, Unknown: unknown}
+}
+
+func mergeTagMasks(masks ...any) any {
+	maskedKeys := map[string]any{}
+	for _, mask := range masks {
+		switch mask := mask.(type) {
+		case bool:
+			if mask {
+				return true
+			}
+		case map[string]any:
+			for key := range mask {
+				maskedKeys[key] = true
+			}
+		}
+	}
+	if len(maskedKeys) == 0 {
+		return nil
+	}
+	return maskedKeys
+}
+
+func ruleValueMask(raw json.RawMessage) any {
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if decoder.Decode(&value) != nil {
+		return true
+	}
+	return changerules.UnresolvedMask(value, unavailableRuleValue)
 }
 
 func unavailableRuleValue(value any) bool {

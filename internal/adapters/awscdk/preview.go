@@ -143,10 +143,8 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		return graph.Graph{}, errors.New("CDK synthesis produced no stack templates")
 	}
 	var templates map[string]template
-	var retained map[string]bool
 	if a.changeRules != nil {
 		templates = make(map[string]template, len(sources))
-		retained = make(map[string]bool)
 	}
 	g, err := readSources(sources, func(path string) (io.Reader, error) {
 		data, err := readAssemblyFile(assembly, path)
@@ -156,7 +154,7 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		return graph.Graph{}, err
 	}
 	g.CDKDiffMethod = method
-	if err := applyDiff(&g, sources, string(diff), retained); err != nil {
+	if err := applyDiff(&g, sources, string(diff)); err != nil {
 		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups %s to check diagnostics", err, templateFlag)
 	}
 	if inventory != nil {
@@ -167,7 +165,7 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		g.ChangeRules = a.changeRules.Report()
 		var changed map[string][]*graph.Node
 		if a.changeRules != nil {
-			changed = changedNodesByStack(g.Nodes, retained)
+			changed = changedNodesByStack(g.Nodes)
 		}
 		readDeployedTemplates(ctx, sources, a.changeRules != nil, a.awsCommand, func(src source, deployed template, issue string) {
 			if inventory != nil {

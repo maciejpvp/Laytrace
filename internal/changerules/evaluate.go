@@ -12,6 +12,7 @@ import (
 
 type Snapshot struct {
 	Values         map[string]json.RawMessage
+	Partial        bool // Only fields present in Values are known.
 	Sensitive      json.RawMessage
 	StateSensitive map[string]json.RawMessage
 	Unknown        json.RawMessage
@@ -26,8 +27,8 @@ func (r *Rules) Evaluate(node *graph.Node, report *graph.ChangeRuleReport, befor
 	afterSensitive, afterUnknown := decodeValue(after.Sensitive), decodeValue(after.Unknown)
 	for _, index := range indices {
 		entry := r.rules[index]
-		if (before.Values == nil && node.Change != graph.Create) ||
-			(after.Values == nil && node.Change != graph.Delete) {
+		if (!before.hasFieldState(entry.Path[0]) && node.Change != graph.Create) ||
+			(!after.hasFieldState(entry.Path[0]) && node.Change != graph.Delete) {
 			report.Rules[index].Unavailable++
 			node.ChangeRuleUnavailable = append(node.ChangeRuleUnavailable, entry.ID)
 			continue
@@ -54,6 +55,14 @@ func (r *Rules) Evaluate(node *graph.Node, report *graph.ChangeRuleReport, befor
 			}
 		}
 	}
+}
+
+func (s Snapshot) hasFieldState(key string) bool {
+	if s.Partial {
+		_, present := s.Values[key]
+		return present
+	}
+	return s.Values != nil
 }
 
 func scalarOrMissing(value json.RawMessage) bool {

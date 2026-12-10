@@ -3,7 +3,7 @@
     "id": "full-backup",
     "message": "Full backup enabled",
     "resourceType": "aws_s3_bucket",
-    "path": ["tags", "Backup"],
+    "path": ["tags_all", "Backup"],
     "becomes": "full",
     "color": "#fa0",
     "showValues": true

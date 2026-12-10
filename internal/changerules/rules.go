@@ -40,6 +40,18 @@ func (r *Rules) AppliesTo(resourceType string) bool {
 	return r != nil && len(r.byType[resourceType]) != 0
 }
 
+// TargetsField reports whether a provider needs to supply an optional field.
+func (r *Rules) TargetsField(resourceTypePrefix, field string) bool {
+	if r != nil {
+		for _, entry := range r.rules {
+			if strings.HasPrefix(entry.ResourceType, resourceTypePrefix) && entry.Path[0] == field {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func Read(r io.Reader) (*Rules, error) {
 	const maxSize = 1 << 20
 	input := &io.LimitedReader{R: r, N: maxSize + 1}

@@ -28,6 +28,7 @@ After selecting a Pulumi, AWS CDK, or Terraform project, choose an optional JSON
 **Report options → Change rules file**. The report applies the rules to the
 selected projects, including in mixed previews. Select **Clear** to
 generate a report without the file.
+[Write a JSON rules file with examples for all three providers](https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#highlight-changes-to-resource-fields)
 
 ## Estimate AWS costs
 

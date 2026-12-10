@@ -13,6 +13,7 @@ import type {
   ViewMode,
 } from './graph.types.ts'
 import { flowStages } from './flow-stages.ts'
+import { displayChange } from './graph-view.ts'
 import type { FlowStage } from './flow-stages.ts'
 
 
@@ -234,7 +235,7 @@ const groupServices = (
       if (item.group || isAppSyncAPI(item.node) || (mode === 'flow' && !item.node.service) ||
         (isAppSyncAPI(parent.node) && item.node.service === 'appsync')) continue
       const service = serviceFor(item.node)
-      const change = item.node.change ?? 'unchanged'
+      const change = displayChange(item.node)
       const stage = stages.get(item.id)
       if (stage?.cyclic) continue
       const key = stage ? stageKey(stage) : supportStages.get(item.id)

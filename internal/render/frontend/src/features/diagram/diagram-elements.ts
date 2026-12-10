@@ -256,7 +256,7 @@ export const buildDiagramElements = ({
         item,
         workflowUsage: workflowUsage?.get(id),
         workflowHeat: workflowHeat?.get(id),
-        ruleBorder: item.group ? undefined : changeRuleBorder(item.node.changeRuleMatches, changeRules),
+        ruleBorder: item.group ? undefined : changeRuleBorder(item.node, changeRules),
         retiring,
         visual: { opacity: fading, clipPath },
         drag: !retiring && !item.expanded && parentId ? { moveCard, flow } : undefined,

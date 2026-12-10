@@ -124,7 +124,6 @@ func TestPlanInput(t *testing.T) {
 		{"version", strings.Replace(empty, "1.20", "2.0", 1), "expected 1.x"},
 		{"errored", `{"errored":true}`, "errored Terraform plan"},
 		{"unknown action", start + strings.Replace(resource, "update", "CANARY_TERRAFORM_SECRET", 1) + `]}`, "unsupported Terraform resource action"},
-		{"forget", start + strings.Replace(resource, "update", "forget", 1) + `]}`, "unsupported Terraform resource action"},
 		{"invalid action list", start + strings.Replace(resource, "update", "create,delete", 1) + `]}`, "unsupported Terraform resource action"},
 		{"duplicate change", start + resource + "," + resource + `]}`, "invalid or duplicate Terraform resource change"},
 	} {
@@ -132,6 +131,33 @@ func TestPlanInput(t *testing.T) {
 			_, err := read(strings.NewReader(test.input), nil)
 			if err == nil || !strings.Contains(err.Error(), test.diagnostic) || strings.Contains(err.Error(), "CANARY_TERRAFORM_SECRET") {
 				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestRetainTerraformResources(t *testing.T) {
+	const resource = `{"format_version":"1.2","planned_values":{},"configuration":{"root_module":{}},"resource_changes":[
+		{"address":"aws_s3_bucket.bucket","mode":"managed","type":"aws_s3_bucket","name":"bucket",
+		 "change":{"actions":ACTIONS,"before":{"tags_all":{"Backup":"daily"}}}}
+	]}`
+	for _, tt := range []struct {
+		actions string
+		change  graph.Change
+		order   graph.ReplacementOrder
+	}{
+		{`["forget"]`, graph.Delete, ""},
+		{`["forget","create"]`, graph.Replace, graph.ForgetBeforeCreate},
+		{`["create","forget"]`, graph.Replace, graph.CreateBeforeForget},
+	} {
+		t.Run(tt.actions, func(t *testing.T) {
+			g, err := read(strings.NewReader(strings.Replace(resource, "ACTIONS", tt.actions, 1)), nil)
+			if err != nil || len(g.Nodes) != 1 {
+				t.Fatalf("want one valid resource: %+v, %v", g, err)
+			}
+			node := g.Nodes[0]
+			if node.Change != tt.change || node.Retained != (tt.change == graph.Delete) || node.ReplacementOrder != tt.order {
+				t.Fatalf("incorrect retention metadata: %+v", node)
 			}
 		})
 	}

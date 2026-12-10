@@ -13,9 +13,15 @@ import (
 var pathIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 func (entry resourceChange) describeReplacement(node *graph.Node) {
-	node.ReplacementOrder = graph.CreateBeforeDelete
-	if entry.Change.Actions[0] == "delete" {
+	switch {
+	case entry.Change.Actions[0] == "forget":
+		node.ReplacementOrder = graph.ForgetBeforeCreate
+	case entry.Change.Actions[1] == "forget":
+		node.ReplacementOrder = graph.CreateBeforeForget
+	case entry.Change.Actions[0] == "delete":
 		node.ReplacementOrder = graph.DeleteBeforeCreate
+	default:
+		node.ReplacementOrder = graph.CreateBeforeDelete
 	}
 	var beforeMask, afterMask any
 	beforeErr := json.Unmarshal(entry.Change.BeforeSensitive, &beforeMask)

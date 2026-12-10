@@ -104,7 +104,15 @@ if (target === 'viewer') {
       assert.equal(graph.previewProvider, 'terraform');
       const resource = graph.nodes.find(node => node.type === 'terraform_data' && node.name === 'selected');
       assert.deepEqual(resource?.changeRuleMatches, ['preview-input']);
-      console.log('Installed VSIX found the Terraform root, selected a rules file, and applied its rule to the preview.');
+      const report = window.frameLocator('iframe.webview:visible').frameLocator('#active-frame');
+      await report.getByRole('button', { name: /Resource changes.*1 flagged/ }).click();
+      await report.getByRole('button', { name: 'Rule filter: All changes' }).click();
+      await report.getByRole('menuitemradio', { name: /Preview input selected/ }).click();
+      const changes = report.getByRole('region', { name: 'Resource changes' });
+      await changes.getByText('Showing 1 resource', { exact: true }).waitFor();
+      await changes.locator('button[data-change-resource]').filter({ hasText: 'selected' }).click();
+      await report.locator('#inspector').getByText('Preview input selected', { exact: true }).waitFor();
+      console.log('Installed VSIX selected a rules file, filtered the report, and showed the rule in the resource inspector.');
     } finally {
       await app.close();
     }

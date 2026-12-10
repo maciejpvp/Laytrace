@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"regexp"
-	"slices"
 	"strings"
 
 	"laytrace/internal/adapter"
@@ -152,6 +151,7 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 	}
 	changes := map[string]graph.Change{}
 	replacements := map[string]resourceChange{}
+	retained := map[string]bool{}
 	moves := map[string]string{}
 	for _, entry := range doc.Changes {
 		if entry.Deposed != "" {
@@ -176,6 +176,7 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 			moves[previous] = res.Address
 		}
 		if change == graph.Delete {
+			retained[res.Address] = entry.Change.Actions[0] == "forget"
 			delete(after, res.Address)
 			if _, exists := before[res.Address]; !exists {
 				if _, moved := before[entry.PreviousAddress]; !moved {
@@ -200,6 +201,7 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 			}
 		}
 		node := res.node(current, changes[current])
+		node.Retained = retained[current]
 		beforeIDs[address] = node.ID
 		nodes[current] = node
 	}
@@ -209,7 +211,7 @@ func (doc plan) buildGraph(locals map[string][]string, sources previewSources, i
 	if rules != nil {
 		for _, entry := range doc.Changes {
 			node, ok := nodes[entry.Address]
-			if !ok || node.Change == graph.Unchanged || entry.Deposed != "" || entry.Mode != "managed" {
+			if !ok || node.Change == graph.Unchanged || node.Retained || entry.Deposed != "" || entry.Mode != "managed" {
 				continue
 			}
 			change := entry.Change
@@ -328,12 +330,16 @@ func changeStatus(actions []string) (graph.Change, error) {
 			return graph.Create, nil
 		case "update":
 			return graph.Update, nil
-		case "delete":
+		case "delete", "forget":
 			return graph.Delete, nil
 		}
 	}
-	if slices.Equal(actions, []string{"delete", "create"}) || slices.Equal(actions, []string{"create", "delete"}) {
-		return graph.Replace, nil
+	if len(actions) == 2 {
+		first, second := actions[0], actions[1]
+		if (first == "create" && (second == "delete" || second == "forget")) ||
+			(second == "create" && (first == "delete" || first == "forget")) {
+			return graph.Replace, nil
+		}
 	}
 	return "", errors.New("unsupported Terraform resource action")
 }
