@@ -3,11 +3,8 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
-	"io"
 
 	"laytrace/internal/cost"
-	"laytrace/internal/fileio"
 	"laytrace/internal/graph"
 )
 
@@ -39,7 +36,7 @@ func loadCosts(options ReportOptions) (cost.Estimator, error) {
 		if !o.Enabled {
 			return cost.Estimator{}, errors.New("--cost-rules requires --costs")
 		}
-		file, err := openCostInput(o.RulesPath, "cost rules", outputs...)
+		file, err := openReportInput(o.RulesPath, "cost rules", outputs...)
 		if err != nil {
 			return cost.Estimator{}, err
 		}
@@ -53,7 +50,7 @@ func loadCosts(options ReportOptions) (cost.Estimator, error) {
 		if !o.Enabled {
 			return cost.Estimator{}, errors.New("--cost-assumptions requires --costs")
 		}
-		file, err := openCostInput(o.AssumptionsPath, "cost assumptions", outputs...)
+		file, err := openReportInput(o.AssumptionsPath, "cost assumptions", outputs...)
 		if err != nil {
 			return cost.Estimator{}, err
 		}
@@ -64,21 +61,6 @@ func loadCosts(options ReportOptions) (cost.Estimator, error) {
 		}
 	}
 	return pricing, nil
-}
-
-func openCostInput(path, label string, outputs ...string) (io.ReadCloser, error) {
-	file, info, err := fileio.OpenRegular(path)
-	if err != nil {
-		return nil, fmt.Errorf("cannot open %s file", label)
-	}
-	for _, output := range outputs {
-		outputInfo, _ := fileio.StatRegular(output)
-		if fileio.SameFile(info, outputInfo) {
-			file.Close()
-			return nil, fmt.Errorf("%s and output must be different files", label)
-		}
-	}
-	return file, nil
 }
 
 func (a *App) estimateCosts(ctx context.Context, g graph.Graph, inventory *cost.Inventory, pricing cost.Estimator, onStart func()) (*cost.Report, error) {

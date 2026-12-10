@@ -3,8 +3,11 @@ package graph
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 type Change string
@@ -22,6 +25,8 @@ type ReplacementOrder string
 const (
 	DeleteBeforeCreate ReplacementOrder = "delete-before-create"
 	CreateBeforeDelete ReplacementOrder = "create-before-delete"
+	ForgetBeforeCreate ReplacementOrder = "forget-before-create"
+	CreateBeforeForget ReplacementOrder = "create-before-forget"
 )
 
 type ReplacementReason string
@@ -42,28 +47,66 @@ const (
 )
 
 type Graph struct {
-	SchemaVersion    int    `json:"schemaVersion"`
-	Simulated        bool   `json:"simulated,omitempty"`
-	PreviewProvider  string `json:"previewProvider,omitempty"`
-	CDKDiffMethod    string `json:"cdkDiffMethod,omitempty"`
-	Nodes            []Node `json:"nodes"`
-	Edges            []Edge `json:"edges"`
-	OmittedRelations int    `json:"omittedRelations"`
+	SchemaVersion    int               `json:"schemaVersion"`
+	Simulated        bool              `json:"simulated,omitempty"`
+	PreviewProvider  string            `json:"previewProvider,omitempty"`
+	CDKDiffMethod    string            `json:"cdkDiffMethod,omitempty"`
+	Nodes            []Node            `json:"nodes"`
+	Edges            []Edge            `json:"edges"`
+	OmittedRelations int               `json:"omittedRelations"`
+	ChangeRules      *ChangeRuleReport `json:"changeRules,omitempty"`
+}
+
+type ChangeRuleReport struct {
+	Rules     []ChangeRule `json:"rules"`
+	Evaluated []string     `json:"evaluated,omitempty"`
+	Skipped   []string     `json:"skipped,omitempty"`
+}
+
+type ChangeRule struct {
+	ID          string   `json:"id"`
+	Message     string   `json:"message"`
+	Path        []string `json:"path"`
+	Color       string   `json:"color,omitempty"`
+	Unavailable int      `json:"unavailable,omitempty"`
+}
+
+// ChangeRuleValues stores JSON literals so the viewer can display numbers exactly.
+// An omitted literal represents a missing field.
+type ChangeRuleValues struct {
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+var changeRuleColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+
+func ValidChangeRuleColor(color string) bool { return changeRuleColor.MatchString(color) }
+
+func validRuleValue(value string) bool {
+	if value == "" {
+		return true
+	}
+	value = strings.TrimSpace(value)
+	return value != "" && value[0] != '{' && value[0] != '[' && json.Valid([]byte(value))
 }
 
 type Node struct {
-	ID                string            `json:"id"`
-	Name              string            `json:"name"`
-	Type              string            `json:"type"`
-	Provider          string            `json:"provider"`
-	Service           string            `json:"service,omitempty"`
-	Change            Change            `json:"change,omitempty"`
-	MayReplace        bool              `json:"mayReplace,omitempty"`
-	Stack             string            `json:"stack,omitempty"`
-	StackRoot         bool              `json:"stackRoot,omitempty"`
-	ReplacementOrder  ReplacementOrder  `json:"replacementOrder,omitempty"`
-	ReplacementPaths  []string          `json:"replacementPaths,omitempty"`
-	ReplacementReason ReplacementReason `json:"replacementReason,omitempty"`
+	ID                    string                      `json:"id"`
+	Name                  string                      `json:"name"`
+	Type                  string                      `json:"type"`
+	Provider              string                      `json:"provider"`
+	Service               string                      `json:"service,omitempty"`
+	Change                Change                      `json:"change,omitempty"`
+	MayReplace            bool                        `json:"mayReplace,omitempty"`
+	Retained              bool                        `json:"retained,omitempty"`
+	Stack                 string                      `json:"stack,omitempty"`
+	StackRoot             bool                        `json:"stackRoot,omitempty"`
+	ReplacementOrder      ReplacementOrder            `json:"replacementOrder,omitempty"`
+	ReplacementPaths      []string                    `json:"replacementPaths,omitempty"`
+	ReplacementReason     ReplacementReason           `json:"replacementReason,omitempty"`
+	ChangeRuleMatches     []string                    `json:"changeRuleMatches,omitempty"`
+	ChangeRuleUnavailable []string                    `json:"changeRuleUnavailable,omitempty"`
+	ChangeRuleValues      map[string]ChangeRuleValues `json:"changeRuleValues,omitempty"`
 }
 
 type Evidence struct {
@@ -101,6 +144,19 @@ func (g Graph) Validate() error {
 	if g.SchemaVersion != 1 || g.OmittedRelations < 0 {
 		return errors.New("invalid graph metadata")
 	}
+	rules := map[string]bool{}
+	if g.ChangeRules != nil {
+		if g.ChangeRules.Rules == nil {
+			return errors.New("graph change rules require a rules array")
+		}
+		for _, rule := range g.ChangeRules.Rules {
+			if rule.ID == "" || rule.Message == "" || len(rule.Path) == 0 || rule.Unavailable < 0 || rules[rule.ID] ||
+				(rule.Color != "" && !ValidChangeRuleColor(rule.Color)) {
+				return errors.New("invalid or duplicate graph change rule")
+			}
+			rules[rule.ID] = true
+		}
+	}
 	nodes := make(map[string]bool, len(g.Nodes))
 	for _, n := range g.Nodes {
 		if n.ID == "" || n.Name == "" || n.Type == "" || nodes[n.ID] {
@@ -114,8 +170,11 @@ func (g Graph) Validate() error {
 		if n.MayReplace && n.Change != Update {
 			return errors.New("possible replacement requires update status")
 		}
+		if n.Retained && n.Change != Delete {
+			return errors.New("retained resource requires delete status")
+		}
 		switch n.ReplacementOrder {
-		case "", DeleteBeforeCreate, CreateBeforeDelete:
+		case "", DeleteBeforeCreate, CreateBeforeDelete, ForgetBeforeCreate, CreateBeforeForget:
 		default:
 			return errors.New("invalid replacement order")
 		}
@@ -126,6 +185,23 @@ func (g Graph) Validate() error {
 		}
 		if n.Change != Replace && (n.ReplacementOrder != "" || len(n.ReplacementPaths) != 0 || n.ReplacementReason != "") {
 			return errors.New("replacement metadata requires replace status")
+		}
+		for _, id := range n.ChangeRuleMatches {
+			if !rules[id] {
+				return errors.New("missing graph change rule")
+			}
+		}
+		for _, id := range n.ChangeRuleUnavailable {
+			if !rules[id] || slices.Contains(n.ChangeRuleMatches, id) {
+				return errors.New("invalid unavailable graph change rule")
+			}
+		}
+		for id, values := range n.ChangeRuleValues {
+			if !rules[id] || !slices.Contains(n.ChangeRuleMatches, id) ||
+				(values.Before == "" && values.After == "") ||
+				!validRuleValue(values.Before) || !validRuleValue(values.After) {
+				return errors.New("invalid graph change rule values")
+			}
 		}
 		nodes[n.ID] = true
 	}

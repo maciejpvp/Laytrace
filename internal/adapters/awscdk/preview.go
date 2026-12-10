@@ -20,7 +20,7 @@ import (
 	"laytrace/internal/graph"
 )
 
-func (Adapter) PreviewStages(includeCosts bool) []string {
+func (a Adapter) PreviewStages(includeCosts bool) []string {
 	stages := []string{
 		"Checking the AWS CDK project and CLI",
 		"Running CDK diff to synthesize and compare CloudFormation templates",
@@ -28,6 +28,8 @@ func (Adapter) PreviewStages(includeCosts bool) []string {
 	}
 	if includeCosts {
 		stages = append(stages, "Reading deployed CloudFormation templates for cost comparison")
+	} else if a.changeRules != nil {
+		stages = append(stages, "Reading deployed CloudFormation templates for change rules")
 	}
 	return stages
 }
@@ -97,8 +99,10 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	cmd.Dir = a.directory
 	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
 		key, _, _ := strings.Cut(entry, "=")
+		// Rules compare against the original deployed template.
 		return (!supportsMethod && strings.EqualFold(key, "CDK_METHOD")) ||
-			(method == "change-set" && strings.EqualFold(key, "CDK_TEMPLATE"))
+			((method == "change-set" || a.changeRules != nil) && strings.EqualFold(key, "CDK_TEMPLATE")) ||
+			(a.changeRules != nil && strings.EqualFold(key, "CDK_PROCESSED"))
 	})
 	adapter.Advance(advance)
 	// CDK and project diagnostics may contain secrets.
@@ -138,10 +142,14 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 	if len(sources) == 0 {
 		return graph.Graph{}, errors.New("CDK synthesis produced no stack templates")
 	}
+	var templates map[string]template
+	if a.changeRules != nil {
+		templates = make(map[string]template, len(sources))
+	}
 	g, err := readSources(sources, func(path string) (io.Reader, error) {
 		data, err := readAssemblyFile(assembly, path)
 		return bytes.NewReader(data), err
-	}, inventory)
+	}, inventory, templates)
 	if err != nil {
 		return graph.Graph{}, err
 	}
@@ -150,8 +158,26 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		return graph.Graph{}, fmt.Errorf("%w; run cdk diff \"**\" --no-lookups %s to check diagnostics", err, templateFlag)
 	}
 	if inventory != nil {
+		inventory.Compare = true
+	}
+	if inventory != nil || a.changeRules != nil {
 		adapter.Advance(advance)
-		collectDeployedCosts(ctx, sources, inventory, a.awsCommand)
+		g.ChangeRules = a.changeRules.Report()
+		var changed map[string][]*graph.Node
+		if a.changeRules != nil {
+			changed = changedNodesByStack(g.Nodes)
+		}
+		readDeployedTemplates(ctx, sources, a.changeRules != nil, a.awsCommand, func(src source, deployed template, issue string) {
+			if inventory != nil {
+				addDeployedCosts(inventory, src, deployed, issue)
+			}
+			if a.changeRules != nil {
+				a.evaluateStackRules(g.ChangeRules, src.stack, changed[src.stack], deployed, templates[src.stack], issue != "")
+			}
+		})
+		if err := ctx.Err(); err != nil {
+			return graph.Graph{}, err
+		}
 	}
 	return g, nil
 }

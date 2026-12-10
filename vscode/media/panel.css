@@ -172,13 +172,13 @@ body {
 .field > .check { display: flex; align-items: center; gap: 8px; width: fit-content; font-size: 14px; }
 .check input { margin: 0; width: 16px; height: 16px; accent-color: var(--color-primary); }
 .field-help { margin: 0; color: var(--color-muted-foreground); font-size: 12px; }
-#provider-help:not(:empty), #prerequisites { margin-top: 4px; }
+#provider-help:not(:empty), #prerequisites, #change-rules-help { margin-top: 4px; }
 #stack-list { margin: 8px 0 0; padding: 0; list-style: none; }
 #stack-list li + li { margin-top: 6px; }
 #stack-list .check { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
 #stack-list input { flex: 0 0 auto; margin-top: 3px; }
 .stack-label { display: grid; min-width: 0; }
-#provider-setup, #cost-prompt, #preview-help + .row, .project-actions:has(button:not([hidden])) { margin-top: 10px; }
+#provider-setup, #cost-options, #cost-prompt, #preview-help + .row, .project-actions:has(button:not([hidden])) { margin-top: 10px; }
 #provider-setup { max-width: 35rem; }
 #provider-setup summary { width: fit-content; cursor: pointer; color: var(--color-muted-foreground); font-size: 12px; }
 #provider-setup summary:hover { color: var(--color-foreground); }
@@ -186,8 +186,8 @@ body {
 #generate { min-width: 9rem; }
 .feedback { margin: 0; overflow-wrap: anywhere; }
 .feedback:not(:empty) { margin-top: 8px; }
-#availability, #status, #cost-status { color: var(--color-muted-foreground); }
-#project-error, #error, #cost-status[data-error="true"] { color: var(--color-destructive); }
+#availability, #status, #options-status { color: var(--color-muted-foreground); }
+#project-error, #error, #options-status[data-error="true"] { color: var(--color-destructive); }
 .setup:is(.vscode-high-contrast, .vscode-high-contrast-light) :is(.settings-section, .settings-help, .wizard-card) {
   border-color: var(--vscode-contrastBorder, var(--color-border));
 }

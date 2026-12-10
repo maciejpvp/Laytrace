@@ -202,6 +202,9 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		if node.MayReplace != (key == "Main/Worker") {
 			t.Errorf("%s mayReplace = %v", key, node.MayReplace)
 		}
+		if node.Retained != (key == "Main/LegacyQueue") {
+			t.Errorf("%s retained = %v", key, node.Retained)
+		}
 		delete(want, key)
 	}
 	if len(want) != 0 {
@@ -231,6 +234,14 @@ printf 'Stack Stage/Bucket (ProdBucket) (aws://123456789012/eu-west-1)\nResource
 		default:
 			t.Fatalf("unexpected resource: %+v", resource)
 		}
+	}
+	logs.Reset()
+	if cli.Run([]string{"query", "--input", "preview.json", "--change", "delete", "--summary"}) != 0 {
+		t.Fatal(logs.String())
+	}
+	var removals graph.QueryResult
+	if err := json.Unmarshal(logs.Bytes(), &removals); err != nil || removals.ChangeCounts["delete"] != 1 || removals.RetainedRemovals != 1 {
+		t.Fatalf("expected one retained removal: %+v, %v", removals, err)
 	}
 	for mode, message := range map[string]string{
 		"failure": "CDK diff failed (exit 1). Run cdk diff", "incomplete": "unexpected or incomplete CDK diff output",

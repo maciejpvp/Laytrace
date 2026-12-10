@@ -86,27 +86,48 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		return graph.Graph{}, errors.New("Pulumi CLI not found on PATH. Install Pulumi or make it available on PATH")
 	}
 	sources := make([]Source, 0, len(projects))
+	withTagOutputs := a.changeRules.TargetsField("aws:", "tagsAll")
 	for _, project := range projects {
 		result, cleanup, err := fileio.CreateScratch("laytrace-preview-*.json")
 		if err != nil {
 			return graph.Graph{}, errors.New("cannot create temporary preview")
 		}
 		defer cleanup()
+		source := Source{Reader: result, Stack: project.Stack}
+		var eventLog *os.File
+		if withTagOutputs {
+			log, cleanupLog, err := fileio.CreateScratch("laytrace-pulumi-events-*.jsonl")
+			if err != nil {
+				return graph.Graph{}, errors.New("cannot create temporary Pulumi event log")
+			}
+			defer cleanupLog()
+			eventLog = log
+		}
 		adapter.Advance(advance)
-		if err := runPreview(ctx, pulumiPath, project, len(projects) > 1, result); err != nil {
+		if err := runPreview(ctx, pulumiPath, project, len(projects) > 1, result, eventLog); err != nil {
 			return graph.Graph{}, err
 		}
-		sources = append(sources, Source{Reader: result, Stack: project.Stack})
+		if eventLog != nil {
+			source.tags = readPreviewTagOutputs(eventLog)
+		}
+		sources = append(sources, source)
 	}
 	adapter.Advance(advance)
-	g, err := readSources(inventory, sources...)
+	g, err := a.readSources(inventory, sources...)
 	if err != nil {
 		return graph.Graph{}, fmt.Errorf("cannot read Pulumi preview result: %w", err)
+	}
+	if g.ChangeRules != nil {
+		for _, project := range projects {
+			if project.Stack != "" {
+				g.ChangeRules.Evaluated = append(g.ChangeRules.Evaluated, project.Stack)
+			}
+		}
 	}
 	return g, nil
 }
 
-func runPreview(ctx context.Context, pulumiPath string, project adapter.PreviewProject, includeReads bool, result *os.File) error {
+func runPreview(ctx context.Context, pulumiPath string, project adapter.PreviewProject, includeReads bool, result, eventLog *os.File) error {
 	ctx, cancel := context.WithTimeout(ctx, adapter.PreviewTimeout)
 	defer cancel()
 	args := []string{"preview", "--json", "--show-sames", "--non-interactive"}
@@ -119,9 +140,15 @@ func runPreview(ctx context.Context, pulumiPath string, project adapter.PreviewP
 		args = append(args, "--show-reads")
 	}
 	args = append(args, "--refresh=true", "--show-replacement-steps")
+	if eventLog != nil {
+		args = append(args, "--event-log", eventLog.Name())
+	}
 	command := adapter.CommandContext(ctx, pulumiPath, args...)
 	command.Dir = project.Directory
 	command.Env = append(command.Environ(), "PULUMI_ENABLE_STREAMING_JSON_PREVIEW=false")
+	if eventLog != nil {
+		command.Env = append(command.Env, "PULUMI_DEBUG_COMMANDS=true")
+	}
 	command.Stdout = result
 	// Pulumi diagnostics may contain secrets; do not forward them to logs.
 	var diagnostics adapter.Tail

@@ -76,6 +76,7 @@ type QueryResult struct {
 	Total                int            `json:"total"`
 	ChangeCounts         map[string]int `json:"changeCounts"`
 	PossibleReplacements int            `json:"possibleReplacements,omitempty"`
+	RetainedRemovals     int            `json:"retainedRemovals,omitempty"`
 	Resources            []Node         `json:"resources"`
 	NextOffset           int            `json:"nextOffset,omitempty"`
 	Relations            []relation     `json:"relations,omitempty"`
@@ -143,6 +144,9 @@ func (g Graph) Query(args QueryOptions) (QueryResult, error) {
 			result.ChangeCounts[status]++
 			if node.MayReplace {
 				result.PossibleReplacements++
+			}
+			if node.Retained {
+				result.RetainedRemovals++
 			}
 			result.Total++
 		}

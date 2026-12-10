@@ -1,6 +1,6 @@
 import { isTerraformRoute, serviceFor } from '../../lib/graph-projection.ts'
 import { normalizeSearch, searchWords, searchRank } from '../../lib/fuzzy-search.ts'
-import { changeLabels } from '../../lib/graph-view.ts'
+import { changeLabels, displayChange } from '../../lib/graph-view.ts'
 import type { GraphEdge, Resource, Service } from '../../lib/graph.types.ts'
 
 export const searchFacets = ['service', 'stack', 'change'] as const
@@ -29,7 +29,7 @@ export const indexResources = (nodes: Resource[], edges: readonly GraphEdge[] = 
   const options = { service: new Map<string, FacetOption>(), stack: new Map<string, FacetOption>(), change: new Map<string, FacetOption>() }
   const entries: SearchEntry[] = nodes.map((node) => {
     const service = { ...serviceFor(node), icon: node.provider === 'aws' ? node.service || null : null }
-    const change = node.change ?? 'unchanged'
+    const change = displayChange(node)
     const values = { service: service.id, stack: node.stack || '', change }
     const labels = { service: service.name, stack: values.stack || 'No stack', change: change === 'unchanged' ? 'Unchanged' : changeLabels[change] }
     for (const facet of searchFacets) {

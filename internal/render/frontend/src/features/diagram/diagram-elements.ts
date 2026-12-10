@@ -2,11 +2,11 @@ import { MarkerType, Position } from '@xyflow/react'
 import type { Edge, EdgeMarker, EdgeMouseHandler, Node, ReactFlowInstance } from '@xyflow/react'
 import { clsx } from 'clsx'
 import type { CSSProperties, KeyboardEvent, MouseEvent, RefObject } from 'react'
-import type { GraphEdge, ProjectedItem, ResourcesById, ServiceIcons } from '../../lib/graph.types'
+import type { ChangeRule, GraphEdge, ProjectedItem, ResourcesById, ServiceIcons } from '../../lib/graph.types'
 import type { WorkflowCostShare } from '../costs/workflow-table'
 import type { Point, Route, Scene, Size } from './layout/layout-model'
 import { flowDescriptions } from '../../lib/graph-projection.ts'
-import { countLabel, relationNames } from '../../lib/graph-view'
+import { changeRuleBorder, countLabel, relationNames } from '../../lib/graph-view'
 import { activationProps } from './activation-props'
 import { pipeAppearance, pipePaint } from './connection-paint'
 import type { FlowPaintLayer } from './flow-path'
@@ -40,6 +40,7 @@ const styles = {
 export type DiagramItemData = {
   workflowUsage?: string[]
   workflowHeat?: WorkflowCostShare
+  ruleBorder?: string
   item: ProjectedItem
   depth: number
   bounds: Size
@@ -86,6 +87,7 @@ export type DiagramElementsOptions = {
   moveCard: MoveCard
   byId: ResourcesById
   icons: ServiceIcons
+  changeRules?: ReadonlyMap<string, ChangeRule>
   selection?: {
     edges: readonly GraphEdge[]
     focusId?: string
@@ -111,6 +113,7 @@ export const buildDiagramElements = ({
   moveCard,
   byId,
   icons,
+  changeRules,
   selection,
   onlyConnections,
   workflowPath,
@@ -253,6 +256,7 @@ export const buildDiagramElements = ({
         item,
         workflowUsage: workflowUsage?.get(id),
         workflowHeat: workflowHeat?.get(id),
+        ruleBorder: item.group ? undefined : changeRuleBorder(item.node, changeRules),
         retiring,
         visual: { opacity: fading, clipPath },
         drag: !retiring && !item.expanded && parentId ? { moveCard, flow } : undefined,

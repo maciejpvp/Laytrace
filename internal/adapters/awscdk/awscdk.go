@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"laytrace/internal/adapter"
+	"laytrace/internal/changerules"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
@@ -45,8 +46,9 @@ var (
 )
 
 type Adapter struct {
-	directory  string
-	diffMethod string
+	directory   string
+	diffMethod  string
+	changeRules *changerules.Rules
 }
 
 // ReadInputs builds a graph from one or more JSON templates emitted by cdk synth.
@@ -56,7 +58,7 @@ func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error),
 		stack, path := splitInput(input)
 		sources = append(sources, source{stack: stack, path: path})
 	}
-	return readSources(sources, open, inventory)
+	return readSources(sources, open, inventory, nil)
 }
 
 type source struct {
@@ -68,7 +70,7 @@ type source struct {
 	region    string
 }
 
-func readSources(sources []source, open func(string) (io.Reader, error), inventory *cost.Inventory) (graph.Graph, error) {
+func readSources(sources []source, open func(string) (io.Reader, error), inventory *cost.Inventory, templates map[string]template) (graph.Graph, error) {
 	if len(sources) == 0 {
 		return graph.Graph{}, errors.New("at least one CDK template is required")
 	}
@@ -87,6 +89,9 @@ func readSources(sources []source, open func(string) (io.Reader, error), invento
 		doc, err := readTemplate(reader)
 		if err != nil {
 			return graph.Graph{}, err
+		}
+		if templates != nil {
+			templates[stack] = doc
 		}
 		doc.addTo(&g, stack)
 		if inventory != nil {

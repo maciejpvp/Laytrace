@@ -36,7 +36,6 @@
   --card-create: #5ed18b;
   --card-delete: #ef7777;
   --card-update: #eab85b;
-  --card-replace: #d597f2;
   --dependent: #67e8f9;
   --pipe-shadow: #070c10;
   --pipe-event: #52cbb5;
@@ -81,7 +80,6 @@
   --card-create: #187a43;
   --card-delete: #b4232d;
   --card-update: #986000;
-  --card-replace: #8640ad;
   --dependent: #086781;
   --pipe-shadow: #3341553d;
   --pipe-event: #087f72;
@@ -250,7 +248,8 @@
 .change-create { color: var(--card-create); }
 .change-update { color: var(--card-update); }
 .change-delete { color: var(--card-delete); }
-.change-replace { color: var(--card-replace); }
+.change-replace, .change-may-replace { color: var(--card-delete); }
+.change-retained { color: var(--color-muted-foreground); }
 
 @media (max-width: 980px) {
   .connection-legend-content {

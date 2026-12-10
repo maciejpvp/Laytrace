@@ -132,6 +132,39 @@ test('recognizes Terraform project files and builds optional AWS cost arguments'
   ]);
 });
 
+test('passes the chosen rules file for every preview provider', async t => {
+  const root = await fs.realpath(await workspace(t));
+  const terraform = path.join(root, 'terraform');
+  const cdk = { provider: 'aws-cdk', directory: root, included: true };
+  await fs.mkdir(terraform);
+  await fs.writeFile(path.join(terraform, 'main.tf'), '');
+  await fs.writeFile(path.join(root, 'cdk.json'), '{}');
+  await fs.writeFile(path.join(root, 'Pulumi.yaml'), 'name: sample');
+  const rules = path.join(root, 'review rules #1.json');
+  await fs.writeFile(rules, '{invalid JSON');
+
+  assert.deepEqual((await previewInvocation(terraform, 'terraform', true, true, [], rules)).args, [
+    'preview', '--provider=terraform', '--no-open', '--costs', '--change-rules', rules,
+  ]);
+  const target = { provider: 'terraform', directory: terraform, included: true };
+  assert.deepEqual((await previewInvocation(root, '', false, true, [cdk, target], rules)).args, [
+    'preview', '--no-open', '--target', `aws-cdk=${root}`, '--target', `terraform=${terraform}`, '--change-rules', rules,
+  ]);
+  assert.deepEqual((await previewInvocation(root, 'terraform', false, true, [cdk, { ...target, included: false }], rules)).args, [
+    'preview', '--no-open', '--target', `aws-cdk=${root}`, '--change-rules', rules,
+  ]);
+  assert.deepEqual((await previewInvocation(root, 'aws-cdk', false, true, [], rules)).args, [
+    'preview', '--provider=aws-cdk', '--no-open', '--change-rules', rules,
+  ]);
+  assert.deepEqual((await previewInvocation(root, 'pulumi', false, true, [], rules)).args, [
+    'preview', '--provider=pulumi', '--no-open', '--change-rules', rules,
+  ]);
+  const pulumi = { provider: 'pulumi', directory: root, stack: 'example/sample/dev', included: true };
+  assert.deepEqual((await previewInvocation(root, '', false, true, [pulumi], rules)).args, [
+    'preview', '--no-open', '--project', `example/sample/dev=${root}`, '--change-rules', rules,
+  ]);
+});
+
 test('scans a root project alongside nested projects and previews only the checked targets', async t => {
   const root = await fs.realpath(await workspace(t));
   const base = path.join(root, 'infra', 'base');

@@ -31,6 +31,21 @@ func (s Sidecars) outputs() [2]jsonOutput {
 	return [2]jsonOutput{{s.Graph, outputJSON}, {s.Cost, outputCostJSON}}
 }
 
+func openReportInput(path, label string, outputs ...string) (io.ReadCloser, error) {
+	file, info, err := fileio.OpenRegular(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open %s file", label)
+	}
+	for _, output := range outputs {
+		outputInfo, _ := fileio.StatRegular(output)
+		if fileio.SameFile(info, outputInfo) {
+			file.Close()
+			return nil, fmt.Errorf("%s and output must be different files", label)
+		}
+	}
+	return file, nil
+}
+
 func inspectOutput(path string) (os.FileInfo, error) {
 	info, err := fileio.StatRegular(path)
 	if errors.Is(err, os.ErrNotExist) {

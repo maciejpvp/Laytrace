@@ -3,7 +3,7 @@ const path = require('node:path');
 const vscode = require('vscode');
 const {
   bundledCLI, containsFolder, costPrompt, defaultProject, previewInvocation, projectBlocker, providersAt,
-  pulumiStacks, runPreview, scanProjects, supportsCosts,
+  pulumiStacks, runPreview, scanProjects, supportsChangeRules, supportsCosts,
 } = require('./project');
 const { reportHTML } = require('./report');
 
@@ -27,6 +27,7 @@ function activate(context) {
   const state = {
     folder: '', detected: [], provider: '', costs: false, busy: false, message: '', report: '', showOutput: false,
     feedbackSection: 'output', sampleError: '', failedStep: '', scanning: false, scanComplete: false, targets: [],
+    changeRulesPath: '',
   };
   const local = () => !vscode.env.remoteName;
   const trusted = () => local() && vscode.workspace.isTrusted;
@@ -37,7 +38,10 @@ function activate(context) {
     return { ...workspace, blocker: projectBlocker({ ...state, ...workspace, folder }) };
   };
   const costAvailable = () => (!state.scanComplete && supportsCosts(state.provider)) || state.targets.some(target => target.included);
-  const publish = () => panel?.webview.postMessage({ ...state, ...projectStatus(), supportsCosts: costAvailable() });
+  const rulesAvailable = () => supportsChangeRules(state.scanComplete ? '' : state.provider, state.targets);
+  const publish = () => panel?.webview.postMessage({
+    ...state, ...projectStatus(), supportsCosts: costAvailable(), supportsChangeRules: rulesAvailable(),
+  });
 
   function showError(error, prefix = '', section = 'output') {
     state.message = prefix + error.message;
@@ -53,6 +57,7 @@ function activate(context) {
     Object.assign(state, {
       folder, detected, provider: detected.length === 1 ? detected[0] : '',
       targets: [], scanComplete: false, message: '', report: sameFolder ? state.report : '', showOutput: false,
+      changeRulesPath: sameFolder ? state.changeRulesPath : '',
     });
   }
 
@@ -183,7 +188,7 @@ function activate(context) {
     publish();
     try {
       const cwd = await workspaceProject(vscode.Uri.file(state.folder));
-      const { args, report } = await previewInvocation(cwd, state.provider, state.costs, trusted(), state.targets);
+      const { args, report } = await previewInvocation(cwd, state.provider, state.costs, trusted(), state.targets, state.changeRulesPath);
       output.appendLine(`\nGenerating infrastructure report in ${cwd}`);
       await runPreview(bundledCLI(context.extensionPath), args, cwd, output, step => {
         currentStep = step;
@@ -268,6 +273,22 @@ function activate(context) {
             Object.assign(state, { costs: message.value === true, message: '', showOutput: false });
           }
           break;
+        case 'chooseChangeRules': {
+          if (projectStatus().blocker || !rulesAvailable()) break;
+          const folder = state.folder;
+          const [file] = await vscode.window.showOpenDialog({
+            canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+            filters: { JSON: ['json'] }, openLabel: 'Select Change Rules',
+            defaultUri: vscode.Uri.file(state.changeRulesPath ? path.dirname(state.changeRulesPath) : state.folder),
+          }) ?? [];
+          if (!file || state.folder !== folder || projectStatus().blocker || !rulesAvailable()) break;
+          if (file.scheme !== 'file') throw new Error('Choose a local JSON rules file.');
+          Object.assign(state, { changeRulesPath: file.fsPath, message: '', showOutput: false });
+          break;
+        }
+        case 'clearChangeRules':
+          Object.assign(state, { changeRulesPath: '', message: '', showOutput: false });
+          break;
         case 'copy':
           if (!state.scanComplete && state.costs && state.folder && supportsCosts(state.provider)) {
             await vscode.env.clipboard.writeText(costPrompt(state.folder, state.provider, context.extensionPath));
@@ -292,7 +313,7 @@ function activate(context) {
       }
     } catch (error) {
       const section = ['choose', 'openFolder', 'manageTrust', 'scan', 'addStacks'].includes(message?.type) ? 'project'
-        : message?.type === 'copy' ? 'options' : 'output';
+        : ['copy', 'chooseChangeRules'].includes(message?.type) ? 'options' : 'output';
       showError(error, '', section);
     } finally {
       handling = false;

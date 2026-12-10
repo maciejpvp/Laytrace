@@ -17,14 +17,20 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # Compare the packaged executable with the original release archive.
-unzip -q "$assets/$name" -d "$work/vsix"
+if [[ $os == windows ]]; then
+  windows_tar="${SYSTEMROOT:-${SystemRoot:?}}/System32/tar.exe"
+  mkdir -p "$work/vsix"
+  "$windows_tar" -xf "$assets/$name" -C "$work/vsix"
+else
+  unzip -q "$assets/$name" -d "$work/vsix"
+fi
 if grep -Fq 'TargetPlatform=' "$work/vsix/extension.vsixmanifest"; then
   echo "Expected a universal VS Code package" >&2
   exit 1
 fi
 grep -Fq '<Icon>extension/media/icon.png</Icon>' "$work/vsix/extension.vsixmanifest"
 if [[ $os == windows ]]; then
-  unzip -p "$assets/laytrace_${version}_${os}_$arch.zip" "$binary" > "$work/original"
+  "$windows_tar" -xOf "$assets/laytrace_${version}_${os}_$arch.zip" "$binary" > "$work/original"
 else
   tar -xOf "$assets/laytrace_${version}_${os}_$arch.tar.gz" "$binary" > "$work/original"
 fi

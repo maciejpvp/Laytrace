@@ -3,8 +3,8 @@ import type { MouseEventHandler, ReactNode } from 'react'
 import { DetailSection, DetailSections, Metadata, type MetadataRow } from '../../components/detail-sections'
 import { ServiceIcon } from '../../components/service-icon'
 import { flowDescriptions, serviceFor } from '../../lib/graph-projection'
-import { changeIndicators, changeLabels, changeSummary, countLabel, relationNames, replacementOrderLabels, serviceIconSrc, shortResourceType, topologyNames } from '../../lib/graph-view'
-import type { EdgeKind, Evidence as EdgeEvidence, GraphEdge, HierarchyItem, ResourcesById, Service, ServiceIcons } from '../../lib/graph.types'
+import { changeIndicators, changeLabels, changeSummary, countLabel, displayChange, relationNames, replacementOrderLabels, serviceIconSrc, shortResourceType, topologyNames } from '../../lib/graph-view'
+import type { ChangeRule, EdgeKind, Evidence as EdgeEvidence, GraphEdge, HierarchyItem, ResourcesById, Service, ServiceIcons } from '../../lib/graph.types'
 import { Box } from '../../ui/box'
 import { Button } from '../../ui/button'
 import { Icon } from '../../ui/icon'
@@ -48,18 +48,28 @@ const styles = {
 
 type ResourceDisplay = { byId: ResourcesById; icons: ServiceIcons }
 
-export function ResourceDetails({ item, links, byId, icons, onResource, onEdges }: ResourceDisplay & {
+export function ResourceDetails({ item, links, byId, icons, onResource, onEdges, changeRules }: ResourceDisplay & {
   item: HierarchyItem
   links: GraphEdge[]
   onResource: OpenResource
   onEdges: OpenRelation
+  changeRules?: ReadonlyMap<string, ChangeRule>
 }) {
   const { node } = item
   const { replacementOrder, replacementPaths, replacementReason } = node ?? {}
+  const ruleValues = node?.changeRuleValues
+  const matches = (node?.changeRuleMatches ?? []).flatMap((id) => {
+    const rule = changeRules?.get(id)
+    return rule ? [{ ...rule, values: ruleValues && Object.hasOwn(ruleValues, id) ? ruleValues[id] : undefined }] : []
+  })
+  const unavailable = (node?.changeRuleUnavailable ?? []).flatMap((id) => {
+    const rule = changeRules?.get(id)
+    return rule ? [rule] : []
+  })
   const relations = groupRelations(links)
   const rows: MetadataRow[] = [
     ['Stack', item.stack || '—'],
-    ['Change', changeSummary(item, byId), undefined, node?.change && `change-${node.change}`],
+    ['Change', changeSummary(item, byId), undefined, node?.change && `change-${displayChange(node)}`],
   ]
   if (!node) rows.unshift(['Type', item.service?.name || 'Resource group'])
   if (replacementOrder) rows.push(['Replacement order', replacementOrderLabels[replacementOrder]])
@@ -70,6 +80,40 @@ export function ResourceDetails({ item, links, byId, icons, onResource, onEdges 
   return (
     <>
       <InspectorMetadata rows={rows} />
+      {!!matches.length && (
+        <Box className="mb-2 border-b pb-2">
+          <Text as="h3" className="mb-1 text-xs font-semibold">Matched change rules</Text>
+          <List className="space-y-1">
+            {matches.map(({ id, message, path, values }) => (
+              <ListItem key={id}>
+                <Text as="p" className="text-xs">{message}</Text>
+                <code className="wrap-anywhere text-xs text-muted-foreground">{path.map((key) => JSON.stringify(key)).join(' → ')}</code>
+                {values && (
+                  <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
+                    <dt className="text-muted-foreground">Before</dt>
+                    <dd className="wrap-anywhere"><code>{values.before ?? 'Not set'}</code></dd>
+                    <dt className="text-muted-foreground">After</dt>
+                    <dd className="wrap-anywhere"><code>{values.after ?? 'Not set'}</code></dd>
+                  </dl>
+                )}
+              </ListItem>
+            ))}
+          </List>
+        </Box>
+      )}
+      {!!unavailable.length && (
+        <Box className="mb-2 border-b pb-2">
+          <Text as="h3" className="mb-1 text-xs font-semibold">Could not evaluate</Text>
+          <List className="space-y-1">
+            {unavailable.map(({ id, message, path }) => (
+              <ListItem key={id}>
+                <Text as="p" className="text-xs">{message}</Text>
+                <code className="wrap-anywhere text-xs text-muted-foreground">{path.map((key) => JSON.stringify(key)).join(' → ')}</code>
+              </ListItem>
+            ))}
+          </List>
+        </Box>
+      )}
       {replacementOrder === 'delete-before-create' && (
         <Text as="p" className={styles.note}>The resource may be unavailable between deletion and creation.</Text>
       )}
@@ -89,11 +133,12 @@ export function ResourceDetails({ item, links, byId, icons, onResource, onEdges 
             <Box>
               {[...item.members].sort().map((id) => {
                 const resource = byId.get(id)!
-                const change = changeIndicators[resource.change ?? 'unchanged']
+                const status = displayChange(resource)
+                const change = changeIndicators[status]
                 return <DetailRow key={id} onClick={(event) => onResource(id, event.currentTarget)} title={`${resource.name} · ${resource.type}`}>
                   <Text className={styles.memberRow}>
                     <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-                    <Text className={`text-center change-${resource.change ?? 'unchanged'}`} title={change.name}>
+                    <Text className={`text-center change-${status}`} title={change.name}>
                       <span aria-hidden="true">{change.symbol}</span>
                       <span className="sr-only">{change.name}</span>
                     </Text>
@@ -364,8 +409,8 @@ const endpointRows = ({ from, to }: GraphEdge, byId: ResourcesById, icons: Servi
     ['Target', to],
   ].map(([label, id]) => {
     const resource = byId.get(id)!
-    const { name, stack, type, change } = resource
-    return [label, `${name} · ${stack || 'No stack'} · ${type} · ${changeLabels[change ?? 'unchanged']}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
+    const { name, stack, type } = resource
+    return [label, `${name} · ${stack || 'No stack'} · ${type} · ${changeLabels[displayChange(resource)]}`, inspectorServiceIconSrc(serviceFor(resource), icons)]
   })
 
 const groupEvidence = (evidence: EdgeEvidence[], byId: ResourcesById) => {
