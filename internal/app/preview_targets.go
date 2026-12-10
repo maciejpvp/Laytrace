@@ -17,15 +17,6 @@ type previewJob struct {
 }
 
 func (a *App) preparePreviews(options ReportOptions, rules *changerules.Rules) ([]previewJob, error) {
-	if rules != nil {
-		hasTerraform := options.Provider == "terraform"
-		for _, target := range options.Targets {
-			hasTerraform = hasTerraform || target.Provider == "terraform"
-		}
-		if !hasTerraform {
-			return nil, errors.New("--change-rules requires a Terraform preview")
-		}
-	}
 	if method := options.CDKDiffMethod; method != "" {
 		if method != "template" && method != "change-set" {
 			return nil, errors.New("--cdk-diff-method requires template or change-set")
@@ -48,7 +39,7 @@ func (a *App) preparePreviews(options ReportOptions, rules *changerules.Rules) (
 			return fmt.Errorf("provider %q does not support preview", providerName)
 		}
 		source := provider.Adapter
-		if rules != nil && providerName == "terraform" {
+		if rules != nil {
 			source, err = source.WithChangeRules(rules)
 			if err != nil {
 				return err

@@ -40,7 +40,7 @@ func (a Adapter) prepareChangeSet(ctx context.Context, assemblyDir string) error
 
 func checkDeployedStacks(ctx context.Context, sources []source, run runAWS) error {
 	for _, src := range sources {
-		if len(src.account) != 12 || strings.Trim(src.account, "0123456789") != "" || !cost.ValidRegion(src.region) {
+		if !concreteEnvironment(src.account, src.region) {
 			return errors.New("change-set previews require every CDK stack to have a concrete AWS account and region")
 		}
 		output, _, err := run(ctx, regionArgs(src.region, "cloudformation", "describe-stacks", "--stack-name", src.stackName)...)
@@ -69,4 +69,8 @@ func checkDeployedStacks(ctx context.Context, sources []source, run runAWS) erro
 		}
 	}
 	return nil
+}
+
+func concreteEnvironment(account, region string) bool {
+	return len(account) == 12 && strings.Trim(account, "0123456789") == "" && cost.ValidRegion(region)
 }

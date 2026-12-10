@@ -52,6 +52,9 @@ type runAWS func(ctx context.Context, args ...string) ([]byte, []byte, error)
 func (a Adapter) awsCommand(ctx context.Context, args ...string) ([]byte, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	if profile := os.Getenv("CDK_PROFILE"); a.changeRules != nil && profile != "" {
+		args = append(args, "--profile", profile)
+	}
 	cmd := adapter.CommandContext(ctx, "aws", append(args, "--output", "json", "--no-cli-pager", "--no-cli-auto-prompt")...)
 	cmd.Dir = a.directory
 	var stderr bytes.Buffer
@@ -60,8 +63,8 @@ func (a Adapter) awsCommand(ctx context.Context, args ...string) ([]byte, []byte
 	return stdout, stderr.Bytes(), err
 }
 
-func collectDeployedCosts(ctx context.Context, sources []source, inventory *cost.Inventory, run runAWS) {
-	inventory.Compare = true
+// A missing stack is reported as an empty template with no issue.
+func readDeployedTemplates(ctx context.Context, sources []source, verifyEnvironment bool, run runAWS, visit func(source, template, string)) {
 	slices.SortFunc(sources, func(a, b source) int { return strings.Compare(a.stack, b.stack) })
 	var caller struct{ Account string }
 	accountChecked := false
@@ -69,6 +72,10 @@ func collectDeployedCosts(ctx context.Context, sources []source, inventory *cost
 	for _, src := range sources {
 		if ctx.Err() != nil {
 			return
+		}
+		if verifyEnvironment && !concreteEnvironment(src.account, src.region) {
+			visit(src, template{}, "Cannot verify the deployed CDK stack account and region.")
+			continue
 		}
 		region := deployedRegion(src.region)
 		if src.account != "" && src.account != "unknown-account" {
@@ -82,27 +89,35 @@ func collectDeployedCosts(ctx context.Context, sources []source, inventory *cost
 				accountChecked = true
 			}
 			if caller.Account != src.account {
-				inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: %s", src.stack, identityIssue))
+				visit(src, template{}, identityIssue)
 				continue
 			}
 		}
 		body, diagnostics, err := run(ctx, regionArgs(region,
 			"cloudformation", "get-template", "--stack-name", src.stackName, "--template-stage", "Original")...)
 		if err != nil {
-			if templateMissing(diagnostics, src.stackName) {
-				continue
+			var issue string
+			if !templateMissing(diagnostics, src.stackName) {
+				issue = deployedCostIssue(err, diagnostics, "Unable to read the deployed CloudFormation template.")
 			}
-			issue := deployedCostIssue(err, diagnostics, "Unable to read the deployed CloudFormation template.")
-			inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: %s", src.stack, issue))
+			visit(src, template{}, issue)
 			continue
 		}
 		doc, err := deployedTemplate(body)
 		if err != nil {
-			inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: expected a deployed CloudFormation JSON template.", src.stack))
+			visit(src, template{}, "Expected a deployed CloudFormation JSON template.")
 			continue
 		}
-		inventory.Before = append(inventory.Before, doc.costResources(src.stack, region)...)
+		visit(src, doc, "")
 	}
+}
+
+func addDeployedCosts(inventory *cost.Inventory, src source, doc template, issue string) {
+	if issue != "" {
+		inventory.BeforeIssues = append(inventory.BeforeIssues, fmt.Sprintf("Before unavailable for %s: %s", src.stack, issue))
+		return
+	}
+	inventory.Before = append(inventory.Before, doc.costResources(src.stack, deployedRegion(src.region))...)
 }
 
 func deployedCostIssue(err error, diagnostics []byte, fallback string) string {

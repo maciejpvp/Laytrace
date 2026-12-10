@@ -39,6 +39,64 @@ The summary includes counts by change status. `unclassified` means the resource 
 
 A single match includes direct relationships, their direction, and evidence. Use `--id` for a specific match, then follow the relevant `from` or `to` IDs to inspect the next hop. Set `--relation-offset` to the result's `nextRelationOffset` to read more edges for that resource. Check `coverage` and `omittedRelations` before drawing conclusions. CDK preview relationships describe the target template and cover only the after state.
 
+### Write change rules for the user
+
+Use `--change-rules` when the user wants a preview to highlight changes to specific resource fields. A rule flags a transition in the plan. A resource that already has the target value and keeps it produces no match.
+
+1. **Identify the affected resources.** Use the intended project and stack or workspace. Copy the exact, case-sensitive resource type from the source artifact or the graph's `nodes[].type`. A rule applies to every changed resource of that type in the selected preview. If the user names one bucket, call out that type-wide scope before presenting the rule. To cover different types or providers, give each rule its own ID.
+2. **Verify the field path.** Inspect the provider data or the project's IaC for the actual keys and value types. For Terraform, find the resource in `resource_changes` and inspect `change.before` and `change.after`. For Pulumi, look at `oldState.inputs` and `newState.inputs` in the preview steps. For AWS CDK, use the logical resource's CloudFormation `Properties`. Paths start inside those objects. Write one string per key and keep dots inside a key literal. For example, `["tags", "ops.backup"]` selects one tag. Array indices, wildcards, and dotted path strings are unsupported. CDK's `Tags` list is addressed by tag key.
+3. **Choose the condition the user described.** Use `"changed": true` for any addition, removal, or change at the path. Use `"becomes": VALUE` for a transition to a specific string, number, boolean, or explicit `null`. Write one rule per target value and preserve the JSON type. For example, use `7` for numeric retention days. An absent key and an explicit `null` are distinct. Rules also evaluate planned creates and deletes where the provider supplies the required state.
+4. **Save a usable rules file.** Write a single JSON array, up to 1 MiB, with `id`, `message`, `resourceType`, `path`, and exactly one condition per object. Laytrace rejects unknown fields. Use short, stable IDs and messages that tell the user what happened. When editing a file, keep unrelated rules and their order. Optional `color` accepts `#RGB` or `#RRGGBB`. The first matching rule with a color wins. Leave `showValues` off by default. If requested, it writes available scalar values into the HTML and graph JSON. In CDK it works only for literal tag values.
+
+#### Example rules file
+
+For “flag buckets whose `Backup` tag changes to `full`,” use the entry for each provider in the user's preview. Replace example types and paths with the actual ones. For instance, a Pulumi project may use `aws:s3/bucket:Bucket` in place of `aws:s3/bucketV2:BucketV2`.
+
+```json
+[
+  {
+    "id": "terraform-s3-full-backup",
+    "message": "Terraform bucket enabled full backup",
+    "resourceType": "aws_s3_bucket",
+    "path": ["tags", "Backup"],
+    "becomes": "full"
+  },
+  {
+    "id": "pulumi-s3-full-backup",
+    "message": "Pulumi bucket enabled full backup",
+    "resourceType": "aws:s3/bucketV2:BucketV2",
+    "path": ["tags", "Backup"],
+    "becomes": "full"
+  },
+  {
+    "id": "cdk-s3-full-backup",
+    "message": "CDK bucket enabled full backup",
+    "resourceType": "AWS::S3::Bucket",
+    "path": ["Tags", "Backup"],
+    "becomes": "full"
+  }
+]
+```
+
+#### Verify the rules and report the result
+
+Run a preview for the intended target with fresh output paths. The following example assumes `rules.json` is in the current Terraform project. Use `pulumi` or `aws-cdk` for those projects. For a saved Terraform plan, `render --provider terraform --input plan.json` also accepts `--change-rules`.
+
+```sh
+review_dir="$(mktemp -d)"
+laytrace preview --provider terraform --no-open --change-rules rules.json \
+  --output "$review_dir/report.html" --graph-output "$review_dir/graph.json" &&
+jq '{
+  coverage: .changeRules,
+  results: [.nodes[] | select(.changeRuleMatches or .changeRuleUnavailable)
+    | {name, stack, type, changeRuleMatches, changeRuleUnavailable}]
+}' "$review_dir/graph.json"
+```
+
+Check `changeRuleMatches` for verified hits and `changeRuleUnavailable` for cases Laytrace could not evaluate. Open **Resource changes** in the HTML to filter by rule and inspect a matching resource. If nothing matched, check that the preview contains changed resources of the exact type and that the path and target value agree with the provider data. Unknown values, masked secrets, unresolved CloudFormation references, and unreadable deployed templates can leave part of the preview unevaluated. Keep raw provider artifacts private because they can contain sensitive data.
+
+Link the finished rules file and, if generated, the HTML report. Tell the user what will trigger each rule and whether the preview verified a match. If preview access is unavailable, state which types or paths were inferred from project code and which results still need verification.
+
 ### Estimate costs when requested
 
 Use `--costs` with `preview` or `render` for AWS catalog pricing. When workload depends on application behavior, use the `cost-estimate` skill if installed to produce `cost-assumptions.json`, or use assumptions supplied by the user. Cite code or measurements for usage quantities and record unknowns. Pass the file to Laytrace so it can resolve resources and prices.
