@@ -148,12 +148,17 @@ func readChangeReport(t *testing.T, path string) []byte {
 
 func readChangeRulesGraph(t *testing.T) graph.Graph {
 	t.Helper()
-	data := readChangeReport(t, "graph.json")
+	return readChangeRulesGraphAt(t, "report.html", "graph.json")
+}
+
+func readChangeRulesGraphAt(t *testing.T, html, path string) graph.Graph {
+	t.Helper()
+	data := readChangeReport(t, path)
 	sidecar, err := graph.ReadJSON(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, tail, ok := bytes.Cut(readChangeReport(t, "report.html"), []byte(`<script id="laytrace-data" type="application/json">`))
+	_, tail, ok := bytes.Cut(readChangeReport(t, html), []byte(`<script id="laytrace-data" type="application/json">`))
 	if !ok {
 		t.Fatal("missing embedded graph")
 	}

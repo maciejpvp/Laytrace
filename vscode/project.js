@@ -17,8 +17,8 @@ const providers = new Map([
 
 const supportsCosts = provider => providers.has(provider);
 const supportsChangeRules = (provider, targets) => targets.some(target => target.included)
-  ? targets.some(target => target.included && target.provider === 'terraform')
-  : provider === 'terraform';
+  ? targets.some(target => target.included && providers.has(target.provider))
+  : providers.has(provider);
 
 async function fileInfo(file, inspect = fs.stat) {
   try {

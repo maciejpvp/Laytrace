@@ -16,9 +16,9 @@ func TestCollectDeployedCosts(t *testing.T) {
 		{stack: "locked", stackName: "Locked", region: "us-east-1", account: "123456789012"},
 		{stack: "other", stackName: "Other", region: "us-east-1", account: "000000000000"},
 	}
-	var inventory cost.Inventory
+	inventory := cost.Inventory{Compare: true}
 	identityChecks := 0
-	collectDeployedCosts(t.Context(), stacks, &inventory, func(_ context.Context, args ...string) ([]byte, []byte, error) {
+	readDeployedTemplates(t.Context(), stacks, false, func(_ context.Context, args ...string) ([]byte, []byte, error) {
 		if args[0] == "sts" {
 			identityChecks++
 			return []byte(`{"Account":"123456789012"}`), nil, nil
@@ -38,6 +38,8 @@ func TestCollectDeployedCosts(t *testing.T) {
 			t.Errorf("unexpected stack lookup %v", args)
 			return nil, nil, errors.New("unexpected lookup")
 		}
+	}, func(src source, doc template, issue string) {
+		addDeployedCosts(&inventory, src, doc, issue)
 	})
 	if identityChecks != 1 || !inventory.Compare || len(inventory.BeforeIssues) != 2 || len(inventory.Before) != 1 {
 		t.Fatalf("unexpected deployed comparison: %+v", inventory)

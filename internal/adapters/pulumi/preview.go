@@ -99,9 +99,16 @@ func (a Adapter) Preview(ctx context.Context, advance func(), inventory *cost.In
 		sources = append(sources, Source{Reader: result, Stack: project.Stack})
 	}
 	adapter.Advance(advance)
-	g, err := readSources(inventory, sources...)
+	g, err := a.readSources(inventory, sources...)
 	if err != nil {
 		return graph.Graph{}, fmt.Errorf("cannot read Pulumi preview result: %w", err)
+	}
+	if g.ChangeRules != nil {
+		for _, project := range projects {
+			if project.Stack != "" {
+				g.ChangeRules.Evaluated = append(g.ChangeRules.Evaluated, project.Stack)
+			}
+		}
 	}
 	return g, nil
 }

@@ -4,12 +4,19 @@ import (
 	"io"
 
 	"laytrace/internal/adapter"
+	"laytrace/internal/changerules"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
 
 type Adapter struct {
-	projects []adapter.PreviewProject
+	projects    []adapter.PreviewProject
+	changeRules *changerules.Rules
+}
+
+func (a Adapter) WithChangeRules(rules *changerules.Rules) adapter.Provider {
+	a.changeRules = rules
+	return a
 }
 
 // ReadInputs builds a graph from exported stacks or preview files.
@@ -23,7 +30,7 @@ func (Adapter) ReadInputs(inputs []string, open func(string) (io.Reader, error),
 		}
 		sources = append(sources, Source{Reader: reader, Stack: stack})
 	}
-	return readSources(inventory, sources...)
+	return (Adapter{}).readSources(inventory, sources...)
 }
 
 func splitInput(input string) (stack, path string) {

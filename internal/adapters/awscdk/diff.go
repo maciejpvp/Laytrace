@@ -12,17 +12,17 @@ import (
 var (
 	errDiffFormat = errors.New("unexpected or incomplete CDK diff output")
 	diffColor     = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-	diffEnv       = regexp.MustCompile(` \(aws://[^()[:space:]]+\)$`)
+	diffEnv       = regexp.MustCompile(` \(aws://([^/()[:space:]]+)/([^/()[:space:]]+)\)$`)
 )
 
 // shortcut: CDK diff emits terminal text, switch to structured output when supported by the CDK CLI versions we use.
-func applyDiff(g *graph.Graph, sources []source, output string) error {
-	stackNames := make(map[string]string, len(sources))
-	for _, src := range sources {
+func applyDiff(g *graph.Graph, sources []source, output string, retained map[string]bool) error {
+	stackNames := make(map[string]int, len(sources))
+	for i, src := range sources {
 		if _, exists := stackNames[src.diffName]; exists {
 			return errDiffFormat
 		}
-		stackNames[src.diffName] = src.stack
+		stackNames[src.diffName] = i
 	}
 
 	type resourceKey struct{ stack, id string }
@@ -39,7 +39,18 @@ func applyDiff(g *graph.Graph, sources []source, output string) error {
 	for line := range strings.SplitSeq(diffColor.ReplaceAllString(output, ""), "\n") {
 		line = strings.TrimRight(line, "\r\t ")
 		if name, ok := strings.CutPrefix(line, "Stack "); ok {
-			stack = stackNames[diffEnv.ReplaceAllString(name, "")]
+			env := diffEnv.FindStringSubmatch(name)
+			if env != nil {
+				name = strings.TrimSuffix(name, env[0])
+			}
+			stack = ""
+			if index, exists := stackNames[name]; exists {
+				src := &sources[index]
+				stack = src.stack
+				if env != nil && concreteEnvironment(env[1], env[2]) {
+					src.account, src.region = env[1], env[2]
+				}
+			}
 			if compared[stack] {
 				return errDiffFormat
 			}
@@ -76,6 +87,9 @@ func applyDiff(g *graph.Graph, sources []source, output string) error {
 			}
 			node := resourceNode(stack, id, kind)
 			node.Change = change
+			if retained != nil && strings.HasSuffix(line, " orphan") {
+				retained[node.ID] = true
+			}
 			nodes[key] = len(g.Nodes)
 			g.Nodes = append(g.Nodes, node)
 		} else {

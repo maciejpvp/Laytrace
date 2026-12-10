@@ -12,7 +12,7 @@ import (
 const graphUsage = " --provider NAME --input [NAME=]FILE [--input ...] --output FILE"
 const sidecarUsage = " [--graph-output FILE.json] [--cost-output FILE.json]"
 const changeRulesUsage = " [--change-rules FILE]"
-const changeRulesHelp = "JSON rules for highlighting Terraform field changes"
+const changeRulesHelp = "JSON rules for highlighting resource field changes"
 
 func sidecarFlags(flags *flag.FlagSet) *app.Sidecars {
 	sidecars := &app.Sidecars{}

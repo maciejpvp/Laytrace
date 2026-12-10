@@ -76,11 +76,12 @@ if (target === 'viewer') {
       const rulesField = panel.getByRole('textbox', { name: 'Change rules file' });
       await root.check();
       await panel.locator('#generate:enabled').waitFor();
-      assert.equal(await rulesField.isVisible(), false);
+      await rulesField.waitFor();
       await root.uncheck();
       assert.equal(await panel.getByRole('checkbox', { name: /child.*Terraform/ }).count(), 0);
       const generate = panel.getByRole('button', { name: 'Generate report' });
       await panel.locator('#generate:disabled').waitFor();
+      await rulesField.waitFor({ state: 'hidden' });
       await selected.check();
       assert.equal(await root.isChecked(), false);
       await rulesField.waitFor();

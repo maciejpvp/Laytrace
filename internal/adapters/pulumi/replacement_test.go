@@ -106,7 +106,7 @@ func TestPreviewShowsPendingDeletionAlongsideCurrentResource(t *testing.T) {
 		 "dependencies":["urn:pulumi:dev::example::pkg:index:Component::dependency"]}}
 	]}`
 	var inventory cost.Inventory
-	g, err := readSources(&inventory, Source{Reader: strings.NewReader(preview)})
+	g, err := (Adapter{}).readSources(&inventory, Source{Reader: strings.NewReader(preview)})
 	if err != nil {
 		t.Fatal(err)
 	}

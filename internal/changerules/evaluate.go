@@ -22,7 +22,7 @@ func (r *Rules) Evaluate(node *graph.Node, report *graph.ChangeRuleReport, befor
 	if len(indices) == 0 {
 		return
 	}
-	beforeSensitive := decodeValue(before.Sensitive)
+	beforeSensitive, beforeUnknown := decodeValue(before.Sensitive), decodeValue(before.Unknown)
 	afterSensitive, afterUnknown := decodeValue(after.Sensitive), decodeValue(after.Unknown)
 	for _, index := range indices {
 		entry := r.rules[index]
@@ -32,7 +32,7 @@ func (r *Rules) Evaluate(node *graph.Node, report *graph.ChangeRuleReport, befor
 			node.ChangeRuleUnavailable = append(node.ChangeRuleUnavailable, entry.ID)
 			continue
 		}
-		old, oldMasked := before.lookup(entry.Path, beforeSensitive, nil)
+		old, oldMasked := before.lookup(entry.Path, beforeSensitive, beforeUnknown)
 		next, nextMasked := after.lookup(entry.Path, afterSensitive, afterUnknown)
 		if oldMasked || nextMasked {
 			report.Rules[index].Unavailable++
@@ -45,7 +45,8 @@ func (r *Rules) Evaluate(node *graph.Node, report *graph.ChangeRuleReport, befor
 		}
 		if entry.Becomes == nil || (next != nil && reflect.DeepEqual(nextValue, entry.target)) {
 			node.ChangeRuleMatches = append(node.ChangeRuleMatches, entry.ID)
-			if entry.ShowValues && scalarOrMissing(old) && scalarOrMissing(next) {
+			if entry.ShowValues && (r.showValues == nil || r.showValues(entry.Path)) &&
+				scalarOrMissing(old) && scalarOrMissing(next) {
 				if node.ChangeRuleValues == nil {
 					node.ChangeRuleValues = make(map[string]graph.ChangeRuleValues)
 				}
@@ -83,6 +84,39 @@ func (s Snapshot) lookup(path []string, sensitive, unknown any) (json.RawMessage
 		}
 	}
 	return value, masked(sensitive) || masked(unknown) || masked(stateSensitive)
+}
+
+// UnresolvedMask marks unavailable values while keeping unrelated object keys readable.
+func UnresolvedMask(value any, unresolved func(any) bool) any {
+	if unresolved(value) {
+		return true
+	}
+	switch value := value.(type) {
+	case map[string]any:
+		if fields := UnresolvedFields(value, unresolved); len(fields) != 0 {
+			return fields
+		}
+	case []any:
+		for _, child := range value {
+			if UnresolvedMask(child, unresolved) != nil {
+				return true
+			}
+		}
+	}
+	return nil
+}
+
+func UnresolvedFields(values map[string]any, unresolved func(any) bool) map[string]any {
+	var fields map[string]any
+	for key, value := range values {
+		if mask := UnresolvedMask(value, unresolved); mask != nil {
+			if fields == nil {
+				fields = make(map[string]any)
+			}
+			fields[key] = mask
+		}
+	}
+	return fields
 }
 
 func maskKey(mask any, key string) any {

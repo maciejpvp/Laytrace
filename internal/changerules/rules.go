@@ -25,8 +25,19 @@ type rule struct {
 }
 
 type Rules struct {
-	rules  []rule
-	byType map[string][]int
+	rules      []rule
+	byType     map[string][]int
+	showValues func([]string) bool
+}
+
+// WithValueFilter restricts which fields can be included in the report.
+func (r Rules) WithValueFilter(allow func([]string) bool) *Rules {
+	r.showValues = allow
+	return &r
+}
+
+func (r *Rules) AppliesTo(resourceType string) bool {
+	return r != nil && len(r.byType[resourceType]) != 0
 }
 
 func Read(r io.Reader) (*Rules, error) {

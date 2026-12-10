@@ -2,6 +2,7 @@
 package pulumi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,23 +10,25 @@ import (
 	"strings"
 
 	"laytrace/internal/adapter"
+	"laytrace/internal/changerules"
 	"laytrace/internal/cost"
 	"laytrace/internal/graph"
 )
 
 // Only fields allowed to influence the public graph are decoded.
 type resource struct {
-	URN                  string                     `json:"urn"`
-	Type                 string                     `json:"type"`
-	Parent               string                     `json:"parent"`
-	Dependencies         []string                   `json:"dependencies"`
-	PropertyDependencies map[string][]string        `json:"propertyDependencies"`
-	Provider             string                     `json:"provider"`
-	ID                   string                     `json:"id"`
-	RetainOnDelete       bool                       `json:"retainOnDelete"`
-	Inputs               map[string]json.RawMessage `json:"inputs"`
-	Outputs              map[string]json.RawMessage `json:"outputs"`
-	previous             bool
+	URN                     string                     `json:"urn"`
+	Type                    string                     `json:"type"`
+	Parent                  string                     `json:"parent"`
+	Dependencies            []string                   `json:"dependencies"`
+	PropertyDependencies    map[string][]string        `json:"propertyDependencies"`
+	Provider                string                     `json:"provider"`
+	ID                      string                     `json:"id"`
+	RetainOnDelete          bool                       `json:"retainOnDelete"`
+	AdditionalSecretOutputs []string                   `json:"additionalSecretOutputs"`
+	Inputs                  map[string]json.RawMessage `json:"inputs"`
+	Outputs                 map[string]json.RawMessage `json:"outputs"`
+	previous                bool
 }
 
 const previousInstanceSuffix = " (previous instance)"
@@ -66,17 +69,19 @@ func Read(r io.Reader) (graph.Graph, error) {
 }
 
 func ReadSources(sources ...Source) (graph.Graph, error) {
-	return readSources(nil, sources...)
+	return (Adapter{}).readSources(nil, sources...)
 }
 
-func readSources(inventory *cost.Inventory, sources ...Source) (graph.Graph, error) {
+func (a Adapter) readSources(inventory *cost.Inventory, sources ...Source) (graph.Graph, error) {
 	b := graphBuilder{
-		graph:   adapter.NewGraph(),
-		nodeIDs: map[string]string{},
-		roots:   map[string]string{},
-		edges:   make(adapter.EdgeIndex),
-		multi:   len(sources) > 1,
+		graph:       adapter.NewGraph(),
+		nodeIDs:     map[string]string{},
+		roots:       map[string]string{},
+		edges:       make(adapter.EdgeIndex),
+		multi:       len(sources) > 1,
+		changeRules: a.changeRules,
 	}
+	b.graph.ChangeRules = a.changeRules.Report()
 	if len(sources) == 0 {
 		return b.graph, errors.New("at least one input is required")
 	}
@@ -117,13 +122,14 @@ type edgeKey struct {
 }
 
 type graphBuilder struct {
-	graph     graph.Graph
-	nodeIDs   map[string]string
-	roots     map[string]string
-	edges     adapter.EdgeIndex
-	resources []resourceState
-	multi     bool
-	preview   bool
+	graph       graph.Graph
+	nodeIDs     map[string]string
+	roots       map[string]string
+	edges       adapter.EdgeIndex
+	resources   []resourceState
+	multi       bool
+	preview     bool
+	changeRules *changerules.Rules
 }
 
 type document struct {
@@ -257,8 +263,12 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 			if !s.Old.RetainOnDelete && !replacements[s.oldIdentity()].logical {
 				previous := *s.Old
 				previous.previous = true
+				nodeCount := len(b.graph.Nodes)
 				if err := b.addNode(previous, graph.Delete, stack, root); err != nil {
 					return err
+				}
+				if len(b.graph.Nodes) > nodeCount {
+					b.evaluateChangeRules(&b.graph.Nodes[nodeCount], s.Old, nil)
 				}
 				b.resources = append(b.resources, resourceState{previous, "before"})
 			}
@@ -281,10 +291,15 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		if err := b.addNode(*res, change, stack, root); err != nil {
 			return err
 		}
-		if change == graph.Replace && len(b.graph.Nodes) > nodeCount {
+		if len(b.graph.Nodes) > nodeCount {
 			node := &b.graph.Nodes[nodeCount]
-			node.ReplacementOrder = replacements[s.oldIdentity()].order(i)
-			node.ReplacementPaths = s.replacementPaths()
+			if change == graph.Replace {
+				node.ReplacementOrder = replacements[s.oldIdentity()].order(i)
+				node.ReplacementPaths = s.replacementPaths()
+			}
+			if change != graph.Unchanged && s.Op != "read" && !(change == graph.Delete && res.RetainOnDelete) {
+				b.evaluateChangeRules(node, s.Old, s.New)
+			}
 		}
 		if s.Old != nil {
 			b.resources = append(b.resources, resourceState{*s.Old, "before"})
@@ -294,6 +309,46 @@ func (b *graphBuilder) readPreview(raw json.RawMessage, stack string, root *stri
 		}
 	}
 	return nil
+}
+
+func (b *graphBuilder) evaluateChangeRules(node *graph.Node, old, next *resource) {
+	if b.changeRules.AppliesTo(node.Type) {
+		b.changeRules.Evaluate(node, b.graph.ChangeRules, changeRuleSnapshot(old), changeRuleSnapshot(next))
+	}
+}
+
+func changeRuleSnapshot(state *resource) changerules.Snapshot {
+	if state == nil {
+		return changerules.Snapshot{}
+	}
+	fields := make(map[string]any)
+	for key, raw := range state.Inputs {
+		var value any
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		if decoder.Decode(&value) != nil {
+			fields[key] = true
+		} else if mask := changerules.UnresolvedMask(value, unavailableRuleValue); mask != nil {
+			fields[key] = mask
+		}
+	}
+	// A declared secret output can echo an input of the same name.
+	for _, key := range state.AdditionalSecretOutputs {
+		fields[key] = true
+	}
+	unknown, _ := json.Marshal(fields)
+	return changerules.Snapshot{Values: state.Inputs, Unknown: unknown}
+}
+
+func unavailableRuleValue(value any) bool {
+	switch value := value.(type) {
+	case string:
+		return value == "[secret]" || strings.Contains(value, unknownValue)
+	case map[string]any:
+		_, wrapped := value["4dabf18193072939515e22adb298388d"]
+		return wrapped
+	}
+	return false
 }
 
 func normalizePreviewStep(s *step) (graph.Change, error) {

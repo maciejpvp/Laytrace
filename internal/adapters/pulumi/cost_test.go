@@ -9,7 +9,7 @@ import (
 
 func TestCostInventoryKeepsDifferentPreviewStates(t *testing.T) {
 	var inventory cost.Inventory
-	_, err := readSources(&inventory, Source{Reader: strings.NewReader(`{
+	_, err := (Adapter{}).readSources(&inventory, Source{Reader: strings.NewReader(`{
 		"steps":[
 			{"op":"same","urn":"urn:pulumi:dev::p::pulumi:providers:aws::east",
 			 "oldState":{"urn":"urn:pulumi:dev::p::pulumi:providers:aws::east","type":"pulumi:providers:aws","inputs":{"region":"us-east-2"}},

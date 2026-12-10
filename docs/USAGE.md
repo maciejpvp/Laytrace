@@ -65,10 +65,12 @@ Both `preview` and `render` can produce HTML and graph JSON in one run. Add `--c
 
 Report generation, queries, and rendering use no LLM calls inside Laytrace.
 
-## Highlight changes to Terraform fields
+## Highlight changes to resource fields
 
-Pass `--change-rules rules.json` to `preview` or `render` to highlight changes to
-fields that matter to your team. Keep the rules file alongside your infrastructure code.
+Pass `--change-rules rules.json` to `preview` for Terraform, Pulumi, or AWS CDK.
+For a saved Terraform plan, pass the same flag to `render`.
+For an agent workflow covering exact types, paths, and verification, see
+[Write change rules for the user](../AGENT_GUIDE.md#write-change-rules-for-the-user).
 
 ```json
 [
@@ -97,11 +99,51 @@ laytrace render --provider terraform --input plan.json --change-rules rules.json
   --output report.html --graph-output graph.json
 ```
 
-Give each rule a unique ID, an exact Terraform resource type, and an array of
+Give each rule a unique ID, an exact resource type, and an array of
 object keys. `changed: true` covers adding, removing, or changing the field.
 `becomes` matches a transition to a string, number, boolean, or explicit
 `null`. A missing field and a field set to `null` are distinct. Rules apply
-to managed resources, including planned creates and deletes.
+to managed resources, including planned creates and deletes. When Pulumi or
+AWS CDK removes a resource from management while retaining it, that removal
+does not trigger field rules.
+
+For Pulumi and AWS CDK, the following rules flag a transition to `full` for
+the `Backup` tag. Use the exact type in your preview. For example, an older
+Pulumi bucket can have type `aws:s3/bucket:Bucket`.
+
+```json
+[
+  {
+    "id": "pulumi-full-backup",
+    "message": "Full backup enabled",
+    "resourceType": "aws:s3/bucketV2:BucketV2",
+    "path": ["tags", "Backup"],
+    "becomes": "full",
+    "showValues": true
+  },
+  {
+    "id": "cdk-full-backup",
+    "message": "Full backup enabled",
+    "resourceType": "AWS::S3::Bucket",
+    "path": ["Tags", "Backup"],
+    "becomes": "full",
+    "showValues": true
+  }
+]
+```
+
+Pulumi compares resource inputs from the two preview states. AWS CDK compares
+synthesized CloudFormation properties with the deployed template. The CDK
+comparison uses the AWS CLI and `cloudformation:GetTemplate` access in the stack's
+account and region. With rules enabled, the CDK diff also uses the original
+deployed template and ignores `CDK_TEMPLATE` and `CDK_PROCESSED`. CDK rules
+address tags by key, independent of tag order.
+Use AWS CLI credentials for the account resolved by the CDK diff. Laytrace
+honors `CDK_PROFILE` when reading the deployed template and skips rule
+evaluation if it cannot verify the stack's account and region.
+CloudFormation references and values resolved at deployment are unavailable to rules.
+If the deployed template is unreadable, the preview still reports the stack and
+marks applicable rules as unavailable.
 
 Open **Resource changes** to see counts and filter by rule. The resource
 inspector shows each matched rule and the path it checked. Use `color` with
@@ -111,9 +153,10 @@ matching rules specify a color, the first one in the file wins.
 Set `showValues: true` to include before and after scalar values for the
 matched field in the inspector and graph JSON. Graph JSON stores the values as
 JSON literals inside strings and omits the corresponding key for a missing
-field. Values are omitted by default. Unknown or Terraform-marked sensitive
-fields count as cases that could not be evaluated. In mixed previews, the
-panel lists the Terraform projects evaluated and the other projects skipped.
+field. Values are omitted by default. For AWS CDK, only literal tag values can
+appear in the report. Unknown fields and fields marked secret or sensitive
+count as cases that could not be evaluated. The panel lists evaluated and
+skipped projects or stacks.
 
 ## Estimate AWS costs
 

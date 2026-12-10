@@ -13,14 +13,15 @@ import { Icon } from '../../ui/icon'
 const itemClass = 'flex min-h-7 min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs outline-none hover:bg-accent/70 focus-visible:bg-accent'
 const sectionLabel = 'px-2 py-1 text-[11px] font-semibold text-muted-foreground'
 
-function RuleOption({ rule, count }: { rule: ChangeRule; count: number }) {
-  const { message, unavailable } = rule
+function RuleOption({ rule, count, duplicate }: { rule: ChangeRule; count: number; duplicate: boolean }) {
+  const { id, message, unavailable } = rule
   const status = count ? Flag : unavailable ? CircleHelp : Minus
   return (
     <>
       <Icon icon={status} className={cn('size-3.5 shrink-0', count ? 'text-foreground' : 'text-muted-foreground')} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium" title={message}>{message}</span>
+        {duplicate && <span className="block truncate text-[11px] text-muted-foreground" title={id}>{id}</span>}
         {!!unavailable && <span className="block text-[11px] text-muted-foreground">Could not evaluate · {unavailable}</span>}
       </span>
       <span className="shrink-0 text-muted-foreground">
@@ -46,8 +47,12 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
     if (editing) firstCheckbox.current?.focus()
   }, [editing])
 
+  const messages = new Map<string, number>()
+  for (const { message } of report.rules) messages.set(message, (messages.get(message) ?? 0) + 1)
+  const duplicate = (rule: ChangeRule) => (messages.get(rule.message) ?? 0) > 1
+  const ruleLabel = (rule: ChangeRule) => duplicate(rule) ? `${rule.message} (${rule.id})` : rule.message
   const selected = report.rules.filter(({ id }) => applied.has(id))
-  const selectionLabel = selected.length > 1 ? 'Custom selection' : selected[0]?.message ?? 'All changes'
+  const selectionLabel = selected.length > 1 ? 'Custom selection' : selected[0] ? ruleLabel(selected[0]) : 'All changes'
   const unavailable = selected.reduce((sum, rule) => sum + (rule.unavailable ?? 0), 0)
   const remove = (id?: string) => {
     trigger.current?.focus()
@@ -61,7 +66,7 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
           <div className="flex items-center gap-1.5">
             <Icon icon={Filter} className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1 font-semibold text-foreground">Rule filter</span>
-            <span>{countLabel(report.rules.length, 'rule')} evaluated</span>
+            <span>{countLabel(report.rules.length, 'rule')}</span>
           </div>
           <DropdownMenu.Root modal={false} onOpenChange={(open) => { if (!open) setDraft(undefined) }}>
             <DropdownMenu.Trigger asChild>
@@ -86,10 +91,10 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
                         <DropdownMenu.ItemIndicator><Icon icon={Check} className="size-3.5" /></DropdownMenu.ItemIndicator>
                       </DropdownMenu.RadioItem>
                       <DropdownMenu.Separator className="my-1 border-t" />
-                      <DropdownMenu.Label className={sectionLabel}>Evaluated rules</DropdownMenu.Label>
+                      <DropdownMenu.Label className={sectionLabel}>Rules</DropdownMenu.Label>
                       {report.rules.map((rule) => (
-                        <DropdownMenu.RadioItem key={rule.id} value={rule.id} textValue={rule.message} className={itemClass}>
-                          <RuleOption rule={rule} count={matches.get(rule.id) ?? 0} />
+                        <DropdownMenu.RadioItem key={rule.id} value={rule.id} textValue={ruleLabel(rule)} className={itemClass}>
+                          <RuleOption rule={rule} count={matches.get(rule.id) ?? 0} duplicate={duplicate(rule)} />
                           <span className="size-3.5 shrink-0">
                             <DropdownMenu.ItemIndicator><Icon icon={Check} className="size-3.5" /></DropdownMenu.ItemIndicator>
                           </span>
@@ -114,7 +119,7 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
                     <DropdownMenu.Label className={sectionLabel}>Custom selection</DropdownMenu.Label>
                     {report.rules.map((rule, index) => (
                       <DropdownMenu.CheckboxItem key={rule.id} ref={index === 0 ? firstCheckbox : undefined}
-                        className={itemClass} textValue={rule.message} checked={draft.has(rule.id)}
+                        className={itemClass} textValue={ruleLabel(rule)} checked={draft.has(rule.id)}
                         onSelect={(event) => event.preventDefault()}
                         onCheckedChange={(checked) => setDraft((current) => {
                           const next = new Set(current)
@@ -127,7 +132,7 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
                             <Icon icon={Check} className={checkboxStyles.icon} />
                           </DropdownMenu.ItemIndicator>
                         </span>
-                        <RuleOption rule={rule} count={matches.get(rule.id) ?? 0} />
+                        <RuleOption rule={rule} count={matches.get(rule.id) ?? 0} duplicate={duplicate(rule)} />
                       </DropdownMenu.CheckboxItem>
                     ))}
                     <div className="flex items-center gap-1.5 border-t px-2 py-1">
@@ -144,10 +149,10 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
           </DropdownMenu.Root>
           {!!selected.length && (
             <div className="flex max-h-28 flex-wrap items-center gap-1 overflow-y-auto">
-              {selected.map(({ id, message }) => (
-                <Button key={id} type="button" size="xs" variant="outline" className="max-w-full min-w-0"
-                  aria-label={`Remove rule filter: ${message}`} title={message} onClick={() => remove(id)}>
-                  <span className="min-w-0 truncate">{message}</span>
+              {selected.map((rule) => (
+                <Button key={rule.id} type="button" size="xs" variant="outline" className="max-w-full min-w-0"
+                  aria-label={`Remove rule filter: ${ruleLabel(rule)}`} title={ruleLabel(rule)} onClick={() => remove(rule.id)}>
+                  <span className="min-w-0 truncate">{ruleLabel(rule)}</span>
                   <Icon icon={X} className="size-3 shrink-0" />
                 </Button>
               ))}
