@@ -1,6 +1,22 @@
 # Use Laytrace in your project
 
-Choose a provider explicitly with `--provider`.
+[README](../README.md) · [INSTALL](INSTALL.md) · **USAGE** · [AGENT_GUIDE](../AGENT_GUIDE.md)
+
+## Generate a report
+
+1. Check that `laytrace --version` works. Use `Laytrace --version` for a source install. [Installation options](INSTALL.md)
+2. Identify the IaC project directory and the intended stack, account and region, or workspace. With several candidates, use the target named by the user or ask which one to review.
+3. Use [`preview`](#preview-planned-changes) for a configured project you can run. Use [`render`](#render-saved-infrastructure-data) when you already have current saved inputs. Use fresh output filenames or an existing, dedicated output directory so each report belongs to the current run.
+4. Save HTML for the user and graph JSON for [`query --summary`](#use-laytrace-with-a-coding-agent). Open the HTML in a browser or return its absolute path. State which project and baseline you reviewed.
+
+| Task | Command | Result |
+| --- | --- | --- |
+| Review planned changes from a configured project | `laytrace preview --provider NAME --no-open --output review.html --graph-output review.json` | HTML and normalized graph JSON |
+| Generate a report from a saved plan, preview, export, or template | `laytrace render --provider NAME --input FILE --output review.html --graph-output review.json` | HTML and normalized graph JSON |
+| Export only the graph from saved provider data | `laytrace graph --provider NAME --input FILE --output review.json` | Normalized graph JSON |
+| Inspect a generated graph | `laytrace query --input review.json --summary` | JSON on standard output |
+
+Replace `NAME` with a provider from the table and `FILE` with the path to the saved input. Use a saved plan or preview to review planned changes. A stack export or synthesized template describes a snapshot.
 
 | Provider | Project directory for `preview` | File inputs for `render` and `graph` |
 | --- | --- | --- |
@@ -8,23 +24,35 @@ Choose a provider explicitly with `--provider`.
 | `aws-cdk` | Contains `cdk.json` | Synthesized CloudFormation templates in JSON format |
 | `terraform` | Contains `.tf` or `.tf.json` configuration | Terraform plan JSON and an optional Terraform plan graph in DOT format |
 
-## Preview planned changes
+### Try the CLI with sample data
 
-Run the command for your provider from the project directory.
+Run these commands in an empty folder. The sample uses a saved Pulumi preview and works without an IaC CLI, cloud credentials, or an account. Only the download requires internet access. In Windows PowerShell, use `curl.exe` for the download.
 
 ```bash
-laytrace preview --provider=pulumi
-laytrace preview --provider=aws-cdk
-laytrace preview --provider=terraform
+curl -fsSLo preview.json https://raw.githubusercontent.com/maciejpvp/Laytrace/main/docs/examples/image-pipeline.preview.json
+laytrace render --provider=pulumi --input preview.json --output review.html --graph-output review.json
+laytrace query --input review.json --summary
 ```
 
-By default, `preview` writes `laytrace.html` and opens it in your browser. Use `--no-open` to save it without launching a browser, or `--output review.html` to choose the destination. Each output is replaced only after its write succeeds. If a requested JSON output fails after HTML is saved, the command returns an error and prints the paths it saved.
+Open `review.html` in a browser for the diagram. The last command summarizes resource and planned-change counts, along with coverage notes from `review.json`.
+
+## Preview planned changes
+
+Run one command from the project directory, after meeting the requirements below. Each example writes `review.html` and `review.json` there. Pick unused paths if those filenames already exist.
+
+| Project | Command |
+| --- | --- |
+| Pulumi | `laytrace preview --provider=pulumi --no-open --output review.html --graph-output review.json` |
+| AWS CDK | `laytrace preview --provider=aws-cdk --no-open --output review.html --graph-output review.json` |
+| Terraform | `laytrace preview --provider=terraform --no-open --output review.html --graph-output review.json` |
+
+Without output flags, `preview` writes `laytrace.html` and opens it in your browser. `--no-open` is useful for agents and CI. Each requested output is replaced only after its write succeeds. If JSON fails after HTML was saved, the command returns an error and prints the paths it saved.
 
 - **Pulumi** uses the active stack and runs `pulumi preview --json --show-sames --non-interactive --refresh=true --show-replacement-steps`. Install the Pulumi CLI, select a stack with `pulumi stack select`, and configure the backend access, dependencies, and provider credentials your project needs. The preview reads the live state of managed resources so the plan can account for drift.
 - **AWS CDK** uses the project-local CDK CLI when available and otherwise looks for `cdk` on your `PATH`. It synthesizes and compares templates with context lookups disabled. The default `--cdk-diff-method=template` requires CloudFormation read access in the target account and region. To use CloudFormation's replacement classification, run `laytrace preview --provider=aws-cdk --cdk-diff-method=change-set`. This mode requires a CDK CLI that supports named diff change sets and the AWS CLI with `cloudformation:DescribeStacks` access to each stack account. Each stack needs a concrete account and region and must already be deployed in a stable state. Use template diff for a new stack or during deployment. The CDK deploy role needs permission to create and remove temporary CloudFormation change sets. Use a role without `cloudformation:DeleteStack` to protect against a concurrent stack deletion or recreation after the preflight check. CDK may publish assets. On cancellation or timeout, Laytrace gives CDK up to two minutes to finish and clean up, then identifies the change set if cleanup could not be confirmed. In a mixed report, the flag applies to all CDK targets.
 - **Terraform** uses the `terraform` binary on your `PATH` and plans against the selected Terraform workspace. Run `terraform init` in the project folder first and provide the input variables, backend access, and credentials the project requires. Laytrace runs `terraform plan` non-interactively and reads the same saved plan with `terraform show -json` and `terraform graph -type=plan`. It removes the temporary plan and JSON after preview.
 
-Preview workflows can execute IaC project code, including Terraform external data sources, without deploying resources. Saved-file workflows read the input locally without invoking provider tools.
+Preview workflows can execute IaC project code, including Terraform external data sources, without deploying resources. Run a preview in a trusted project. If the required tool, credentials, or project configuration is missing, use a current saved artifact when available. Saved-file workflows read the input locally without invoking provider tools. In VS Code, choose **Laytrace** in the status bar, select the project folder, and click **Generate report**.
 
 ### Preview several Pulumi stacks together
 
@@ -45,21 +73,21 @@ Use `--target aws-cdk=DIRECTORY` or `--target terraform=DIRECTORY` to include ad
 
 ## Use Laytrace with a coding agent
 
-Copy the contents of [AGENT_GUIDE.md](../AGENT_GUIDE.md) into your IaC project's `AGENTS.md` alongside any existing instructions. If the project has no `AGENTS.md`, save the guide there under that name.
+For a one-off review, give your agent this usage guide and tell it which project or stack to review. For repeat use, copy the [AGENT_GUIDE Markdown](https://raw.githubusercontent.com/maciejpvp/Laytrace/main/AGENT_GUIDE.md) into the `AGENTS.md` at your repository root, preserving any existing instructions. If your agent needs the CLI, start with the [installation prompt](INSTALL.md#let-your-agent-install-it).
 
 Try “Add a dead-letter queue to UploadsQueue and show me the Laytrace report.” The `infra-report` skill generates a local HTML report after the edit, then links it and summarizes the plan.
 
-Use the CLI to generate a report and ask for specific changes or relationships.
+Generate a report with `--graph-output review.json` as shown above. Once that run has saved the graph, query it for totals, changes, or a specific resource. Replace `UploadsQueue` with the exact resource name you want to inspect.
 
 ```bash
-laytrace preview --provider=pulumi --no-open \
-  --output review.html --graph-output review.json
 laytrace query --input review.json --summary
 laytrace query --input review.json --changed
 laytrace query --input review.json --name UploadsQueue
 ```
 
-Both `preview` and `render` can produce HTML and graph JSON in one run. Add `--costs --cost-output costs.json` to export the same cost inputs and rates that the report uses. Use a new file or a previous Laytrace report of the matching type for each JSON output. `query` prints JSON and exits. A single match includes direct relationships and evidence. CDK preview relationships describe the target template, and results identify graph coverage and omitted references. [Query options](../AGENT_GUIDE.md#query-a-graph)
+Use a new file or a previous Laytrace report of the matching type for each JSON output. `query` prints JSON and exits. A single match includes direct relationships and evidence. CDK preview relationships describe the target template, and results identify graph coverage and omitted references. [Query options](../AGENT_GUIDE.md#query-a-graph)
+
+If the run saved only HTML, link to that report and tell the user which JSON output failed. If preview is blocked and there is no current saved input, report the missing tool, target, or access. Query files produced by the current run when describing current changes. Keep raw provider artifacts private and generated reports out of commits unless requested.
 
 `query --change replace` includes possible CDK replacements. A possible replacement has `change: "update"` and `mayReplace: true`. Terraform and Pulumi reports show the planned replacement order and trigger attributes when the input includes them. Deleting first can interrupt availability. Pulumi reports a deletion pending from an earlier replacement as a previous instance.
 
@@ -73,8 +101,10 @@ Report generation, queries, and rendering use no LLM calls inside Laytrace.
 
 ## Highlight changes to resource fields
 
+Change rules are available starting in Laytrace 0.2.5. Run `laytrace preview --help` to check for `--change-rules` in your installed build.
+
 Pass `--change-rules rules.json` to `preview` for Terraform, Pulumi, or AWS CDK.
-For a saved Terraform plan, pass the same flag to `render`.
+For a saved Terraform plan, pass the same flag to `render`. In VS Code, select the JSON file under **Report options → Change rules file** before generating the report.
 For an agent workflow covering exact types, paths, and verification, see
 [Write change rules for the user](../AGENT_GUIDE.md#write-change-rules-for-the-user).
 
@@ -189,7 +219,7 @@ skipped projects or stacks.
 
 ## Estimate AWS costs
 
-Add `--costs` to a preview or HTML report to fetch regional AWS on-demand prices. Open **Costs** in the report to see how much each service and modeled workflow contributes to the estimate. The public diagram demo shows topology and planned changes.
+Add `--costs` to `preview` or `render` to fetch regional AWS on-demand prices. In VS Code, select **Include AWS cost estimates**. For machine-readable cost data, add `--cost-output costs.json` to the CLI run. Open **Costs** in the HTML to see estimates by service and modeled workflow.
 
 | View | What you can inspect |
 | --- | --- |
@@ -292,6 +322,7 @@ assumptions are marked in the report.
 
 Use `render` for HTML or `graph` for the normalized JSON graph.
 Use a new file or an existing Laytrace graph report as the output for `graph`. Graph JSON outputs and `query` share a 32 MiB limit.
+Run the examples from the folder containing the input, or pass its full path. The Pulumi export command requires a configured Pulumi project and the intended active stack. If you already have an export or a saved JSON preview, pass that file directly to `render`. For CDK, point `--input` to the JSON template for the intended stack from your project's `cdk synth` output.
 
 ```bash
 pulumi stack export --file stack.json

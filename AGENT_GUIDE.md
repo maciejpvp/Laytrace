@@ -1,15 +1,15 @@
 ## Using Laytrace
 
-Use Laytrace to inspect this project's infrastructure, review planned IaC changes, and estimate AWS costs when requested. Run commands from the affected IaC project directory. If the CLI is unavailable, report that briefly and continue the rest of the task where possible.
+Use Laytrace to inspect this project's infrastructure, review planned IaC changes, and estimate AWS costs when requested. Run commands from the affected IaC project directory. These examples use `laytrace` from a package or release archive. If installed from source, use `Laytrace`. If the CLI is unavailable, report that briefly and continue the rest of the task where possible. [Laytrace installation guide](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md)
 
 ### Choose the command
 
 | Task | Command | Input |
 | --- | --- | --- |
-| Review planned changes in HTML | `Laytrace preview --provider NAME --no-open --output report.html --graph-output graph.json` | A configured IaC project |
-| Generate HTML from existing data | `Laytrace render --provider NAME --input FILE --output report.html --graph-output graph.json` | A current export, template, or supported saved preview |
-| Export a graph | `Laytrace graph --provider NAME --input FILE --output graph.json` | The same saved inputs as `render` |
-| Summarize a change or inspect a resource | `Laytrace query --input graph.json --summary` or `Laytrace query --input graph.json --name RESOURCE` | Laytrace graph JSON |
+| Review planned changes in HTML | `laytrace preview --provider NAME --no-open --output report.html --graph-output graph.json` | A configured IaC project |
+| Generate HTML from existing data | `laytrace render --provider NAME --input FILE --output report.html --graph-output graph.json` | A current export, template, or supported saved preview |
+| Export a graph | `laytrace graph --provider NAME --input FILE --output graph.json` | The same saved inputs as `render` |
+| Summarize a change or inspect a resource | `laytrace query --input graph.json --summary` or `laytrace query --input graph.json --name RESOURCE` | Laytrace graph JSON |
 
 Use `--provider pulumi` for `Pulumi.yaml` or `Pulumi.yml`, `--provider aws-cdk` for `cdk.json`, and `--provider terraform` for `.tf` or `.tf.json` configuration. Identify the intended project and stack or workspace before running a preview. Pulumi compares against the active stack's saved state. CDK compares against the deployed CloudFormation template and estimates replacements from the template diff. Terraform plans against its selected workspace. Preview can execute project code and require configured provider access. It performs no deployment.
 
@@ -27,10 +27,10 @@ For file-based input, Pulumi accepts stack exports and a single JSON preview doc
 Call the CLI directly. Each invocation reads a saved Laytrace graph of up to 32 MiB, prints matching results as JSON, and exits.
 
 ```sh
-Laytrace query --input graph.json --summary
-Laytrace query --input graph.json --changed --limit 5
-Laytrace query --input graph.json --search uploads
-Laytrace query --input graph.json --name UploadsQueue
+laytrace query --input graph.json --summary
+laytrace query --input graph.json --changed --limit 5
+laytrace query --input graph.json --search uploads
+laytrace query --input graph.json --name UploadsQueue
 ```
 
 The summary includes counts by change status. `unclassified` means the resource has no change status in the input. Use `--search` for case-insensitive text in names, types, stacks, or services, and `--stack` or `--type` to narrow results. Use the result's `nextOffset` with `--offset` for the next page.
@@ -52,7 +52,7 @@ Use `--change-rules` when the user wants a preview to highlight changes to speci
 
 #### Example rules file
 
-For “flag buckets whose `Backup` tag changes to `full`,” use the entry for each provider in the user's preview. Terraform's `tags_all` includes tags inherited from the AWS provider's `default_tags`. Use `tags` for tags set directly on the resource. In Pulumi, use `tagsAll` to check effective AWS tags when the preview exposes them in both resource states. For CDK, check that the tag appears in the resource template. See [provider coverage](docs/USAGE.md#highlight-changes-to-resource-fields) for inherited tags. Replace example types and paths with the actual ones. For instance, a Pulumi project may use `aws:s3/bucket:Bucket` in place of `aws:s3/bucketV2:BucketV2`.
+For “flag buckets whose `Backup` tag changes to `full`,” use the entry for each provider in the user's preview. Terraform's `tags_all` includes tags inherited from the AWS provider's `default_tags`. Use `tags` for tags set directly on the resource. In Pulumi, use `tagsAll` to check effective AWS tags when the preview exposes them in both resource states. For CDK, check that the tag appears in the resource template. Replace example types and paths with the actual ones. For instance, a Pulumi project may use `aws:s3/bucket:Bucket` in place of `aws:s3/bucketV2:BucketV2`. [Provider coverage for inherited tags](https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#highlight-changes-to-resource-fields)
 
 ```json
 [
@@ -104,7 +104,7 @@ Link the finished rules file and, if generated, the HTML report. Tell the user w
 Use `--costs` with `preview` or `render` for AWS catalog pricing. When workload depends on application behavior, use the `cost-estimate` skill if installed to produce `cost-assumptions.json`, or use assumptions supplied by the user. Cite code or measurements for usage quantities and record unknowns. Pass the file to Laytrace so it can resolve resources and prices.
 
 ```sh
-Laytrace preview --provider=pulumi --no-open --costs \
+laytrace preview --provider=pulumi --no-open --costs \
   --cost-assumptions cost-assumptions.json --output report.html \
   --graph-output graph.json --cost-output costs.json
 ```
