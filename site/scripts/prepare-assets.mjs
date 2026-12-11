@@ -43,3 +43,10 @@ const demo = execFileSync('go', ['run', './site/render', 'site/demo.graph.json']
   maxBuffer: 16 * 1024 * 1024,
 })
 writeFileSync(join(publicDir, 'demo.html'), demo)
+
+execFileSync('go', [
+  'run', './cmd/laytrace', 'render', '--provider=terraform',
+  '--input', 'testdata/terraform/shop.plan.json',
+  '--input', 'testdata/terraform/shop.plan.dot',
+  '--output', join(publicDir, 'terraform-review.html'),
+], { cwd: root })

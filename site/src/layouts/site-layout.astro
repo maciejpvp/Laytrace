@@ -5,9 +5,18 @@ import { sitePath } from '../lib/site-path'
 import { themeStorageKey } from '../lib/theme'
 import '../theme.css'
 
-const title = 'Laytrace — Infrastructure Reports for VS Code and CLI'
-const description = 'Review Pulumi, AWS CDK, and Terraform changes together. Trace infrastructure dependencies and estimate AWS costs in interactive reports.'
-const canonical = new URL(sitePath(), Astro.site)
+interface Props {
+  title?: string
+  description?: string
+  canonicalPath?: string
+}
+
+const {
+  title = 'Laytrace — Visual Infrastructure Change Review',
+  description = 'Review AWS infrastructure changes before deployment. Turn Terraform plans, Pulumi previews, and AWS CDK diffs into interactive, standalone HTML reports.',
+  canonicalPath = '',
+} = Astro.props
+const canonical = new URL(sitePath(canonicalPath), Astro.site)
 const socialImage = new URL(sitePath('assets/brand/social-preview.png'), Astro.site)
 ---
 <!doctype html>

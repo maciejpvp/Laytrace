@@ -1,0 +1,69 @@
+---
+import SiteLayout from '../../layouts/site-layout.astro'
+import { sitePath } from '../../lib/site-path'
+import { Content as TerraformGuide } from '../../../../docs/guides/terraform.md'
+import { Content as PulumiGuide } from '../../../../docs/guides/pulumi.md'
+import { Content as CDKGuide } from '../../../../docs/guides/aws-cdk.md'
+
+export function getStaticPaths() {
+  return [
+    {
+      params: { provider: 'terraform' },
+      props: {
+        title: 'Visualize Terraform plan changes before applying | Laytrace',
+        description: 'Compare Terraform dependencies before and after a plan. Reproduce creates, updates, deletes, replacements, and a selected attribute diff in an offline HTML report.',
+        Guide: TerraformGuide,
+      },
+    },
+    {
+      params: { provider: 'pulumi' },
+      props: {
+        title: 'Review a Pulumi preview as an interactive diagram | Laytrace',
+        description: 'Render a Pulumi preview offline and trace AWS event flows, resource changes, and dependencies across selected stacks.',
+        Guide: PulumiGuide,
+      },
+    },
+    {
+      params: { provider: 'aws-cdk' },
+      props: {
+        title: 'Review an AWS CDK diff before deploying | Laytrace',
+        description: 'Review CDK changes and possible replacements beside a diagram of the proposed CloudFormation stack. Render a saved template offline.',
+        Guide: CDKGuide,
+      },
+    },
+  ]
+}
+
+const { title, description, Guide } = Astro.props
+---
+
+<SiteLayout {title} {description} canonicalPath={`guides/${Astro.params.provider}/`}>
+  <main class="guide">
+    <article class="frame">
+      <a class="text-link" href={sitePath()}>Laytrace overview</a>
+      <Guide />
+    </article>
+  </main>
+</SiteLayout>
+
+<style>
+  .guide { min-height: 0; overflow: auto; }
+  article { max-width: 48rem; padding-block: 1.5rem 3rem; line-height: 1.6; }
+  article :global(h1) {
+    margin-block: 1rem;
+    color: var(--color-highlight);
+    font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+    font-weight: 650;
+    line-height: 1.1;
+    letter-spacing: -.04em;
+  }
+  article :global(h2) { margin-block: 1.75rem .5rem; }
+  article :global(p), article :global(pre), article :global(ul), article :global(ol) { margin-block: .75rem; }
+  article :global(a) { text-decoration: underline; text-underline-offset: .2em; }
+  article :global(ol), article :global(ul) { padding-inline-start: 1.5em; }
+  article :global(ol) { list-style: decimal; }
+  article :global(ul) { list-style: disc; }
+  article :global(li + li) { margin-block-start: .4em; }
+  article :global(pre) { overflow-x: auto; border-radius: var(--radius-md); padding: .875rem 1rem; }
+  article :global(:not(pre) > code) { overflow-wrap: anywhere; }
+</style>

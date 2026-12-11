@@ -2,6 +2,8 @@
 
 [README](../README.md) · [INSTALL](INSTALL.md) · **USAGE** · [AGENT_GUIDE](../AGENT_GUIDE.md)
 
+For deployment plan visualization examples and provider-specific coverage, see the [Terraform plan guide](guides/terraform.md), [Pulumi preview guide](guides/pulumi.md), or [AWS CDK diff guide](guides/aws-cdk.md).
+
 ## Generate a report
 
 1. Check that `laytrace --version` works. Use `Laytrace --version` for a source install. [Installation options](INSTALL.md)

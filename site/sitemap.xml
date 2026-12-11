@@ -6,4 +6,16 @@
   <url>
     <loc>https://maciejpvp.github.io/Laytrace/demo.html</loc>
   </url>
+  <url>
+    <loc>https://maciejpvp.github.io/Laytrace/terraform-review.html</loc>
+  </url>
+  <url>
+    <loc>https://maciejpvp.github.io/Laytrace/guides/terraform/</loc>
+  </url>
+  <url>
+    <loc>https://maciejpvp.github.io/Laytrace/guides/pulumi/</loc>
+  </url>
+  <url>
+    <loc>https://maciejpvp.github.io/Laytrace/guides/aws-cdk/</loc>
+  </url>
 </urlset>
