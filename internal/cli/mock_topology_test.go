@@ -35,7 +35,7 @@ func TestMockTopologyCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "SIMULATION") || !strings.Contains(string(data), "+ create") {
+	if !strings.Contains(string(data), "SIMULATION") || !strings.Contains(string(data), `"change":"create"`) {
 		t.Fatal("simulation not labeled")
 	}
 	for _, args := range [][]string{{"mock-topology", "--provider=pulumi", "--input", "x", "--output", output}, {"render", "--provider=pulumi", "--project", "org/base/dev=" + module, "--output", output}, {"mock-topology", "--provider=pulumi", "--project", "invalid", "--output", output}} {

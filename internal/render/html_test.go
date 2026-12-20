@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"html"
@@ -51,11 +52,9 @@ func TestSimulationLabel(t *testing.T) {
 }
 
 func TestOfflineIconsAndEnglishInterface(t *testing.T) {
-	if strings.Contains(strings.ToLower(viewerJS), "</script") || strings.Contains(strings.ToLower(css), "</style") {
-		t.Fatal("frontend assets contain a closing tag that would terminate an inline block")
-	}
 	var out bytes.Buffer
-	if err := HTML(&out, graph.Graph{SchemaVersion: 1}, nil); err != nil {
+	g := graph.Graph{SchemaVersion: 1, Nodes: []graph.Node{{ID: "a", Type: "aws_s3_bucket", Name: "bucket", Provider: "aws", Service: "s3"}}}
+	if err := HTML(&out, g, nil); err != nil {
 		t.Fatal(err)
 	}
 	result := out.String()
@@ -63,8 +62,22 @@ func TestOfflineIconsAndEnglishInterface(t *testing.T) {
 		!strings.Contains(result, "default-src 'none'") || !strings.Contains(result, "worker-src blob:") {
 		t.Fatal("missing English language or offline resource policy")
 	}
-	if !strings.Contains(result, "## elkjs - ") {
-		t.Fatal("missing license notice for the embedded layout worker")
+	payload := regexp.MustCompile(`atob\("([A-Za-z0-9+/=]+)"\)`).FindStringSubmatch(result)
+	if len(payload) != 2 || len(result) >= len(viewerJS)/2 {
+		t.Fatal("expected a compressed offline viewer")
+	}
+	reader, err := gzip.NewReader(base64.NewDecoder(base64.StdEncoding, strings.NewReader(payload[1])))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	var assets []string
+	if err := json.NewDecoder(reader).Decode(&assets); err != nil {
+		t.Fatal(err)
+	}
+	if len(assets) != 3 || assets[0] != css || assets[1] != shadcnNotice+"\n\n"+dependencyNotices ||
+		!strings.Contains(assets[1], "## elkjs - ") || assets[2] != viewerJS {
+		t.Fatal("embedded viewer or licenses changed")
 	}
 	match := regexp.MustCompile(`<script id="laytrace-icons" type="application/json">(.*?)</script>`).FindStringSubmatch(result)
 	if len(match) != 2 {
@@ -74,8 +87,8 @@ func TestOfflineIconsAndEnglishInterface(t *testing.T) {
 	if err := json.Unmarshal([]byte(match[1]), &icons); err != nil {
 		t.Fatal(err)
 	}
-	if len(icons) != 16 {
-		t.Fatalf("got %d service icons", len(icons))
+	if len(icons) != 1 || icons["s3"] == "" {
+		t.Fatal("expected only the S3 service icon")
 	}
 	for name, uri := range icons {
 		prefix := "data:image/svg+xml;base64,"

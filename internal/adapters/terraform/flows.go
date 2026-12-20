@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -8,14 +9,17 @@ import (
 )
 
 const (
-	lambdaType = "aws_lambda_function"
-	apiType    = "aws_api_gateway_rest_api"
-	v2APIType  = "aws_apigatewayv2_api"
-	sfnType    = "aws_sfn_state_machine"
-	s3Type     = "aws_s3_bucket"
-	ruleType   = "aws_cloudwatch_event_rule"
-	busType    = "aws_cloudwatch_event_bus"
+	firehoseType = "aws_kinesis_firehose_delivery_stream"
+	lambdaType   = "aws_lambda_function"
+	apiType      = "aws_api_gateway_rest_api"
+	v2APIType    = "aws_apigatewayv2_api"
+	sfnType      = "aws_sfn_state_machine"
+	s3Type       = "aws_s3_bucket"
+	ruleType     = "aws_cloudwatch_event_rule"
+	busType      = "aws_cloudwatch_event_bus"
 )
+
+var bucketARN = regexp.MustCompile(`^arn:[a-z0-9-]+:s3:::([^:/]+)$`)
 
 type flowResource struct {
 	resource
@@ -34,7 +38,7 @@ type awsFlows struct {
 
 func (a awsFlows) indexValues() {
 	for id, res := range a.resources {
-		for _, field := range []string{"id", "arn", "stream_arn", "root_resource_id", "function_name"} {
+		for _, field := range []string{"id", "arn", "stream_arn", "root_resource_id", "function_name", "name", "bucket"} {
 			value := res.value(field)
 			if res.Type == lambdaType && field == "arn" && value == "" {
 				value = functionReference(res.value("invoke_arn"))
@@ -111,6 +115,39 @@ func (a awsFlows) link(id string) {
 		}
 	}
 	switch res.Type {
+	case "aws_iot_topic_rule":
+		if string(res.Values["enabled"]) != "true" || res.sensitive("enabled") {
+			return
+		}
+		for _, action := range res.blocks("firehose") {
+			name, _ := action["delivery_stream_name"].(string)
+			to := single(a.identified(firehoseType, "name", name))
+			if name == "" {
+				to = single(targets("firehose", firehoseType))
+			}
+			link(id, to, graph.Triggers, "firehose.delivery_stream_name", "IoT rule action")
+		}
+	case firehoseType:
+		for _, field := range []string{"extended_s3_configuration", "s3_configuration"} {
+			for _, config := range res.blocks(field) {
+				arn, _ := config["bucket_arn"].(string)
+				matches := a.identified(s3Type, "arn", arn)
+				if arn == "" {
+					matches = targets(field, s3Type)
+				} else if len(matches) == 0 {
+					if bucket := bucketARN.FindStringSubmatch(arn); bucket != nil {
+						matches = a.identified(s3Type, "bucket", bucket[1])
+					}
+				}
+				to := single(matches)
+				link(id, to, graph.ConnectsTo, field+".bucket_arn", "S3 delivery")
+			}
+		}
+	case "aws_apigatewayv2_authorizer":
+		from := a.resolve(res, "api_id", "id", v2APIType)
+		for _, to := range targets("jwt_configuration", "aws_cognito_user_pool") {
+			link(from, to, graph.ConnectsTo, "jwt_configuration", "JWT issuer")
+		}
 	case apiType, v2APIType:
 		a.linkAPIBody(id, res)
 	case "aws_api_gateway_integration":
@@ -129,6 +166,16 @@ func (a awsFlows) link(id string) {
 		a.linkStateMachine(id, res)
 	case lambdaType:
 		connect("environment", "Lambda environment", "aws_dynamodb_table", s3Type, sfnType, "aws_sqs_queue", "aws_sns_topic", busType)
+		if len(targets("environment", s3Type)) == 0 {
+			for _, env := range res.blocks("environment") {
+				variables, _ := env["variables"].(map[string]any)
+				for _, field := range []string{"BUCKET", "MEDIA_BUCKET", "BUCKET_NAME", "S3_BUCKET"} {
+					name, _ := variables[field].(string)
+					to := single(a.identified(s3Type, "bucket", name))
+					link(id, to, graph.ConnectsTo, "environment.variables."+field, "Lambda environment")
+				}
+			}
+		}
 	case "aws_lambda_event_source_mapping":
 		if string(res.Values["enabled"]) == "false" {
 			return
@@ -175,4 +222,16 @@ func (a awsFlows) eventSource(res flowResource) string {
 		return a.resolve(res, field, "arn", "aws_kinesis_stream")
 	}
 	return ""
+}
+
+func (r resource) blocks(field string) []map[string]any {
+	value, _ := r.maskedValue(field, nil, nil)
+	items, _ := value.([]any)
+	var blocks []map[string]any
+	for _, item := range items {
+		if block, ok := item.(map[string]any); ok {
+			blocks = append(blocks, block)
+		}
+	}
+	return blocks
 }

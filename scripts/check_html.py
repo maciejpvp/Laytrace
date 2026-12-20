@@ -11,6 +11,7 @@ from pathlib import Path
 CHECK = r"""
 <script type="module">
 try {
+  await window.laytraceReady;
   const $=id=>document.getElementById(id);
   const assert=(ok,message)=>{if(!ok)throw Error(message);};
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));

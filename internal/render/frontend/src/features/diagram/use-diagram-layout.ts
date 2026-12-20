@@ -7,10 +7,10 @@ import { edgeCaption } from '../../lib/graph-projection'
 import { edgeCaptionFontSize } from './layout/dimensions'
 import { createLayoutClient } from './layout/layout-client'
 import LayoutWorker from './layout/layout.worker.ts?worker&inline'
-import { revealInPlace } from './layout/scene-motion.ts'
+import { revealInPlace, type LayoutAnchor } from './layout/scene-motion.ts'
 import { useSceneMotion } from './use-scene-motion'
 
-export const useDiagramLayout = (tree: Hierarchy, current: GraphView, context: GraphView, liftedId: string | undefined, anchor: RefObject<string | null>, workflow: boolean) => {
+export const useDiagramLayout = (tree: Hierarchy, current: GraphView, context: GraphView, liftedId: string | undefined, anchor: RefObject<LayoutAnchor | null>, workflow: boolean) => {
   const [result, setResult] = useState<{ current: GraphView; scene?: Scene; fixed?: boolean; workflow?: boolean; failed?: boolean }>()
   const [attempt, setAttempt] = useState(0)
   const contextScene = useRef<Scene>(undefined)

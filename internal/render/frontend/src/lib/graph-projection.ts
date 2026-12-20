@@ -13,13 +13,21 @@ import type {
   ViewMode,
 } from './graph.types.ts'
 import { flowStages } from './flow-stages.ts'
-import { displayChange } from './graph-view.ts'
+import { displayChange, shortResourceType } from './graph-view.ts'
 import type { FlowStage } from './flow-stages.ts'
 
 
 export const defaultTopology = 'after'
 
 const services: Record<string, readonly [string, string]> = {
+  iot: ['IoT', '#52bfb4'],
+  kinesisfirehose: ['Firehose', '#ae8adc'],
+  cloudfront: ['CloudFront', '#898de1'],
+  batch: ['Batch', '#dc9458'],
+  cognito: ['Cognito', '#ce8fa6'],
+  ecr: ['ECR', '#c79968'],
+  glue: ['Glue', '#a38bce'],
+  athena: ['Athena', '#ad88d1'],
   s3: ['S3', '#39afa4'],
   lambda: ['Lambda', '#cf9c66'],
   iam: ['IAM', '#c8799e'],
@@ -73,6 +81,12 @@ export function downstreamDependencies(edges: readonly GraphEdge[], resourceId: 
   }
   nodes.delete(resourceId)
   return { nodes, edges: links }
+}
+
+// Check actual resources before collapsing groups. Two-way module links can be acyclic.
+export function dependencyCycles(edges: readonly GraphEdge[]) {
+  const stages = flowStages(edges.filter(({ kind }) => kind === 'depends_on'))
+  return new Set([...stages].filter(([, stage]) => stage.cyclic).map(([id]) => id))
 }
 
 export const isAppSyncAPI = (node?: Resource | null) =>
@@ -222,7 +236,7 @@ const groupServices = (
       else signatures.set(key, { services, members: [item] })
     }
     for (const [key, { services, members }] of signatures) {
-      if (members.length < minimumGroupSize || (parent.connectionGroup && members.length === leaves.length)) continue
+      if (members.length < minimumGroupSize || members.length === parent.children.length) continue
       const name = services.map(({ name }) => name).sort((a, b) => a.localeCompare(b)).join(' + ')
       addConnectionGroup(parent, key, name, members)
     }
@@ -244,6 +258,25 @@ const groupServices = (
       if (bucket) bucket.leaves.push(item)
       else services.set(id, { service, leaves: [item] })
     }
+    if (mode === 'infra') {
+      // Keep repeated resource types separate so links inside one service remain visible.
+      for (const [id, { service, leaves }] of [...services]) {
+        if (leaves.length < 2 * minimumGroupSize) continue
+        const types = new Map<string, HierarchyItem[]>()
+        for (const item of leaves) {
+          const type = item.node!.type
+          if (!types.has(type)) types.set(type, [])
+          types.get(type)!.push(item)
+        }
+        const repeated = [...types].filter(([, members]) => members.length >= minimumGroupSize)
+        if (repeated.length < 2) continue
+        services.delete(id)
+        for (const [type, members] of repeated) {
+          const name = service.name + ' · ' + shortResourceType(members[0].node!)
+          services.set(`service:${JSON.stringify([id, type])}`, { service: { ...service, name }, leaves: members })
+        }
+      }
+    }
     for (const [id, { service, leaves }] of services) {
       if (leaves.length < minimumGroupSize) continue
       const group = makeGroup(id, service.name, parent.stack, null, true)
@@ -264,7 +297,7 @@ const groupServices = (
       const triggers = [...bySource.values()].sort((a, b) => b.members.length - a.members.length || compare(a.service, b.service))
       for (const { service: source, members } of triggers) {
         const available = members.filter((item) => item.parent === group)
-        if (available.length < minimumGroupSize) continue
+        if (available.length < minimumGroupSize || available.length === leaves.length) continue
         const subgroup = addConnectionGroup(group, `events:${source.id}`, `${source.name} events`, available)
         groupByServiceSet(subgroup, available)
       }
@@ -393,7 +426,7 @@ export const buildHierarchy = (
   groupServices(items, resourceItems, nodes, edges, flowEdges, mode)
   const collect = (item: HierarchyItem): Set<string> => {
     if (item.group) {
-      item.children.sort(compare)
+      item.children.sort((a, b) => a.name.localeCompare(b.name) || compare(a, b))
       for (const child of item.children) for (const id of collect(child)) item.members.add(id)
     }
     return item.members

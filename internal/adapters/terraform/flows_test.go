@@ -1,6 +1,7 @@
 package terraform
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -108,5 +109,34 @@ func TestEventSourceMappingUsesPlannedQueueARN(t *testing.T) {
 	}
 	if len(sources) != 1 || sources[0] != "selected" {
 		t.Fatalf("unexpected event sources: %v", sources)
+	}
+}
+
+func TestPlannedIoTDelivery(t *testing.T) {
+	bucket := plannedResource("aws_s3_bucket.data", map[string]string{"bucket": "data"})
+	stream := plannedResource(firehoseType+".raw", map[string]string{"name": "delivery"})
+	stream.Values["extended_s3_configuration"] = json.RawMessage(`[{"bucket_arn":"arn:aws:s3:::data"}]`)
+	rule := plannedResource("aws_iot_topic_rule.device", nil)
+	rule.Values["enabled"] = json.RawMessage("true")
+	rule.Values["firehose"] = json.RawMessage(`[{"delivery_stream_name":"delivery"}]`)
+	fn := plannedResource(lambdaType+".read", nil)
+	fn.Values["environment"] = json.RawMessage(`[{"variables":{"BUCKET":"data"}}]`)
+	fn.Sensitive = map[string]json.RawMessage{"environment": json.RawMessage(`[{"variables":{"BUCKET":true}}]`)}
+	resources := []resource{bucket, stream, rule, fn}
+	g := readRoutePlan(t, "{}", resources, "", previewSources{})
+	names := map[string]string{}
+	for _, node := range g.Nodes {
+		names[node.ID] = node.Name
+	}
+	got := map[string]graph.Kind{}
+	for _, edge := range g.Edges {
+		got[names[edge.From]+" → "+names[edge.To]] = edge.Kind
+	}
+	if len(g.Edges) != 2 || got["device → delivery"] != graph.Triggers || got["delivery → data"] != graph.ConnectsTo {
+		t.Fatalf("unexpected flows %v", got)
+	}
+	rule.Values["enabled"] = json.RawMessage("false")
+	if g = readRoutePlan(t, "{}", resources, "", previewSources{}); len(g.Edges) != 1 {
+		t.Fatalf("disabled rule links %v", g.Edges)
 	}
 }

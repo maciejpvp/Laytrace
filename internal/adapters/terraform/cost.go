@@ -82,7 +82,7 @@ func (res resource) costResource(fallback map[string]json.RawMessage, masks ...j
 	}
 	for _, spec := range strings.Fields(model.fields + " region arn") {
 		field, alias, _ := strings.Cut(spec, ":")
-		if value, ok := res.costValue(field, fallback, maskValues); ok {
+		if value, ok := res.maskedValue(field, fallback, maskValues); ok {
 			fields[field] = value
 			if alias != "" {
 				fields[alias] = value
@@ -116,7 +116,7 @@ func (res resource) costResource(fallback map[string]json.RawMessage, masks ...j
 	}, true
 }
 
-func (res resource) costValue(field string, fallback map[string]json.RawMessage, masks []any) (any, bool) {
+func (res resource) maskedValue(field string, fallback map[string]json.RawMessage, masks []any) (any, bool) {
 	raw, present := res.Values[field]
 	if !present {
 		raw = fallback[field]

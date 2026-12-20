@@ -135,19 +135,22 @@ type moduleConfig struct {
 }
 
 type moduleScope struct {
-	parent    *moduleScope
-	address   string
-	call      *moduleCall
-	config    *moduleConfig
-	children  map[string]map[string]*moduleScope
-	resources map[string]map[string]string
-	configs   map[string]configResource
+	parent         *moduleScope
+	address        string
+	instancePrefix string
+	call           *moduleCall
+	config         *moduleConfig
+	children       map[string]map[string]*moduleScope
+	resources      map[string]map[string]string
+	configs        map[string]configResource
+	outputs        map[string]string
 }
 
 func (scope *moduleScope) addChild(part addressPart) *moduleScope {
 	child := &moduleScope{
-		parent: scope, address: scope.qualify("module." + part.name),
-		children: map[string]map[string]*moduleScope{}, resources: map[string]map[string]string{},
+		parent: scope, outputs: scope.outputs, address: scope.qualify("module." + part.name),
+		instancePrefix: scope.instancePrefix + "module." + part.String() + ".",
+		children:       map[string]map[string]*moduleScope{}, resources: map[string]map[string]string{},
 	}
 	if scope.config != nil {
 		child.call = scope.config.Calls[part.name]
@@ -170,7 +173,7 @@ func (scope *moduleScope) qualify(address string) string {
 }
 
 func addPlannedDependencies(resources map[string]resource, config *moduleConfig, nodes map[string]graph.Node, locals map[string][]string, sources previewSources, links *planLinks) {
-	root := &moduleScope{config: config, children: map[string]map[string]*moduleScope{}, resources: map[string]map[string]string{}}
+	root := &moduleScope{config: config, outputs: sources.outputs, children: map[string]map[string]*moduleScope{}, resources: map[string]map[string]string{}}
 	scopes := []*moduleScope{root}
 	flows := awsFlows{resources: make(map[string]flowResource, len(resources)), locals: locals, sources: sources, links: links}
 	for address, resource := range resources {
@@ -197,6 +200,8 @@ func addPlannedDependencies(resources map[string]resource, config *moduleConfig,
 			flows.resources[node.ID] = flowResource{resource: resource, scope: scope}
 		}
 	}
+	flows.values = map[[3]string][]string{}
+	flows.indexValues()
 	for _, scope := range scopes {
 		if scope.config == nil {
 			continue
@@ -205,8 +210,14 @@ func addPlannedDependencies(resources map[string]resource, config *moduleConfig,
 		for _, config := range scope.config.Resources {
 			scope.configs[config.Address] = config
 		}
+	}
+	for _, scope := range scopes {
+		if scope.config == nil {
+			continue
+		}
 		for _, config := range scope.config.Resources {
-			for _, id := range scope.resources[config.Address] {
+			for key, id := range scope.resources[config.Address] {
+				config := flows.instanceConfig(scope, config, key, id)
 				d := newDependencies(locals, func(to, source string) {
 					links.link(id, to, "after", source)
 				})
@@ -221,7 +232,19 @@ func addPlannedDependencies(resources map[string]resource, config *moduleConfig,
 						d.add(module.parent, module.call.configDependencies)
 					}
 				}
-				links.graph.OmittedRelations += len(d.missing)
+				for ref := range d.missing {
+					address := ref.scope.instancePrefix + ref.target
+					policy, ok := ref.declaredPolicy(sources)
+					if !ok || nodes[address].Change == graph.Delete {
+						links.graph.OmittedRelations++
+						continue
+					}
+					if _, exists := nodes[address]; !exists {
+						nodes[address] = policy
+						links.graph.Nodes = append(links.graph.Nodes, policy)
+					}
+					links.link(id, policy.ID, "after", "terraform_data_declaration")
+				}
 				if res, ok := flows.resources[id]; ok {
 					res.config = config
 					flows.resources[id] = res
@@ -229,8 +252,6 @@ func addPlannedDependencies(resources map[string]resource, config *moduleConfig,
 			}
 		}
 	}
-	flows.values = map[[3]string][]string{}
-	flows.indexValues()
 	flows.v2Routes = map[string]bool{}
 	for _, res := range flows.resources {
 		if res.Type == "aws_apigatewayv2_route" {
@@ -250,6 +271,26 @@ type scopedReference struct {
 	scope  *moduleScope
 	target string
 	source string
+}
+
+// Some exports omit data lookups from planned_values. Only a declared singleton
+// identifies a policy without guessing a count, instance key or remote ID.
+func (ref scopedReference) declaredPolicy(sources previewSources) (graph.Node, bool) {
+	parts := splitAddress(ref.target)
+	if len(parts) != 3 || parts[0].name != "data" || !cloudFrontPolicy(parts[1].name) || parts[2].key != "" {
+		return graph.Node{}, false
+	}
+	config, declared := ref.scope.configs[ref.target]
+	name := sources.policies[ref.scope.qualify(ref.target)]
+	if (!declared && name == "") || config.Count != nil || config.ForEach != nil {
+		return graph.Node{}, false
+	}
+	res := resource{Mode: "data", Type: parts[1].name, Name: parts[2].name}
+	node := res.node(ref.scope.instancePrefix+ref.target, graph.Unchanged)
+	if name != "" {
+		node.Name = "data." + name
+	}
+	return node, true
 }
 
 type dependencies struct {
@@ -304,10 +345,11 @@ func (d *dependencies) resolve(scope *moduleScope, parts []addressPart, source s
 		}
 		parts = parts[:3]
 	case "module":
-		parts = parts[:min(len(parts), 3)]
-		if len(parts) == 3 {
-			parts[2].key = ""
+		if len(parts) > 3 && parts[2].key == "" {
+			key, _ := json.Marshal(parts[3].name)
+			parts[2].key = "[" + string(key) + "]"
 		}
+		parts = parts[:min(len(parts), 3)]
 	case "var", "local":
 		parts = parts[:2]
 		parts[1].key = ""
@@ -339,9 +381,9 @@ func (d *dependencies) resolve(scope *moduleScope, parts []addressPart, source s
 			return
 		}
 	case "module":
-		output := ""
+		var output addressPart
 		if len(parts) == 3 {
-			output = parts[2].name
+			output = parts[2]
 		}
 		if d.resolveModule(scope, parts[1], output, source) {
 			return
@@ -370,7 +412,7 @@ func (d *dependencies) resolve(scope *moduleScope, parts []addressPart, source s
 	d.missing[target] = true
 }
 
-func (d *dependencies) resolveModule(scope *moduleScope, module addressPart, name, source string) bool {
+func (d *dependencies) resolveModule(scope *moduleScope, module, output addressPart, source string) bool {
 	if len(scope.children[module.name]) == 0 && module.key == "" && scope.config != nil {
 		// A module that only forwards inputs need not appear in planned_values.
 		if call := scope.config.Calls[module.name]; call != nil && call.Count == nil && call.ForEach == nil {
@@ -382,7 +424,7 @@ func (d *dependencies) resolveModule(scope *moduleScope, module addressPart, nam
 		if module.key != "" && key != module.key {
 			continue
 		}
-		if name == "" {
+		if output.name == "" {
 			found = true
 			if source == "terraform_depends_on" {
 				child.linkAll(d, source)
@@ -390,10 +432,15 @@ func (d *dependencies) resolveModule(scope *moduleScope, module addressPart, nam
 				child.linkAll(d, "terraform_module_dependency")
 			}
 		} else if child.config != nil {
-			if output, exists := child.config.Outputs[name]; exists {
+			if declaration, exists := child.config.Outputs[output.name]; exists {
 				found = true
-				d.expression(child, output.Expression.References, source)
-				for _, ref := range output.DependsOn {
+				refs := declaration.Expression.References
+				base := child.outputs[child.qualify(output.name)]
+				if output.key != "" && base != "" && len(refs) == 1 && refs[0] == base && child.resources[base][output.key] != "" {
+					refs = []string{base + output.key}
+				}
+				d.expression(child, refs, source)
+				for _, ref := range declaration.DependsOn {
 					d.resolve(child, splitAddress(ref), "terraform_depends_on")
 				}
 			}

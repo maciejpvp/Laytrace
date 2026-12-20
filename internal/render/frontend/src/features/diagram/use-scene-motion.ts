@@ -2,12 +2,13 @@ import type { RefObject } from 'react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { motionTime } from '../../lib/motion'
 import type { Point, Scene } from './layout/layout-model'
+import type { LayoutAnchor } from './layout/scene-motion.ts'
 import { isDenseScene } from './layout/route-visibility'
-import { canPlace, motionFrame, moveCard, placementKey, positionScene, translateScene } from './layout/scene-motion.ts'
+import { canPlace, expansionOffset, motionFrame, moveCard, placementKey, positionScene, translateScene } from './layout/scene-motion.ts'
 
 export const useSceneMotion = (
   target: Scene | undefined,
-  anchor: RefObject<string | null>,
+  anchor: RefObject<LayoutAnchor | null>,
   measure: (text: string) => number,
   fixed = false,
   workflow = false,
@@ -65,7 +66,7 @@ export const useSceneMotion = (
     const previousTarget = settled.current
     drag.current = undefined
     let next = positionScene(target, saved.current, measure)
-    const id = anchor.current
+    const id = anchor.current?.id
     const from = id ? current?.layout.positions.get(id) : undefined
     const to = id ? next.layout.positions.get(id) : undefined
     const switchingWorkflow = (workflow || previousWorkflow.current) && previousTarget?.tree !== target.tree
@@ -75,7 +76,7 @@ export const useSceneMotion = (
     } else if (fixed && id && current?.tree === target.tree) {
       animate(current, next, motionTime.feedback, true)
     } else if (!fixed && from && to && current?.tree === target.tree) {
-      next = translateScene(next, { x: from.x - to.x, y: from.y - to.y })
+      next = translateScene(next, expansionOffset(from, to, anchor.current?.viewport))
       const distance = Math.max(Math.abs(from.height - to.height), Math.abs(from.width - to.width))
       animate(current, next, Math.max(motionTime.feedback, Math.min(motionTime.workspace, distance * 2)), true)
     } else {

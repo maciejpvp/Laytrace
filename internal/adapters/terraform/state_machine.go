@@ -32,6 +32,9 @@ func (a awsFlows) linkStateMachine(id string, res flowResource) {
 		}
 		a.edge(id, id, target, graph.ConnectsTo, "definition.States", label, details)
 	}
+	for _, to := range a.references(res, "definition", nil, "aws_batch_job_definition", "aws_batch_job_queue") {
+		a.edge(id, id, to, graph.ConnectsTo, "definition", "Batch configuration", "")
+	}
 	var definition stateMachine
 	if body := res.value("definition"); body != "" && json.Unmarshal([]byte(body), &definition) == nil {
 		definition.lambdaTasks("", func(path, target string) {

@@ -78,3 +78,49 @@ func TestDependenciesAndAmbiguousIDsDoNotBecomeTraffic(t *testing.T) {
 		t.Fatal("invented traffic from ambiguous configuration/dependencies")
 	}
 }
+
+func TestIoTDeliveryFlow(t *testing.T) {
+	const stream = "stream"
+	resources := []resource{
+		{URN: "bucket", Type: bucketV2Type, Outputs: map[string]json.RawMessage{"arn": json.RawMessage(`"arn:aws:s3:::data"`)}},
+		{URN: stream, Type: firehoseType, Inputs: map[string]json.RawMessage{
+			"name": json.RawMessage(`"delivery"`), "extendedS3Configuration": json.RawMessage(`{"bucketArn":"arn:aws:s3:::data"}`)}},
+		{URN: "rule", Type: "aws:iot/topicRule:TopicRule", Inputs: map[string]json.RawMessage{
+			"enabled": json.RawMessage("true"), "firehoses": json.RawMessage(`[{"deliveryStreamName":"delivery"}]`)},
+			PropertyDependencies: map[string][]string{"firehoses": {stream}}},
+	}
+	links := resolveAWS(resources)
+	if len(links) != 2 || len(links[edgeKey{from: "rule", to: stream, kind: graph.Triggers}]) != 1 ||
+		len(links[edgeKey{from: stream, to: "bucket", kind: graph.ConnectsTo}]) != 1 {
+		t.Fatalf("unexpected delivery links %v", links)
+	}
+	resources[2].Inputs["firehoses"] = json.RawMessage(`[{"deliveryStreamName":"` + unknownValue + `"}]`)
+	if links = resolveAWS(resources); len(links[edgeKey{from: "rule", to: stream, kind: graph.ConnectsTo}]) != 1 {
+		t.Fatalf("unresolved action links %v", links)
+	}
+	resources[2].Inputs["enabled"] = json.RawMessage("false")
+	if links = resolveAWS(resources); len(links) != 1 {
+		t.Fatalf("disabled rule links %v", links)
+	}
+}
+
+func TestWorkflowPropertyDependencies(t *testing.T) {
+	resources := []resource{
+		{URN: "job", Type: "aws:batch/jobDefinition:JobDefinition"},
+		{URN: "queue", Type: queueType, ID: "jobs"},
+		{URN: "data", Type: bucketType},
+		{URN: "fn", Type: lambdaType, ID: "handler", PropertyDependencies: map[string][]string{"environment": {"data"}}},
+		{URN: "workflow", Type: machineType, PropertyDependencies: map[string][]string{"definition": {"fn", "job"}, "roleArn": {"queue"}}},
+		{URN: "disabled", Type: "aws:lambda/eventSourceMapping:EventSourceMapping", Inputs: map[string]json.RawMessage{
+			"enabled": json.RawMessage("false"), "eventSourceArn": json.RawMessage(`"jobs"`), "functionName": json.RawMessage(`"handler"`)}},
+	}
+	links := resolveAWS(resources)
+	if len(links) != 4 {
+		t.Fatalf("unexpected links %v", links)
+	}
+	for _, pair := range [][2]string{{"fn", "data"}, {"workflow", "fn"}, {"workflow", "job"}, {"queue", "fn"}} {
+		if len(links[edgeKey{from: pair[0], to: pair[1], kind: graph.ConnectsTo}]) != 1 {
+			t.Fatalf("missing configuration reference %v", pair)
+		}
+	}
+}

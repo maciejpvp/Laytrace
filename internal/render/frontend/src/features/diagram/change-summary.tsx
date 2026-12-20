@@ -1,9 +1,9 @@
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Flag, Layers } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleHelp, Flag, Layers, TriangleAlert } from 'lucide-react'
 import { Accordion as AccordionPrimitive } from 'radix-ui'
 import { memo, useMemo, useState } from 'react'
 import { ServiceIcon } from '../../components/service-icon'
-import { serviceFor } from '../../lib/graph-projection'
-import type { Change, ChangeRule, ChangeRuleReport, Resource, Service, ServiceIcons } from '../../lib/graph.types'
+import { dependencyCycles, serviceFor } from '../../lib/graph-projection'
+import type { Change, ChangeRule, ChangeRuleReport, GraphEdge, Resource, Service, ServiceIcons } from '../../lib/graph.types'
 import { changeIndicators, changesByStatus, countLabel, displayChange, filterResourceChanges, replacementOrderLabels, serviceIconSrc, shortResourceType, type DisplayChange } from '../../lib/graph-view'
 import { cn } from '../../lib/utils'
 import { Accordion } from '../../ui/accordion'
@@ -87,8 +87,9 @@ const ResourceRow = memo(function ResourceRow({ resource, rules, showStack, avai
   )
 })
 
-export function ChangeSummary({ resources, changeRules, icons, available, selected, onHover, onResource }: {
+export function ChangeSummary({ resources, edges, changeRules, icons, available, selected, onHover, onResource }: {
   resources: Resource[]
+  edges: GraphEdge[]
   changeRules?: ChangeRuleReport
   icons: ServiceIcons
   available: ReadonlyMap<string, unknown>
@@ -100,6 +101,10 @@ export function ChangeSummary({ resources, changeRules, icons, available, select
   const [appliedRules, setAppliedRules] = useState<ReadonlySet<string>>(new Set())
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set())
   const ruleDefinitions = useMemo(() => new Map(changeRules?.rules.map((rule) => [rule.id, rule])), [changeRules])
+  const cyclic = useMemo(() => {
+    const ids = dependencyCycles(edges)
+    return resources.filter(({ id }) => ids.has(id))
+  }, [resources, edges])
   const changedResources = useMemo(() => filterResourceChanges(resources), [resources])
   const matchesByRule = useMemo(() => {
     const matchesByRule = new Map<string, number>()
@@ -130,7 +135,7 @@ export function ChangeSummary({ resources, changeRules, icons, available, select
     }
   }, [changedResources, appliedRules])
 
-  if (!groups.length && !changeRules) return null
+  if (!groups.length && !changeRules && !cyclic.length) return null
 
   const groupIds = groups.map(({ service }) => service.id)
   const expandedGroups = groupIds.filter((id) => !collapsedGroups.has(id))
@@ -158,6 +163,11 @@ export function ChangeSummary({ resources, changeRules, icons, available, select
         onClick={() => { setOpen(!open); onHover(undefined) }}
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-foreground">Resource changes</span>
+        {cyclic.length > 0 && (
+          <span className="flex items-center gap-1 text-cost-warning">
+            <Icon icon={TriangleAlert} className="size-3.5" />{cyclic.length} in cycles
+          </span>
+        )}
         {changeRules && <span className="shrink-0">{flagged} flagged</span>}
         {(Object.keys(changeIndicators) as DisplayChange[]).map((change) => {
           const count = counts.get(change)
@@ -166,6 +176,17 @@ export function ChangeSummary({ resources, changeRules, icons, available, select
         <Icon icon={ChevronDown} className={`size-3.5 shrink-0 ${open ? 'rotate-180' : ''}`} />
       </Button>
       <div id="change-summary-content" className={open ? 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]' : 'hidden'}>
+        {open && cyclic.length > 0 && (
+          <section aria-label="Deployment dependency cycles" className="border-t px-2.5 py-2">
+            <p className="font-semibold text-cost-warning">Review circular deployment dependencies</p>
+            {cyclic.map(({ id, name, stack, type }) => (
+              <Button key={id} type="button" unstyled disabled={!available.has(id)}
+                className={`block w-full truncate py-1 text-left enabled:cursor-pointer hover:underline ${focus}`}
+                title={[stack, type, name].filter(Boolean).join(' · ')}
+                onClick={() => onResource(id)}>{name} · {stack || type}</Button>
+            ))}
+          </section>
+        )}
         {open && changeRules && (
           <ChangeRuleFilter report={changeRules} matches={matchesByRule} applied={appliedRules}
             visibleCount={visibleCount} onApply={(rules) => { setAppliedRules(rules); onHover(undefined) }} />

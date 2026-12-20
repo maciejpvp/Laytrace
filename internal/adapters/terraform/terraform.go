@@ -294,6 +294,9 @@ func (r resource) node(address string, change graph.Change) graph.Node {
 	name := parts[len(parts)-1].String()
 	if r.Mode == "data" {
 		name = "data." + name
+		if value := r.value("name"); cloudFrontPolicy(r.Type) && managedPolicyName(value) {
+			name = "data." + value
+		}
 	} else if modules := moduleParts(parts); r.Type == "aws_lambda_function" && r.Name == "this" && len(modules) > 0 {
 		name = modules[len(modules)-1].String() + parts[len(parts)-1].key
 	}
@@ -308,8 +311,18 @@ func (r resource) node(address string, change graph.Change) graph.Node {
 
 var displayName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
+func cloudFrontPolicy(kind string) bool {
+	return kind == "aws_cloudfront_cache_policy" || kind == "aws_cloudfront_origin_request_policy"
+}
+
+func managedPolicyName(name string) bool {
+	return strings.HasPrefix(name, "Managed-") && displayName.MatchString(name)
+}
+
 func awsService(resourceType string) string {
 	switch {
+	case resourceType == firehoseType:
+		return "kinesisfirehose"
 	case strings.HasPrefix(resourceType, "aws_api_gateway_"), strings.HasPrefix(resourceType, "aws_apigatewayv2_"):
 		return "api-gateway"
 	case strings.HasPrefix(resourceType, "aws_cloudwatch_event_"):

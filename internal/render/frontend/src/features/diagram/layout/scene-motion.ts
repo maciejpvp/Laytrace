@@ -32,6 +32,18 @@ export const layoutBounds = (positions: Layout['positions'], routes: readonly (R
   return { positions, left, top, width: right - left, height: bottom - top }
 }
 
+export type LayoutAnchor = { id: string; viewport?: Bounds }
+
+// Keep a newly opened group on screen at the current zoom, starting at its header if it is too tall.
+export function expansionOffset(from: Position, to: Position, viewport?: Bounds) {
+  let { x, y } = from
+  if (viewport && from.depth && (to.width > from.width || to.height > from.height)) {
+    x = Math.max(viewport.x, Math.min(x, viewport.x + viewport.width - to.width))
+    y = Math.max(viewport.y, Math.min(y, viewport.y + viewport.height - to.height))
+  }
+  return { x: x - to.x, y: y - to.y }
+}
+
 export const translateScene = (scene: Scene, delta: Point): Scene => {
   if (!delta.x && !delta.y) return scene
   const positions = new Map([...scene.layout.positions].map(([id, box]) =>
