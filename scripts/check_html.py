@@ -2,10 +2,10 @@
 """Check a generated flow HTML through file:// using an installed headless Chromium."""
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
-from html.parser import HTMLParser
 from pathlib import Path
 
 CHECK = r"""
@@ -959,28 +959,36 @@ try {
 """
 
 
-class Result(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.collect = False
-        self.text = ''
-
-    def handle_starttag(self, tag, attrs):
-        if tag == 'output' and ('id', 'qa-result') in attrs:
-            self.collect = True
-
-    def handle_endtag(self, tag):
-        if tag == 'output':
-            self.collect = False
-
-    def handle_data(self, data):
-        if self.collect:
-            self.text += data
+# Chromium virtual time can expire while the layout worker is still running.
+RUNNER = r"""
+import assert from 'node:assert/strict'
+const { chromium } = await import(process.env.LAYTRACE_PLAYWRIGHT ?? 'playwright-core')
+const [executablePath, url, name, width, height, reducedMotion, screenshot] = process.argv.slice(2)
+const browser = await chromium.launch({ executablePath, chromiumSandbox: true })
+try {
+  const page = await browser.newPage({
+    viewport: { width: Number(width), height: Number(height) }, reducedMotion, offline: true,
+  })
+  await page.goto(new URL('initial.html', url).href)
+  await page.locator('#stage[aria-busy="false"]').waitFor()
+  await page.getByText('Laying out resources…', { exact: true }).waitFor({ state: 'detached' })
+  await page.screenshot({ path: screenshot })
+  await page.goto(url + '?' + name)
+  const result = JSON.parse(await page.locator('#qa-result').textContent({ timeout: 90000 }))
+  assert.ok(result.ok, JSON.stringify(result))
+  console.log(name, JSON.stringify(result), screenshot)
+} finally {
+  await browser.close()
+}
+"""
 
 
 def main():
     if len(sys.argv) != 3:
         raise SystemExit('Usage: python3 scripts/check_html.py RESULT.html CHROMIUM_EXECUTABLE')
+    browser = shutil.which(sys.argv[2])
+    if not browser:
+        raise SystemExit(f'Chromium executable not found: {sys.argv[2]}')
     original = Path(sys.argv[1]).read_text()
     instrument = """<script>
 window.__qaErrors=[];window.__qaCSP=[];window.__qaResizeWarnings=[];
@@ -1055,23 +1063,13 @@ addEventListener("securitypolicyviolation",e=>window.__qaCSP.push(e.blockedURI))
                 document = document.replace('<script id="laytrace-icons"',
                     '<script id="laytrace-costs" type="application/json">' + json.dumps(costs) + '</script>\n'
                     + '<script id="laytrace-icons"', 1)
-            path.write_text(document.replace('<script id="laytrace-data"', instrument + '<script id="laytrace-data"', 1).replace('</body>', CHECK + '</body>', 1))
+            (Path(folder) / 'initial.html').write_text(document)
+            path.write_text(document.replace('<script id="laytrace-data"', instrument + '<script id="laytrace-data"', 1)
+                            .replace('</body>', CHECK + '</body>', 1))
             screenshot = Path(tempfile.gettempdir()) / f'laytrace-{name}.png'
-            command = [sys.argv[2], '--headless', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--user-data-dir=' + str(Path(folder) / f'profile-{name}'), f'--window-size={width},{height}', '--virtual-time-budget=15000', '--dump-dom']
-            if reduced:
-                command.append('--force-prefers-reduced-motion')
-            result = subprocess.run(command + [path.as_uri() + '?' + name], capture_output=True, text=True, timeout=45)
-            assert result.returncode == 0, f'Browser failed: {result.stderr[:300]}'
-            parser = Result()
-            parser.feed(result.stdout)
-            assert parser.text, 'Browser did not run the checks'
-            report = json.loads(parser.text)
-            assert report.get('ok'), report
-            # Screenshots show the actual initial view, separate from the interaction checks.
-            path.write_text(document)
-            capture = subprocess.run([arg for arg in command if arg != '--dump-dom' and not arg.startswith('--user-data-dir=')] + ['--user-data-dir=' + str(Path(folder) / f'capture-{name}'), '--screenshot=' + str(screenshot), path.as_uri()], capture_output=True, text=True, timeout=45)
-            assert capture.returncode == 0, capture.stderr[:300]
-            print(name, json.dumps(report), screenshot)
+            subprocess.run(['node', '--input-type=module', '-', str(Path(browser).absolute()), path.as_uri(),
+                            name, str(width), str(height), 'reduce' if reduced else 'no-preference', str(screenshot)],
+                           cwd=Path(__file__).parent, input=RUNNER, text=True, check=True, timeout=180)
 
 
 if __name__ == '__main__':
