@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { buildHierarchy, projectGraph } from '../src/lib/graph-projection.ts'
 import { layoutDiagram } from '../src/features/diagram/layout/elk-layout.ts'
 import { crossingGaps, routeTraffic } from '../src/features/diagram/layout/route-traffic.ts'
-import { canPlace, motionFrame, moveCard, placementKey, positionScene, revealInPlace, translateScene } from '../src/features/diagram/layout/scene-motion.ts'
+import { canPlace, expansionOffset, motionFrame, moveCard, placementKey, positionScene, revealInPlace, translateScene } from '../src/features/diagram/layout/scene-motion.ts'
 import type { Graph } from '../src/lib/graph.types.ts'
 import type { Scene } from '../src/features/diagram/layout/layout-model.ts'
 
@@ -95,4 +95,13 @@ test('manual placement follows the port, rejects collisions and reapplies a save
   assert.equal(manuallyPlaced.layout.positions.get('a')!.x, point.x)
   assertSeparateRoutes(manuallyPlaced)
   assert.equal(positionScene(await scene(new Set(tree.items.keys())), saved, measure).layout.positions.get('a')!.x, point.x)
+})
+
+test('nested expansion keeps the header visible and leaves the camera and roots alone', () => {
+  const from = { x: 700, y: 450, width: 244, height: 94, depth: 1 }
+  const to = { x: 40, y: 20, width: 800, height: 500, depth: 1 }
+  const viewport = { x: 10, y: 60, width: 1000, height: 600 }
+  assert.deepEqual(expansionOffset(from, to, viewport), { x: 170, y: 140 })
+  assert.deepEqual(expansionOffset(from, { ...to, height: 3000 }, viewport), { x: 170, y: 40 })
+  assert.deepEqual(expansionOffset({ ...from, depth: 0 }, to, viewport), { x: 660, y: 430 })
 })

@@ -23,7 +23,7 @@ type DiagramProps = {
   retryLayout: () => void
   legend: ComponentProps<typeof ConnectionLegend>
   canvas?: ComponentProps<typeof DiagramCanvas>
-  resourceChanges: Pick<ComponentProps<typeof ChangeSummary>, 'available' | 'selected' | 'onResource'>
+  resourceChanges: Pick<ComponentProps<typeof ChangeSummary>, 'available' | 'selected' | 'onResource' | 'edges'>
   toolbar: Omit<ComponentProps<typeof Toolbar>, 'setTopology' | 'onClearWorkflow' | 'costControl' | 'inert'>
   mapControls: ComponentProps<typeof MapControls>
   onTopologyChange: (side: Topology) => void

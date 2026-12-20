@@ -22,25 +22,40 @@ type declaredRoutes map[[2]string][]routeDeclaration
 // shortcut: read native HCL for local modules and literal route maps in root
 // module calls. Saved plans use the evaluated values and supplied DOT graph.
 type previewSources struct {
-	routes declaredRoutes
-	locals map[string][]string
-	tasks  map[string][]taskDeclaration
+	policies map[string]string
+	indexed  map[[2]string]indexedReference
+	outputs  map[string]string
+	routes   declaredRoutes
+	locals   map[string][]string
+	tasks    map[string][]taskDeclaration
 }
 
 func readPreviewSources(directory string) previewSources {
-	sources := previewSources{routes: declaredRoutes{}, locals: map[string][]string{}, tasks: map[string][]taskDeclaration{}}
-	root, err := filepath.EvalSymlinks(directory)
+	sources := previewSources{
+		policies: map[string]string{},
+		indexed:  map[[2]string]indexedReference{}, outputs: map[string]string{},
+		routes: declaredRoutes{}, locals: map[string][]string{}, tasks: map[string][]taskDeclaration{},
+	}
+	root, err := filepath.Abs(directory)
 	if err != nil {
 		return sources
 	}
-	root, err = filepath.Abs(root)
+	root, err = filepath.EvalSymlinks(root)
 	if err == nil {
-		sources.readModule(hclparse.NewParser(), root, root, "", map[string]bool{})
+		// Shared local modules often live beside the environment directory.
+		boundary := root
+		for dir := root; dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+				boundary = dir
+				break
+			}
+		}
+		sources.readModule(hclparse.NewParser(), boundary, root, root, "", map[string]bool{})
 	}
 	return sources
 }
 
-func (s previewSources) readModule(parser *hclparse.Parser, root, directory, scope string, ancestors map[string]bool) {
+func (s previewSources) readModule(parser *hclparse.Parser, boundary, root, directory, scope string, ancestors map[string]bool) {
 	if ancestors[directory] {
 		return
 	}
@@ -80,9 +95,31 @@ func (s previewSources) readModule(parser *hclparse.Parser, root, directory, sco
 						s.locals[key] = append(s.locals[key], traversalAddress(reference))
 					}
 				}
-			case block.Type == "resource" && len(block.Labels) == 2 && block.Labels[0] == sfnType:
-				if definition := block.Body.Attributes["definition"]; definition != nil {
-					definitions[scope+sfnType+"."+block.Labels[1]] = definition.Expr
+			case block.Type == "output" && len(block.Labels) == 1:
+				if attr := block.Body.Attributes["value"]; attr != nil {
+					if target := keyedOutput(attr.Expr); target != "" {
+						s.outputs[scope+block.Labels[0]] = target
+					}
+				}
+			case block.Type == "data" && len(block.Labels) == 2 && cloudFrontPolicy(block.Labels[0]):
+				attrs := block.Body.Attributes
+				if attrs["name"] != nil && attrs["count"] == nil && attrs["for_each"] == nil {
+					value, diagnostics := attrs["name"].Expr.Value(nil)
+					if !diagnostics.HasErrors() && value.Type() == cty.String && value.IsKnown() && !value.IsNull() && managedPolicyName(value.AsString()) {
+						s.policies[scope+"data."+strings.Join(block.Labels, ".")] = value.AsString()
+					}
+				}
+			case block.Type == "resource" && len(block.Labels) == 2:
+				address := scope + strings.Join(block.Labels, ".")
+				if definition := block.Body.Attributes["definition"]; block.Labels[0] == sfnType && definition != nil {
+					definitions[address] = definition.Expr
+				}
+				if block.Body.Attributes["for_each"] != nil || block.Body.Attributes["count"] != nil {
+					for field, attr := range block.Body.Attributes {
+						if ref, ok := directIndex(attr.Expr); ok {
+							s.indexed[[2]string{address, field}] = ref
+						}
+					}
 				}
 			case block.Type == "module" && len(block.Labels) == 1:
 				if scope == "" {
@@ -99,8 +136,8 @@ func (s previewSources) readModule(parser *hclparse.Parser, root, directory, sco
 					value, diagnostics := source.Expr.Value(nil)
 					if !diagnostics.HasErrors() && value.Type() == cty.String && value.IsKnown() && !value.IsNull() {
 						if path := value.AsString(); strings.HasPrefix(path, "./") || strings.HasPrefix(path, "../") {
-							if child := projectPath(root, directory, path); child != "" {
-								s.readModule(parser, root, child, scope+"module."+block.Labels[0]+".", ancestors)
+							if child := projectPath(boundary, directory, path); child != "" {
+								s.readModule(parser, boundary, root, child, scope+"module."+block.Labels[0]+".", ancestors)
 							}
 						}
 					}

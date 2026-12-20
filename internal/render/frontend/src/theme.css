@@ -153,6 +153,29 @@
   contain: size;
 }
 
+@property --dock-open {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --dock-maximized {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.report-inspector-slot, .report-cost-slot {
+  --dock-open: 1;
+  --dock-maximized: 0;
+  transition: --dock-open var(--motion-workspace) var(--motion-standard),
+    --dock-maximized var(--motion-workspace) var(--motion-standard);
+
+  &[data-maximized="true"] { --dock-maximized: 1; }
+  &[inert] { --dock-open: 0; }
+  @starting-style { --dock-open: 0; }
+}
+
 .report-inspector-slot {
   --inspector-min: min(280px, 44vw);
   --inspector-max: min(520px, 44vw);

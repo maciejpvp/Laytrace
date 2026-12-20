@@ -19,6 +19,10 @@ func awsService(typePath string) string {
 	switch module {
 	case "apigateway", "apigatewayv2":
 		return "api-gateway"
+	case "kinesis":
+		if resource == "firehoseDeliveryStream" {
+			return "kinesisfirehose"
+		}
 	case "sfn":
 		return "step-functions"
 	case "cloudwatch":
@@ -40,6 +44,7 @@ func scalar(raw json.RawMessage) string {
 }
 
 const (
+	firehoseType     = "aws:kinesis/firehoseDeliveryStream:FirehoseDeliveryStream"
 	bucketType       = "aws:s3/bucket:Bucket"
 	bucketV2Type     = "aws:s3/bucketV2:BucketV2"
 	notificationType = "aws:s3/bucketNotification:BucketNotification"
@@ -241,6 +246,35 @@ func (a *awsResolver) relate(from, to string, kind graph.Kind, evidence graph.Ev
 
 func (a *awsResolver) resourceRelations(r resource) {
 	switch r.Type {
+	case "aws:iot/topicRule:TopicRule":
+		if string(r.Inputs["enabled"]) != "true" {
+			return
+		}
+		var actions []struct{ DeliveryStreamName json.RawMessage }
+		if json.Unmarshal(r.Inputs["firehoses"], &actions) != nil {
+			return
+		}
+		for _, action := range actions {
+			to := a.find(scalar(action.DeliveryStreamName), firehoseType)
+			kind, property := graph.Triggers, "inputs.firehoses[].deliveryStreamName"
+			if len(actions) == 1 && unavailable(action.DeliveryStreamName) {
+				to = a.dependency(r, "firehoses", firehoseType)
+				kind, property = graph.ConnectsTo, "propertyDependencies.firehoses"
+			}
+			a.flow(r.URN, to, kind, graph.Evidence{Resource: r.URN, Property: property, Label: "IoT rule action"})
+		}
+	case firehoseType:
+		var config struct{ BucketArn json.RawMessage }
+		raw := r.Inputs["extendedS3Configuration"]
+		if json.Unmarshal(raw, &config) != nil && !unavailable(raw) {
+			return
+		}
+		to, property := a.bucket(scalar(config.BucketArn)), "inputs.extendedS3Configuration.bucketArn"
+		if unavailable(config.BucketArn) {
+			to = a.dependency(r, "extendedS3Configuration", bucketType, bucketV2Type)
+			property = "propertyDependencies.extendedS3Configuration"
+		}
+		a.flow(r.URN, to, graph.ConnectsTo, graph.Evidence{Resource: r.URN, Property: property, Label: "S3 delivery"})
 	case notificationType:
 		a.bucketNotification(r)
 	case integrationType:
@@ -423,6 +457,20 @@ func (a *awsResolver) eventRule(r resource) {
 }
 
 func (a *awsResolver) stateMachine(r resource) {
+	for _, to := range r.PropertyDependencies["definition"] {
+		switch a.byURN[to].Type {
+		case lambdaType:
+			if !unavailable(r.Inputs["definition"]) {
+				continue
+			}
+		case "aws:batch/jobDefinition:JobDefinition", "aws:batch/jobQueue:JobQueue":
+		default:
+			continue
+		}
+		a.flow(r.URN, to, graph.ConnectsTo, graph.Evidence{
+			Resource: r.URN, Property: "propertyDependencies.definition", Label: "State machine definition",
+		})
+	}
 	var definition any
 	if json.Unmarshal([]byte(scalar(r.Inputs["definition"])), &definition) == nil {
 		a.walkStates(r.URN, definition, "")
@@ -475,7 +523,7 @@ func (a *awsResolver) eventSourceMapping(r resource) {
 	to := a.resolve(r, "functionName", lambdaType)
 	label, details := mappingDescription(r, a.byURN[from].Type == tableType)
 	kind := graph.Triggers
-	if unavailable(r.Inputs["eventSourceArn"]) || unavailable(r.Inputs["functionName"]) {
+	if string(r.Inputs["enabled"]) == "false" || unavailable(r.Inputs["eventSourceArn"]) || unavailable(r.Inputs["functionName"]) {
 		kind = graph.ConnectsTo
 	}
 	a.flow(from, to, kind, graph.Evidence{
@@ -484,6 +532,11 @@ func (a *awsResolver) eventSourceMapping(r resource) {
 }
 
 func (a *awsResolver) lambdaEnvironment(r resource) {
+	if unavailable(r.Inputs["environment"]) {
+		a.flow(r.URN, a.dependency(r, "environment", bucketType, bucketV2Type), graph.ConnectsTo, graph.Evidence{
+			Resource: r.URN, Property: "propertyDependencies.environment", Label: "environment → S3",
+		})
+	}
 	for _, target := range []struct{ kind, label string }{
 		{"aws:ec2/instance:Instance", "environment → EC2"},
 		{tableType, "environment → DynamoDB"},
@@ -514,7 +567,7 @@ func (a *awsResolver) taskEnvironment(r resource) {
 func (a *awsResolver) environmentReference(owner, key, value string) {
 	var to string
 	switch key {
-	case "MEDIA_BUCKET", "BUCKET_NAME", "S3_BUCKET":
+	case "BUCKET", "MEDIA_BUCKET", "BUCKET_NAME", "S3_BUCKET":
 		to = a.bucket(value)
 	case "QUEUE_URL", "QUEUE_ARN":
 		to = a.find(value, queueType)

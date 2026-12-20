@@ -129,6 +129,15 @@ npm test --prefix internal/render/frontend
 go test ./...
 ```
 
+Testy raportu offline wymagają Pythona 3, Node.js, Playwright Core i przeglądarki opartej na Chromium. Ustaw `CHROMIUM` na ścieżkę do jej pliku wykonywalnego. Skrypt zapisuje zrzuty ekranu w katalogu tymczasowym.
+
+```bash
+npm install --prefix scripts --no-save --no-package-lock --ignore-scripts playwright-core@1.65.1
+mkdir -p .cache
+go run ./cmd/laytrace render --provider=pulumi --input testdata/pulumi/flow-details.json --output .cache/flow.html
+python3 scripts/check_html.py .cache/flow.html "$CHROMIUM"
+```
+
 Strona Astro wymaga Node.js 22.23.4 lub nowszego i wersji Go z `go.mod`. Uruchom podgląd pod adresem `http://localhost:4321/Laytrace/`.
 
 ```bash

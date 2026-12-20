@@ -13,7 +13,8 @@ import type {
 } from '../lib/graph.types'
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useCamera } from '../features/diagram/use-camera'
+import type { LayoutAnchor } from '../features/diagram/layout/scene-motion'
+import { cameraConfig, useCamera } from '../features/diagram/use-camera'
 import { useDiagramLayout } from '../features/diagram/use-diagram-layout'
 import { useInspector } from '../features/inspector/use-inspector'
 import { activeEdges, buildHierarchy, collapsedServiceAncestor, defaultTopology, dependentTopology, downstreamDependencies, isCDKPreviewResource, isFlow, projectGraph, revealResource } from '../lib/graph-projection.ts'
@@ -66,7 +67,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
   const zoomLabel = useRef<HTMLOutputElement>(null)
   const reveal = useRef<{ id: string; fromChanges?: boolean } | null>(null)
   const toggleFocus = useRef<string | null>(null)
-  const layoutAnchor = useRef<string | null>(null)
+  const layoutAnchor = useRef<LayoutAnchor | null>(null)
   const restoreOrigin = useRef<InspectorOrigin | null>(null)
   const findOpener = (origin: InspectorOrigin | null) => {
     if (origin && typeof origin !== 'string') {
@@ -199,17 +200,27 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     }
   }, [scene, current, selection, activePath, viewScope])
 
+  const { flow } = camera
   const toggle = useCallback((id: string) => {
     cancelPointerOpen()
     toggleFocus.current = id
-    layoutAnchor.current = id
+    layoutAnchor.current = { id }
+    if (flow.current && stage.current) {
+      const { x, y, zoom } = flow.current.getViewport()
+      const { clientWidth, clientHeight } = stage.current
+      const { mobileTopPadding: top, bottomPadding: pad } = cameraConfig
+      layoutAnchor.current.viewport = {
+        x: (pad - x) / zoom, y: (top - y) / zoom,
+        width: (clientWidth - 2 * pad) / zoom, height: (clientHeight - top - pad) / zoom,
+      }
+    }
     setExpansions((previous) => {
       const next = new Set(previous[expansionKey] ?? initialExpanded)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return { ...previous, [expansionKey]: next }
     })
-  }, [expansionKey, initialExpanded, cancelPointerOpen])
+  }, [expansionKey, initialExpanded, cancelPointerOpen, flow])
 
   const revealOnDiagram = (id: string, center = true) => {
     const target = tree.resourceItems.has(id) ? tree : infra
@@ -221,7 +232,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
     const item = target.items.get(itemId)!
     const group = collapsedServiceAncestor(item, next)
     if (target === tree && group && !current.items.has(itemId))
-      layoutAnchor.current = group.id
+      layoutAnchor.current = { id: group.id }
     reveal.current = center ? { id: itemId } : null
     if (target !== tree) setMode('infra')
     if (next.size !== alreadyExpanded.size)
@@ -312,6 +323,7 @@ export const useViewer = (baseGraph: Graph, icons: ServiceIcons, path?: Workflow
       isEmpty: graph.nodes.length === 0,
       noFlow: !activePath && graph.nodes.length > 0 && mode === 'flow' && !tree.flowIDs.size,
       resourceChanges: {
+        edges: infra.edges,
         available: infra.resourceItems,
         selected: (pendingItem ?? selection)?.item?.node?.id,
         onResource: openChangedResource,

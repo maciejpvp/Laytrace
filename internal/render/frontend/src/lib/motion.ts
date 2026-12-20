@@ -26,6 +26,7 @@ export const motionVariables = {
   '--motion-feedback': `${motionTime.feedback}ms`,
   '--motion-popover': `${motionTime.popover}ms`,
   '--motion-disclosure': `${motionTime.disclosure}ms`,
+  '--motion-workspace': `${motionTime.workspace}ms`,
   '--motion-standard': `cubic-bezier(${standard.join(', ')})`,
   '--motion-enter': `cubic-bezier(${enter.join(', ')})`,
   '--motion-exit': `cubic-bezier(${exit.join(', ')})`,

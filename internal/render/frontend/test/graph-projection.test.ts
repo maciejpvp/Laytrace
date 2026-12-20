@@ -8,7 +8,7 @@ import type {
 } from '../src/lib/graph.types.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activeEdges, buildHierarchy, dependentTopology, downstreamDependencies, edgeCaption, flowDescriptions, isCDKPreviewResource, projectGraph, revealResource, serviceFor } from '../src/lib/graph-projection.ts'
+import { activeEdges, buildHierarchy, dependencyCycles, dependentTopology, downstreamDependencies, edgeCaption, flowDescriptions, isCDKPreviewResource, projectGraph, revealResource, serviceFor } from '../src/lib/graph-projection.ts'
 import { groupBySharedEndpoint, groupDependenciesByService } from '../src/features/inspector/relation-groups.ts'
 const node = (id: string, type = 'test', stack = 'stack'): Resource => ({
   id,
@@ -598,4 +598,51 @@ test('a shared incoming event source groups resources with different configurati
     assert.equal(focused.representatives.get(triggers[0]), triggers[0])
     assert.equal(focused.representatives.get(triggers[1]), events.id)
   }
+})
+
+test('checks deployment cycles before grouping and within one snapshot', () => {
+  const edges = [
+    edge('a', 'b', 'depends_on'), edge('b', 'a', 'triggers'),
+    edge('b', 'c', 'depends_on', 'after'), edge('c', 'a', 'depends_on', 'before'),
+    edge('b', 'd', 'depends_on', 'after'), edge('d', 'b', 'depends_on', 'after'),
+    edge('d', 'c', 'connects_to'),
+  ]
+  assert.deepEqual(dependencyCycles(activeEdges({ nodes, edges }, 'before')), new Set())
+  assert.deepEqual(dependencyCycles(activeEdges({ nodes, edges }, 'after')), new Set(['b', 'd']))
+})
+
+test('Infrastructure exposes repeated types and preserves the individual dependency evidence', () => {
+  for (const [provider, thing, policy] of [
+    ['terraform', 'aws_iot_thing', 'aws_iot_policy'],
+    ['aws-cdk', 'AWS::IoT::Thing', 'AWS::IoT::Policy'],
+    ['pulumi', 'aws:iot/thing:Thing', 'aws:iot/policy:Policy'],
+  ]) {
+    const devices = Array.from({ length: 100 }, (_, i) => String(i))
+    const graph = {
+      previewProvider: provider,
+      nodes: devices.flatMap((id) => [thing, policy].map((type) =>
+        ({ ...node(type + id, type), provider: 'aws', service: 'iot' }))),
+      edges: devices.map((id) => edge(policy + id, thing + id, 'depends_on')),
+    }
+    const tree = buildHierarchy(graph)
+    const view = projectGraph(tree, 'infra', new Set(), tree.initialExpanded)
+    assert.equal(view.representatives.size, 200)
+    assert.equal(view.edges.length, 1)
+    assert.equal(view.items.get(view.edges[0].from)?.name, 'IoT · Policy')
+    assert.equal(view.items.get(view.edges[0].to)?.name, 'IoT · Thing')
+    assert.deepEqual(view.edges[0].originals, graph.edges)
+    const focused = projectGraph(tree, 'infra', new Set(), tree.initialExpanded, policy + '4', true)
+    assert.deepEqual(focused.edges[0].originals, [graph.edges[4]])
+  }
+})
+
+test('opening a homogeneous Flow group reveals the members immediately', () => {
+  const graph = {
+    nodes: [{ ...node('api'), provider: 'aws', service: 'api-gateway' }, ...nodes.map((n) => ({ ...n, provider: 'aws', service: 'lambda' }))],
+    edges: nodes.map(({ id }) => edge('api', id, 'triggers')),
+  }
+  const tree = buildHierarchy(graph, 'after', 'flow')
+  const group = tree.resourceItems.get('a')!.parent!
+  assert.equal(group.name, 'Lambda')
+  assert.deepEqual(group.children.map(({ name }) => name), ['a', 'b', 'c', 'd'])
 })

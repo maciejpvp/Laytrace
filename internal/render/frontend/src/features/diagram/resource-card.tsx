@@ -56,12 +56,24 @@ const styles = {
 
 const costPercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
 
+// The distinguishing part of a generated name is often its suffix.
+function CardName({ name }: { name: string }) {
+  const chars = Array.from(name)
+  if (chars.length <= 20) return name
+  return (
+    <span className="flex min-w-0" title={name}>
+      <span className="truncate">{chars.slice(0, -13).join('')}</span>
+      <span className="max-w-[65%] shrink-0 truncate">{chars.slice(-13).join('')}</span>
+    </span>
+  )
+}
+
 export function DiagramItem({ data }: NodeProps<DiagramNode>) {
   const { item, bounds, workflowHeat } = data
   const percent = workflowHeat && (workflowHeat.share < 0.001 ? '<0.1%' : costPercent.format(workflowHeat.share))
   const costLabel = workflowHeat && `${percent} of ${workflowHeat.partial ? 'known ' : ''}workflow cost`
   const heatColor = workflowHeat && `color-mix(in srgb, var(--color-cost-warning) ${5 + 26 * workflowHeat.intensity}%, transparent)`
-  const name = <Text className={cn(styles.nodeName, data.drag && 'pr-8')}>{item.name}</Text>
+  const name = <Text className={cn(styles.nodeName, data.drag && 'pr-8')}><CardName name={item.name} /></Text>
   const usage = data.workflowUsage?.join(' · ')
   const usageClass = 'line-clamp-2 text-xs leading-tight text-muted-foreground'
   const {
@@ -230,7 +242,8 @@ const getCardPresentation = ({
     cardTopClassName: cn(styles.cardTop, item.group && styles.reserveToggle),
     count: item.service && hasChange ? `${resourceCount} · ${changeLabels[change]}` : resourceCount,
     showHeaderIcon: Boolean(service),
-    type: !item.group && service?.icon ? `${service.name} · ${type}` : type,
+    type: !item.group && service && (service.icon || (item.node.service && service.name !== item.node.service)) && service.name !== type
+      ? `${service.name} · ${type}` : type,
     accent: { backgroundColor: service?.color || '#8ba6be' },
     meta: groupStatus ? `${resourceCount} · ${groupStatus.compactSummary}` : item.stack,
     changeBadge: orderLabel ? {

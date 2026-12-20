@@ -79,6 +79,7 @@ export const shortResourceType = ({ type, provider, service }: Pick<Resource, 't
   for (const prefix of [provider, service?.replaceAll('-', '_')]) {
     if (prefix && name.startsWith(prefix + '_')) name = name.slice(prefix.length + 1)
   }
+  if (provider === 'aws') name = name.replace(/^(?:apigatewayv2|sfn|kinesis_firehose)_/, '')
   return name.replaceAll('_', ' ')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')

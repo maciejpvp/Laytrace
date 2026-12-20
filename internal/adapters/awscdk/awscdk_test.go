@@ -108,3 +108,68 @@ func TestReadInputsRejectsInvalidTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestIoTDeliveryFlow(t *testing.T) {
+	const input = `{"Resources":{
+	  "Bucket":{"Type":"AWS::S3::Bucket"},
+	  "Stream":{"Type":"AWS::KinesisFirehose::DeliveryStream","Properties":{"ExtendedS3DestinationConfiguration":{"BucketARN":{"Fn::GetAtt":["Bucket","Arn"]}}}},
+	  "Rule":{"Type":"AWS::IoT::TopicRule","Properties":{"TopicRulePayload":{"RuleDisabled":false,"Actions":[{"Firehose":{"DeliveryStreamName":{"Ref":"Stream"}}}]}}}
+	}}`
+	for _, disabled := range []bool{false, true} {
+		g, err := (Adapter{}).ReadInputs([]string{"example.json"}, func(string) (io.Reader, error) {
+			body := input
+			if disabled {
+				body = strings.Replace(input, "false", "true", 1)
+			}
+			return strings.NewReader(body), nil
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := map[string]string{}
+		for _, node := range g.Nodes {
+			names[node.ID] = node.Name
+		}
+		want := map[string]graph.Kind{"Stream → Bucket": graph.ConnectsTo}
+		if !disabled {
+			want["Rule → Stream"] = graph.Triggers
+		}
+		got := map[string]graph.Kind{}
+		dependencies := 0
+		for _, edge := range g.Edges {
+			if edge.Kind == graph.DependsOn {
+				dependencies++
+				continue
+			}
+			got[names[edge.From]+" → "+names[edge.To]] = edge.Kind
+		}
+		if !reflect.DeepEqual(got, want) || dependencies != 2 {
+			t.Fatalf("flows %v, dependencies %d", got, dependencies)
+		}
+	}
+}
+
+func TestStateMachineConfiguration(t *testing.T) {
+	const input = `{"Resources":{
+	  "Bucket":{"Type":"AWS::S3::Bucket"},
+	  "Worker":{"Type":"AWS::Lambda::Function","Properties":{"Environment":{"Variables":{"BUCKET":{"Ref":"Bucket"}}}}},
+	  "Queue":{"Type":"AWS::Batch::JobQueue"},
+	  "Other":{"Type":"AWS::Lambda::Function"},
+	  "Workflow":{"Type":"AWS::StepFunctions::StateMachine","DependsOn":"Other","Properties":{
+	    "DefinitionString":{"Fn::Join":["",["prefix",{"Fn::GetAtt":["Worker","Arn"]}]]},
+	    "DefinitionSubstitutions":{"queue":{"Ref":"Queue"}}}}
+	}}`
+	g, err := (Adapter{}).ReadInputs([]string{"example.json"}, func(string) (io.Reader, error) { return strings.NewReader(input), nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	properties := map[string]bool{}
+	for _, e := range g.Edges {
+		if e.Kind == graph.ConnectsTo {
+			properties[e.Evidence[0].Property] = true
+		}
+	}
+	if len(g.Edges) != 7 || !properties["Properties.DefinitionString"] || !properties["Properties.DefinitionSubstitutions"] || !properties["Properties.Environment.Variables.BUCKET"] {
+		t.Fatalf("unexpected connections %v", properties)
+	}
+}
