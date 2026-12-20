@@ -1,47 +1,31 @@
-import { m, useIsPresent } from 'motion/react'
+import { usePresence } from 'motion/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useMotionTransition } from '../lib/motion'
-
-const variants = {
-  split: { '--dock-open': 1, '--dock-maximized': 0 },
-  maximized: { '--dock-open': 1, '--dock-maximized': 1 },
-  closed: { '--dock-open': 0 },
-}
 
 export function Dock({ kind, maximized = false, children }: {
   kind: 'inspector' | 'cost'
   maximized?: boolean
   children: (present: boolean, resizable: boolean) => ReactNode
 }) {
-  const present = useIsPresent()
-  const transition = useMotionTransition('workspace')
+  const [present, remove] = usePresence()
+  const slot = useRef<HTMLDivElement>(null)
   const [settled, setSettled] = useState(false)
-  const readyFrame = useRef(0)
-  const target = maximized ? 'maximized' : 'split'
 
   useLayoutEffect(() => {
+    // Let CSS resize the canvas once per frame, outside React Flow's resize callbacks.
+    let active = true
     setSettled(false)
-    return () => cancelAnimationFrame(readyFrame.current)
-  }, [target, present])
+    Promise.allSettled(slot.current!.getAnimations().map(animation => animation.finished)).then(() => {
+      if (!active) return
+      if (present) setSettled(true)
+      else remove()
+    })
+    return () => { active = false }
+  }, [present, maximized, remove])
 
   return (
-    <m.div
-      className={`report-${kind}-slot`}
-      inert={!present}
-      initial={transition.duration === 0 ? false : { '--dock-open': 0, '--dock-maximized': maximized ? 1 : 0 }}
-      variants={variants}
-      animate={target}
-      exit="closed"
-      transition={transition}
-      onAnimationComplete={(variant) => {
-        if (variant === target) {
-          cancelAnimationFrame(readyFrame.current)
-          readyFrame.current = requestAnimationFrame(() => setSettled(present))
-        }
-      }}
-    >
-      {children(present, present && !maximized && (settled || transition.duration === 0))}
-    </m.div>
+    <div ref={slot} className={`report-${kind}-slot`} inert={!present} data-maximized={maximized}>
+      {children(present, present && !maximized && settled)}
+    </div>
   )
 }

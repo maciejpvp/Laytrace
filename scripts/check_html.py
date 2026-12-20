@@ -22,7 +22,8 @@ try {
   const card=item=>item.closest('[data-diagram-card]');
   const tokens=getComputedStyle(document.documentElement);
   const cardColors={unchanged:tokens.getPropertyValue('--color-input').trim()};
-  for(const change of ['create','delete','update','replace'])cardColors[change]=tokens.getPropertyValue('--card-'+change).trim();
+  for(const change of ['create','delete','update'])cardColors[change]=tokens.getPropertyValue('--card-'+change).trim();
+  cardColors.replace=cardColors.delete;
   const swatch=document.createElement('span');
   document.body.append(swatch);
   swatch.style.backgroundColor='var(--color-muted)';
@@ -257,10 +258,9 @@ try {
   }else if(location.search.includes('dense-viewer')){
     const lambdaToggle=card(document.querySelector('[data-service="aws:lambda"]')).querySelector('[data-toggle]');
     await click(lambdaToggle);
-    const eventsToggle=document.querySelector('[data-toggle^="connections:"]');
-    await click(eventsToggle);
+    assert(!document.querySelector('[data-connection-group]'),'Redundant event group');
     assert(document.querySelectorAll('[data-node^="lambda-"]').length===graph.nodes.length-1,'Expansion lost Lambda cards');
-    assert(document.activeElement===eventsToggle,'Expansion lost keyboard focus');
+    assert(document.activeElement===lambdaToggle,'Expansion lost keyboard focus');
     await click($('fit'));
     const edges=[...document.querySelectorAll('#diagram [data-edge]')];
     assert(edges.length===graph.edges.length,'Simplified diagram lost connections');
@@ -278,7 +278,7 @@ try {
     assert(getComputedStyle(edges.find(edge=>edge.classList.contains('muted'))).filter==='none','Muted connections still use a graphics filter');
     await click(close());
     assert(document.activeElement===edges[0],'Closing the inspector lost connection focus');
-    await click(document.querySelector('[data-connection-group]'));
+    await click(document.querySelector('[data-service="aws:lambda"]'));
     await click(trigger(accordionItems().find(item=>trigger(item).textContent.startsWith('Resources in group'))));
     const member=activePage().querySelector('[data-member-id="lambda-150"]').closest('button');
     member.scrollIntoView({block:'center'});
@@ -652,7 +652,7 @@ try {
       assert($('details').textContent.includes('Source')&&$('details').textContent.includes('Target'),'Missing endpoint metadata');
       if(location.search.includes('long-mobile')){
         await until(()=>
-          dialog().closest('.report-inspector-slot').style.getPropertyValue('--dock-open')==='1',
+          dialog().getBoundingClientRect().left===0,
           'Mobile inspector did not finish opening');
         const rect=dialog().getBoundingClientRect(),body=$('details'),closeTop=close().getBoundingClientRect().top;
         assert(rect.left>=0&&rect.right<=innerWidth&&rect.top>=0&&rect.bottom<=innerHeight,'Mobile modal overflowed the viewport');

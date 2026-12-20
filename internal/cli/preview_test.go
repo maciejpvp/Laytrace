@@ -333,8 +333,11 @@ func TestPreviewGraphOutputErrors(t *testing.T) {
 }
 
 func TestPreview(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("fake xdg-open tests the Linux browser launcher")
+	launcher := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		launcher = "open"
+	} else if runtime.GOOS == "windows" {
+		t.Skip("fake CLI tools require a POSIX shell")
 	}
 	fixture, err := os.ReadFile("../../testdata/pulumi/preview.json")
 	if err != nil {
@@ -375,7 +378,7 @@ test "$PULUMI_ENABLE_STREAMING_JSON_PREVIEW" = false
 test -f Pulumi.yaml
 exec /bin/cat "$TEST_PREVIEW"
 `)
-	write(filepath.Join(tools, "xdg-open"), "#!/bin/sh\nprintf '%s' \"$1\" > \"$TEST_OPENED\"\n")
+	write(filepath.Join(tools, launcher), "#!/bin/sh\nprintf '%s' \"$1\" > \"$TEST_OPENED\"\n")
 	opened := filepath.Join(dir, "opened")
 	t.Setenv("PATH", tools)
 	t.Setenv("TMPDIR", previewDir)
@@ -393,7 +396,7 @@ exec /bin/cat "$TEST_PREVIEW"
 	if err != nil || !strings.Contains(string(data), `"change":"create"`) || !strings.Contains(string(data), `"change":"unchanged"`) || !strings.Contains(string(data), `"change":"delete"`) || strings.Contains(string(data)+logs.String(), "CANARY_SECRET") {
 		t.Fatal("missing preview statuses, HTML, or leaked secrets", err)
 	}
-	if !bytes.Contains(data, []byte(`<div id="laytrace-root"></div>`)) {
+	if !bytes.Contains(data, []byte(`id="laytrace-root"`)) || !bytes.Contains(data, []byte("window.laytraceReady")) {
 		t.Fatal("preview did not embed the React viewer")
 	}
 	rendered := filepath.Join(dir, "rendered.html")
@@ -417,7 +420,7 @@ exec /bin/cat "$TEST_PREVIEW"
 	if _, err := os.Stat(opened); !os.IsNotExist(err) {
 		t.Fatal("--no-open opened browser")
 	}
-	write(filepath.Join(tools, "xdg-open"), "#!/bin/sh\nexit 1\n")
+	write(filepath.Join(tools, launcher), "#!/bin/sh\nexit 1\n")
 	if cli.Run([]string{"preview", "--provider=pulumi"}) != 0 || !strings.Contains(logs.String(), "open the saved HTML manually") {
 		t.Fatal("browser failure must preserve successful generation")
 	}

@@ -45,7 +45,10 @@ func directIndex(expr hclsyntax.Expression) (indexedReference, bool) {
 	}
 	base, ok := index.Collection.(*hclsyntax.ScopeTraversalExpr)
 	key, direct := index.Key.(*hclsyntax.ScopeTraversalExpr)
-	if !ok || !direct || len(base.Traversal) != 2 {
+	if !ok || !direct {
+		return ref, false
+	}
+	if len(base.Traversal) != 2 && !(len(base.Traversal) == 3 && base.Traversal.RootName() == "module") {
 		return ref, false
 	}
 	ref.base, ref.selector = traversalAddress(base.Traversal), traversalAddress(key.Traversal)
@@ -77,10 +80,17 @@ func (a awsFlows) instanceConfig(scope *moduleScope, config configResource, key,
 	}
 	var selectedFields map[string]referenceGroups
 	for field, groups := range config.Expressions {
-		if len(groups) != 1 || len(groups[0]) != 2 {
+		if len(groups) != 1 {
 			continue
 		}
 		refs := groups[0]
+		// Terraform includes the module prefix for module.store.buckets[each.key].
+		if len(refs) == 3 && strings.HasPrefix(refs[1], "module.") && strings.HasPrefix(refs[0], refs[1]+".") {
+			refs = []string{refs[0], refs[2]}
+		}
+		if len(refs) != 2 {
+			continue
+		}
 		ref := a.sources.indexed[[2]string{scope.qualify(config.Address), field}]
 		var selected string
 		if ref.base != "" && slices.Contains(refs, ref.base) && slices.Contains(refs, ref.selector) {

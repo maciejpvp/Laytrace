@@ -36,11 +36,11 @@ func readPreviewSources(directory string) previewSources {
 		indexed:  map[[2]string]indexedReference{}, outputs: map[string]string{},
 		routes: declaredRoutes{}, locals: map[string][]string{}, tasks: map[string][]taskDeclaration{},
 	}
-	root, err := filepath.EvalSymlinks(directory)
+	root, err := filepath.Abs(directory)
 	if err != nil {
 		return sources
 	}
-	root, err = filepath.Abs(root)
+	root, err = filepath.EvalSymlinks(root)
 	if err == nil {
 		// Shared local modules often live beside the environment directory.
 		boundary := root

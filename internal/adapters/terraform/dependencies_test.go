@@ -143,7 +143,18 @@ resource "terraform_data" "copy" {
 			plannedResource("module.api.terraform_data.source"+number, nil),
 			plannedResource("module.api.terraform_data.copy"+number, nil))
 	}
-	g := readRoutePlan(t, config, resources, "digraph {\n}", readPreviewSources(dir+"/env"))
+	sources := readPreviewSources(dir + "/env")
+	t.Run("symlinked working directory", func(t *testing.T) {
+		alias := t.TempDir() + "/repo"
+		if err := os.Symlink(dir, alias); err != nil {
+			t.Skip(err)
+		}
+		t.Chdir(alias + "/env")
+		if !reflect.DeepEqual(readPreviewSources("."), sources) {
+			t.Fatal("reading through a symlink changed the sibling module references")
+		}
+	})
+	g := readRoutePlan(t, config, resources, "digraph {\n}", sources)
 	want := map[string][]string{"api → a": {"GET /a"}, "api → b": {"GET /b"}}
 	if got := endpointLabels(g); !reflect.DeepEqual(got, want) || len(g.Edges) != 12 || g.OmittedRelations != 0 {
 		t.Fatalf("routes %v, %d links, %d omitted", got, len(g.Edges), g.OmittedRelations)
@@ -173,7 +184,11 @@ func TestKeyedOutputPreservesExplicitDependencies(t *testing.T) {
 	if err := os.Mkdir(dir+"/lake", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/main.tf", []byte(`module "lake" { source = "./lake" }`), 0600); err != nil {
+	if err := os.WriteFile(dir+"/main.tf", []byte(`module "lake" { source = "./lake" }
+resource "terraform_data" "copy" {
+  for_each = toset(["data", "other"])
+  input = module.lake.buckets[each.key]
+}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(dir+"/lake/main.tf", []byte(`output "buckets" { value = {for k,b in aws_s3_bucket.lake : k => b.bucket} }`), 0600); err != nil {
@@ -181,21 +196,32 @@ func TestKeyedOutputPreservesExplicitDependencies(t *testing.T) {
 	}
 	const config = `{"module_calls":{"lake":{"module":{"outputs":{"buckets":{
 		"expression":{"references":["aws_s3_bucket.lake"]},"depends_on":["terraform_data.ready"]}}}}},
-		"resources":[{"address":"aws_lambda_function.fn","expressions":{"environment":{"references":["module.lake.buckets.data","module.lake.buckets","module.lake"]}}}]}`
+		"resources":[
+			{"address":"terraform_data.copy","expressions":{"input":{"references":["module.lake.buckets","module.lake","each.key"]}}},
+			{"address":"aws_lambda_function.fn","expressions":{"environment":{"references":["module.lake.buckets.data","module.lake.buckets","module.lake"]}}}]}`
 	g := readRoutePlan(t, config, []resource{
 		plannedResource("aws_lambda_function.fn", nil),
+		plannedResource(`terraform_data.copy["data"]`, nil),
+		plannedResource(`terraform_data.copy["other"]`, nil),
 		plannedResource("module.lake.terraform_data.ready", nil),
 		plannedResource(`module.lake.aws_s3_bucket.lake["data"]`, map[string]string{"bucket": "data"}),
 		plannedResource(`module.lake.aws_s3_bucket.lake["other"]`, map[string]string{"bucket": "other"}),
 	}, "digraph {\n}", readPreviewSources(dir))
-	if len(g.Edges) != 3 || g.OmittedRelations != 0 {
+	if len(g.Edges) != 7 || g.OmittedRelations != 0 {
 		t.Fatalf("unexpected links %v", g.Edges)
 	}
+	names := map[string]string{}
 	for _, n := range g.Nodes {
-		for _, e := range g.Edges {
-			if e.To == n.ID && (n.Name == "other" || n.Name == "ready" && e.Kind != graph.DependsOn) {
-				t.Fatalf("unexpected link to %s", n.Name)
-			}
+		names[n.ID] = n.Name
+	}
+	want := map[string]string{"fn": "data", `copy["data"]`: "data", `copy["other"]`: "other"}
+	for _, e := range g.Edges {
+		from, to := names[e.From], names[e.To]
+		if to == "ready" && e.Kind == graph.DependsOn {
+			continue
+		}
+		if want[from] != to {
+			t.Fatalf("unexpected %s link from %s to %s", e.Kind, from, to)
 		}
 	}
 }
