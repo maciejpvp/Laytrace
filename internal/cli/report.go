@@ -10,6 +10,8 @@ import (
 )
 
 const graphUsage = " --provider NAME --input [NAME=]FILE [--input ...] --output FILE"
+const offlineUsage = " [--offline]"
+const offlineHelp = "embed viewer assets for offline use (default: CDN)"
 const sidecarUsage = " [--graph-output FILE.json] [--cost-output FILE.json]"
 const changeRulesUsage = " [--change-rules FILE]"
 const changeRulesHelp = "JSON rules for highlighting resource field changes"
@@ -48,7 +50,9 @@ func (c *CLI) graphOrRender(command string, args []string) error {
 	costs := &app.CostOptions{}
 	sidecars := &app.Sidecars{}
 	var changeRules string
+	var offline bool
 	if command == "render" {
+		flags.BoolVar(&offline, "offline", false, offlineHelp)
 		costs = costFlags(flags)
 		sidecars = sidecarFlags(flags)
 		flags.StringVar(&changeRules, "change-rules", "", changeRulesHelp)
@@ -58,7 +62,7 @@ func (c *CLI) graphOrRender(command string, args []string) error {
 	if errors.Is(err, flag.ErrHelp) {
 		usage := graphUsage
 		if command == "render" {
-			usage += sidecarUsage + costUsage + changeRulesUsage
+			usage += offlineUsage + sidecarUsage + costUsage + changeRulesUsage
 		}
 		fmt.Fprintln(c.stdout, "Usage: laytrace "+command+usage+"\n"+c.app.ProviderHelp())
 		return nil
@@ -80,7 +84,7 @@ func (c *CLI) graphOrRender(command string, args []string) error {
 		return err
 	}
 	report, err := c.app.Render(context.Background(), inputs, app.ReportOptions{
-		Provider: *providerName, Output: *output, Sidecars: *sidecars, Costs: *costs, ChangeRulesPath: changeRules,
+		Provider: *providerName, Output: *output, Sidecars: *sidecars, Costs: *costs, ChangeRulesPath: changeRules, Offline: offline,
 	})
 	if *sidecars != (app.Sidecars{}) {
 		c.reportSaved(report)

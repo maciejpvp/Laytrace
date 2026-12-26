@@ -1,9 +1,10 @@
-// Package render embeds a self-contained diagram viewer in one HTML file.
+// Package render produces interactive HTML reports with CDN or embedded assets.
 package render
 
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"embed"
 	"encoding/base64"
 	"encoding/json"
@@ -34,6 +35,36 @@ var favicon []byte
 //go:embed icons/*.svg
 var iconFiles embed.FS
 
+// GoReleaser sets this to the published commit. Source builds leave it empty.
+var viewerRevision string
+
+const cdnHost = "https://cdn.jsdelivr.net"
+const publishedViewerRevision = "798faa33d1286b75366638052f69afeac6cdefbf"
+
+var cssIntegrity = integrity(css)
+var jsIntegrity = integrity(viewerJS)
+
+// Vite preserves CRLF in some licenses while Git stores them with LF.
+var matchesPublishedViewer = cssIntegrity == "sha256-cTIwVWd1UGTNW3fxH3BlLVfMKKnz9WBWHkvxWFERkvc=" &&
+	jsIntegrity == "sha256-3LQhkCWce5jHGJxA11Sau0klcG9mGSxLLmKhRAmChlk=" &&
+	integrity(strings.ReplaceAll(dependencyNotices, "\r\n", "\n")) == "sha256-icUh6kUVBsMwHZ5sFhlFtYC8p4gMqkhXOnU067eha8U="
+
+func viewerURL() string {
+	revision := viewerRevision
+	if revision == "" {
+		if !matchesPublishedViewer {
+			return ""
+		}
+		revision = publishedViewerRevision
+	}
+	return cdnHost + "/gh/maciejpvp/Laytrace@" + revision + "/internal/render/frontend/dist/"
+}
+
+func integrity(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
+}
+
 // Keep report JSON directly readable by the VS Code extension and offline tools.
 var viewerBundle = sync.OnceValues(func() (string, error) {
 	var buf bytes.Buffer
@@ -58,18 +89,39 @@ var page = template.Must(template.New("diagram").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'{{if .CDN}} https://cdn.jsdelivr.net{{end}}; worker-src blob:; style-src 'unsafe-inline'{{if .CDN}} https://cdn.jsdelivr.net{{end}}; img-src data:">
+<meta name="referrer" content="no-referrer">
 <title>Laytrace · Infrastructure diagram</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{.Favicon}}">
 </head>
 <body class="bg-background text-foreground">
 <div id="laytrace-root"><span role="status">{{if .Simulated}}SIMULATION · {{end}}Loading diagram…</span></div>
-<noscript>This diagram requires JavaScript. All scripts are embedded in this file.</noscript>
-<pre id="laytrace-licenses" hidden></pre>
+<noscript>This diagram requires JavaScript. {{if .CDN}}Internet access is required to load the viewer.{{else}}All scripts are embedded in this file.{{end}}</noscript>
+{{if .CDN}}<div id="laytrace-licenses" hidden><pre>{{.ShadcnNotice}}</pre><a href="{{.CDN}}licenses.md">Viewer dependency licenses</a></div>{{else}}<pre id="laytrace-licenses" hidden></pre>{{end}}
 <script id="laytrace-data" type="application/json">{{.Data}}</script>
 {{if .Costs}}<script id="laytrace-costs" type="application/json">{{.Costs}}</script>{{end}}
 <script id="laytrace-icons" type="application/json">{{.Icons}}</script>
 <script>
+{{if .CDN}}window.laytraceReady = (async () => {
+  const load = (element, parent) => new Promise((resolve, reject) => {
+    element.crossOrigin = "anonymous"
+    element.onload = resolve
+    element.onerror = reject
+    parent.append(element)
+  })
+  const style = document.createElement("link")
+  style.rel = "stylesheet"
+  style.href = {{.CDN}} + "viewer.css"
+  style.integrity = {{.CSSIntegrity}}
+  const script = document.createElement("script")
+  script.src = {{.CDN}} + "viewer.js"
+  script.integrity = {{.JSIntegrity}}
+  await load(style, document.head)
+  await load(script, document.body)
+})().catch(error => {
+  document.getElementById("laytrace-root").textContent = "Cannot load the diagram from the CDN. Check your internet connection or regenerate the report with --offline."
+  throw error
+}){{else}}
 window.laytraceReady = (async () => {
   const bytes = Uint8Array.from(atob({{.Bundle}}), c => c.charCodeAt(0))
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))
@@ -84,13 +136,13 @@ window.laytraceReady = (async () => {
 })().catch(error => {
   document.getElementById("laytrace-root").textContent = "Cannot open the diagram. Use a current browser with gzip decompression support."
   throw error
-})
+}){{end}}
 </script>
 </body>
 </html>
 `))
 
-func HTML(w io.Writer, g graph.Graph, report *cost.Report) error {
+func HTML(w io.Writer, g graph.Graph, report *cost.Report, offline bool) error {
 	if err := g.Validate(); err != nil {
 		return err
 	}
@@ -130,17 +182,27 @@ func HTML(w io.Writer, g graph.Graph, report *cost.Report) error {
 	if err != nil {
 		return err
 	}
-	bundle, err := viewerBundle()
-	if err != nil {
-		return err
+	var bundle, cdn string
+	if !offline {
+		cdn = viewerURL()
+	}
+	if cdn == "" {
+		bundle, err = viewerBundle()
+		if err != nil {
+			return err
+		}
 	}
 	// Only encoding/json output receives a trusted template type.
 	return page.Execute(w, struct {
-		Data      template.JS
-		Costs     template.JS
-		Icons     template.JS
-		Bundle    string
-		Favicon   string
-		Simulated bool
-	}{template.JS(data), costs, template.JS(iconJSON), bundle, base64.StdEncoding.EncodeToString(favicon), g.Simulated})
+		Data         template.JS
+		Costs        template.JS
+		Icons        template.JS
+		Bundle       string
+		CDN          string
+		ShadcnNotice string
+		CSSIntegrity string
+		JSIntegrity  string
+		Favicon      string
+		Simulated    bool
+	}{template.JS(data), costs, template.JS(iconJSON), bundle, cdn, shadcnNotice, cssIntegrity, jsIntegrity, base64.StdEncoding.EncodeToString(favicon), g.Simulated})
 }

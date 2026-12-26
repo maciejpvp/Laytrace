@@ -396,8 +396,8 @@ exec /bin/cat "$TEST_PREVIEW"
 	if err != nil || !strings.Contains(string(data), `"change":"create"`) || !strings.Contains(string(data), `"change":"unchanged"`) || !strings.Contains(string(data), `"change":"delete"`) || strings.Contains(string(data)+logs.String(), "CANARY_SECRET") {
 		t.Fatal("missing preview statuses, HTML, or leaked secrets", err)
 	}
-	if !bytes.Contains(data, []byte(`id="laytrace-root"`)) || !bytes.Contains(data, []byte("window.laytraceReady")) {
-		t.Fatal("preview did not embed the React viewer")
+	if !bytes.Contains(data, []byte(`id="laytrace-root"`)) {
+		t.Fatal("preview is missing the viewer root")
 	}
 	rendered := filepath.Join(dir, "rendered.html")
 	if cli.Run([]string{"render", "--provider=pulumi", "--input", filepath.Join(dir, "preview.json"), "--output", rendered}) != 0 {
@@ -414,8 +414,12 @@ exec /bin/cat "$TEST_PREVIEW"
 	if err := os.Remove(opened); err != nil {
 		t.Fatal(err)
 	}
-	if cli.Run([]string{"preview", "--provider=pulumi", "--no-open", "--output", "custom.html"}) != 0 {
+	if cli.Run([]string{"preview", "--provider=pulumi", "--no-open", "--offline", "--output", "custom.html"}) != 0 {
 		t.Fatal(logs.String())
+	}
+	offline, err := os.ReadFile("custom.html")
+	if err != nil || !bytes.Contains(offline, []byte("atob(")) || bytes.Contains(offline, []byte("https://cdn.jsdelivr.net")) {
+		t.Fatal("--offline preview did not embed the viewer", err)
 	}
 	if _, err := os.Stat(opened); !os.IsNotExist(err) {
 		t.Fatal("--no-open opened browser")

@@ -18,6 +18,8 @@ For deployment plan visualization examples and provider-specific coverage, see t
 | Export only the graph from saved provider data | `laytrace graph --provider NAME --input FILE --output review.json` | Normalized graph JSON |
 | Inspect a generated graph | `laytrace query --input review.json --summary` | JSON on standard output |
 
+HTML reports use a version-pinned jsDelivr CDN by default. Report generation works locally, and opening the HTML downloads the viewer's JavaScript and CSS. The graph and cost data remain embedded locally. Use `--offline` with `preview`, `render`, or `mock-topology` to embed all viewer assets and open the HTML without internet access. VS Code uses its packaged viewer. Source builds use a pinned, published viewer when the bundled assets match it. Otherwise they embed the local viewer automatically.
+
 Replace `NAME` with a provider from the table and `FILE` with the path to the saved input. Use a saved plan or preview to review planned changes. A stack export or synthesized template describes a snapshot.
 
 | Provider | Project directory for `preview` | File inputs for `render` and `graph` |
@@ -32,7 +34,7 @@ Run these commands in an empty folder. The sample uses a saved Pulumi preview an
 
 ```bash
 curl -fsSLo preview.json https://raw.githubusercontent.com/maciejpvp/Laytrace/main/docs/examples/image-pipeline.preview.json
-laytrace render --provider=pulumi --input preview.json --output review.html --graph-output review.json
+laytrace render --offline --provider=pulumi --input preview.json --output review.html --graph-output review.json
 laytrace query --input review.json --summary
 ```
 
@@ -244,7 +246,7 @@ info icon in a cell to see what is missing.
 
 `--costs` discovers service offers in the AWS Price List index. Unknown usage
 quantities appear as unavailable estimates and are excluded from the partial
-total. The saved report and workload controls work offline. The fallback region is
+total. The saved report and workload controls work offline when generated with `--offline`. The fallback region is
 `--cost-region`, then `AWS_REGION` or `AWS_DEFAULT_REGION`, then `us-east-1`.
 For CDK comparisons, install AWS CLI and configure access to read the deployed
 CloudFormation template in the stack's account and region. Pulumi comparisons

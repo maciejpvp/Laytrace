@@ -1,6 +1,6 @@
 # Architektura v0.1
 
-Status: **backend i interaktywny renderer offline zaimplementowane**. Widok wykorzystuje React Flow, shadcn/ui i Tailwind. Pakiet JS i CSS jest osadzany przez `go:embed`. Gotowy HTML działa bez serwera.
+Status: **backend i interaktywny renderer offline zaimplementowane**. Widok wykorzystuje React Flow, shadcn/ui i Tailwind. Domyślnie HTML pobiera JS i CSS z CDN przypiętego do wersji. Flaga `--offline` osadza pakiet przez `go:embed` i pozwala otworzyć raport bez internetu.
 Viewer buduje grupy stos → komponent z aktywnych relacji `contains`. Zwinięcie grupy agreguje widoczne krawędzie z zachowaniem oryginalnych dowodów. ELK.js wyznacza pozycje grup i kart, ortogonalne ścieżki oraz miejsca etykiet. React Flow używa tych współrzędnych do rysowania diagramu i obsługuje kamerę. Kliknięcie wspólnego odcinka pokazuje wszystkie trafione relacje, a wybór klawiaturą otwiera relację z fokusem. Gdy algorytm nie zwróci trasy, raport pokazuje liczbę niepoprowadzonych połączeń.
 
 
@@ -16,7 +16,7 @@ CLI przyjmuje również wiele wejść przez powtarzane `--input [org/project/sta
 - React + SVG: komponenty widoku, hooki kamery i historii pływającego inspektora, shadcn/ui i Tailwind.
 - Layout warstwowy z grupowaniem cykli przez SCC; pozycjonowanie na podstawie zdarzeń, osobno od referencji konfiguracji.
 - Vite buduje frontend w `internal/render/frontend/dist`. Go łączy wynik ze zweryfikowanymi danymi grafu i ikonami w samodzielny plik HTML.
-- Gotowy raport działa offline. Generowanie raportu z `--costs` korzysta z publicznego katalogu cen AWS.
+- Raport z `--offline` działa bez internetu. Generowanie raportu z `--costs` korzysta z publicznego katalogu cen AWS.
 
 Nie dodajemy Dagre jako fallbacku ani interfejsu pluginów przed wykazaniem potrzeby.
 
@@ -81,7 +81,7 @@ Dowody przepływu mają opcjonalne `label`/`details` bez zmiany `schemaVersion: 
 ## CLI
 
 ```bash
-Laytrace preview --provider=pulumi [--output laytrace.html] [--no-open]
+Laytrace preview --provider=pulumi [--output laytrace.html] [--no-open] [--offline]
 Laytrace render --provider=pulumi --input stack.json --output result.html
 Laytrace graph --provider=pulumi --input stack.json --output graph.json
 ```
@@ -96,7 +96,7 @@ Bez autodetekcji wielu adapterów, `--stack`, `--open`, wyboru theme/layoutu i p
 - Nazwa i typ pozostają danymi wejściowymi: wyświetlamy je jako tekst, nigdy jako HTML. Polityka nazw wymaga decyzji przed wydaniem.
 - Ścieżki właściwości w evidence też są danymi wejściowymi; objęte przeglądem minimalizacji i testami wycieków.
 - JSON osadzamy z escapowaniem bezpiecznym dla HTML; osobny test dla `</script>` i złośliwych etykiet.
-- Żadnych runtime fetch, CDN, zewnętrznych fontów, ikon, dynamicznych importów ani osobnych assetów.
+- W trybie `--offline` przeglądarka korzysta wyłącznie z zasobów osadzonych w HTML. W trybie CDN pobiera JS i CSS, a ich integralność sprawdza za pomocą SRI.
 - Brak automatycznego otwierania URL-i pochodzących z eksportu.
 - Canary tests sprawdzają HTML, graph JSON, stdout i stderr. Nie dowodzą, że dowolny eksport jest anonimowy.
 
@@ -134,7 +134,7 @@ Testy raportu offline wymagają Pythona 3, Node.js, Playwright Core i przegląda
 ```bash
 npm install --prefix scripts --no-save --no-package-lock --ignore-scripts playwright-core@1.65.1
 mkdir -p .cache
-go run ./cmd/laytrace render --provider=pulumi --input testdata/pulumi/flow-details.json --output .cache/flow.html
+go run ./cmd/laytrace render --offline --provider=pulumi --input testdata/pulumi/flow-details.json --output .cache/flow.html
 python3 scripts/check_html.py .cache/flow.html "$CHROMIUM"
 ```
 

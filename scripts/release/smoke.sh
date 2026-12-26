@@ -14,4 +14,14 @@ cd "$work"
 grep -Fq 'id="laytrace-data"' report.html
 grep -Fq 'id="laytrace-licenses"' report.html
 grep -Fq 'AWS::' report.html || grep -Fq 'aws:' report.html
-test "$(wc -c < report.html)" -gt 100000
+"$binary" render --offline --provider=pulumi --input "$fixture" --output offline.html
+grep -Fq 'atob(' offline.html
+if grep -Fq 'https://cdn.jsdelivr.net' offline.html; then
+  echo 'Offline report references the CDN' >&2
+  exit 1
+fi
+if [[ $version == *-dev.* ]] && cmp -s report.html offline.html; then
+  exit 0
+fi
+grep -Fq 'https://cdn.jsdelivr.net/gh/maciejpvp/Laytrace@' report.html
+test "$(wc -c < report.html)" -lt "$(wc -c < offline.html)"

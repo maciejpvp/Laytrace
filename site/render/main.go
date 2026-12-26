@@ -23,7 +23,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := render.HTML(os.Stdout, demo, nil); err != nil {
+	if err := render.HTML(os.Stdout, demo, nil, false); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -95,7 +95,7 @@ func inspectReportOutputs(output string, sidecars Sidecars) ([]os.FileInfo, erro
 	return infos, nil
 }
 
-func writeReport(output string, sidecars Sidecars, g graph.Graph, costs *cost.Report) (Report, error) {
+func writeReport(output string, sidecars Sidecars, g graph.Graph, costs *cost.Report, offline bool) (Report, error) {
 	if sidecars.Cost != "" && costs == nil {
 		return Report{}, errors.New("no cost data available to write")
 	}
@@ -103,7 +103,7 @@ func writeReport(output string, sidecars Sidecars, g graph.Graph, costs *cost.Re
 		return Report{}, err
 	}
 	if err := fileio.WriteAtomic(output, func(w io.Writer) error {
-		return render.HTML(w, g, costs)
+		return render.HTML(w, g, costs, offline)
 	}); err != nil {
 		return Report{}, err
 	}

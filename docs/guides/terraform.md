@@ -9,7 +9,7 @@ Laytrace turns a Terraform plan into an interactive AWS architecture diagram and
 From a checkout of the [Laytrace repository](https://github.com/maciejpvp/Laytrace), run these commands with the [Laytrace CLI installed](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#standalone-cli). The sample needs neither Terraform nor cloud credentials. Use fresh output filenames.
 
 ```sh
-laytrace render --provider=terraform \
+laytrace render --offline --provider=terraform \
   --input testdata/terraform/shop.plan.json \
   --input testdata/terraform/shop.plan.dot \
   --output shop-review.html --graph-output shop-review.json

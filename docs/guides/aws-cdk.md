@@ -19,7 +19,7 @@ For a deployed stack in a stable state, add `--cdk-diff-method=change-set` to re
 From a checkout of the [Laytrace repository](https://github.com/maciejpvp/Laytrace), run these commands with the [Laytrace CLI installed](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#standalone-cli). The example needs neither the CDK CLI nor an AWS account. Use fresh output filenames.
 
 ```sh
-laytrace render --provider=aws-cdk \
+laytrace render --offline --provider=aws-cdk \
   --input testdata/awscdk/Example.template.json \
   --output cdk-architecture.html --graph-output cdk-architecture.json
 laytrace query --input cdk-architecture.json --summary

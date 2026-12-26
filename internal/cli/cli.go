@@ -56,7 +56,7 @@ func (c *CLI) dispatch(args []string) error {
 }
 
 func (c *CLI) help() {
-	fmt.Fprintln(c.stdout, "Usage: laytrace --version\n       "+previewUsage+"\n       Laytrace graph"+graphUsage+"\n       Laytrace render"+graphUsage+sidecarUsage+costUsage+
+	fmt.Fprintln(c.stdout, "Usage: laytrace --version\n       "+previewUsage+"\n       Laytrace graph"+graphUsage+"\n       Laytrace render"+graphUsage+offlineUsage+sidecarUsage+costUsage+changeRulesUsage+
 		"\n       "+queryUsage+"\n       "+mockTopologyUsage+" (deprecated)\n"+c.app.ProviderHelp())
 }
 
