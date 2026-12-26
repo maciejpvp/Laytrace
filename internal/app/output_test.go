@@ -38,7 +38,7 @@ func TestWriteReportKeepsEarlierOutputsWhenSidecarFails(t *testing.T) {
 	graphFile := filepath.Join(dir, "graph.json")
 	costFile := filepath.Join(dir, "missing", "cost.json")
 	got, err := writeReport(html, Sidecars{Graph: graphFile, Cost: costFile},
-		adapter.NewGraph(), &cost.Report{})
+		adapter.NewGraph(), &cost.Report{}, false)
 	if err == nil || !strings.HasPrefix(err.Error(), "cannot save cost data:") {
 		t.Fatalf("writeReport error = %v, want cost write failure", err)
 	}

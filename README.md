@@ -19,7 +19,7 @@ See what an AWS deployment will change before you approve it. Laytrace is an ope
 
 Use the visual infrastructure diff to trace direct and indirect dependents, check what a delete or replacement could affect, and inspect evidence for detected links. The report can show VPCs, subnets, security groups, and IAM resources present in its inputs. Relationships depend on what the provider records and what Laytrace recognizes. The inspector shows resource identity, detected relationships, and opt-in field values where supported. Full property diffs, source-code navigation, effective IAM permissions, and network reachability are outside its scope.
 
-Run Laytrace as a local CLI or in desktop VS Code. Rendering saved inputs and opening standalone HTML work offline with no server or Laytrace account. Share the file directly or host it on your own static server. Live previews use your configured IaC tools and may require backend or cloud access.
+Run Laytrace as a local CLI or in desktop VS Code. Rendering saved inputs works locally. HTML reports load their viewer from a version-pinned CDN by default. Use `--offline` to embed the viewer and open the report without internet access. Share the file directly or host it on your own static server. Live previews use your configured IaC tools and may require backend or cloud access.
 
 ## Generate your first report
 
@@ -42,7 +42,7 @@ Laytrace writes `laytrace.html` and opens it in your browser. The preview uses y
 ## What you can do with a report
 
 - **Review a deployment plan.** Scan planned changes and open individual resources to inspect what changes and which connections Laytrace found.
-- **Explore the architecture.** Use **Flow** to follow events and invocations, and **Infrastructure** to browse resources and deployment dependencies. Share the standalone HTML file with anyone who needs to review it offline.
+- **Explore the architecture.** Use **Flow** to follow events and invocations, and **Infrastructure** to browse resources and deployment dependencies. Use `--offline` to share a report with anyone who needs to review it without internet access.
 - **Estimate AWS costs.** Compare available before-and-after estimates using your expected traffic. [AWS cost guide](docs/USAGE.md#estimate-aws-costs)
 - **Give a coding agent structured results.** Generate HTML and graph JSON in one run so the agent can query changes and link you to the report. Copy the guide into your repo's `AGENTS.md` for repeat use. [Agent guide](AGENT_GUIDE.md) · [Agent installation](docs/INSTALL.md#let-your-agent-install-it)
 

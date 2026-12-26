@@ -7,7 +7,7 @@ Laytrace shows planned Pulumi resource changes, deployment dependencies, and rec
 From a checkout of the [Laytrace repository](https://github.com/maciejpvp/Laytrace), run these commands with the [Laytrace CLI installed](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#standalone-cli). The saved JSON preview needs neither Pulumi nor cloud credentials. Use fresh output filenames.
 
 ```sh
-laytrace render --provider=pulumi \
+laytrace render --offline --provider=pulumi \
   --input docs/examples/image-pipeline.preview.json \
   --output image-review.html --graph-output image-review.json
 laytrace query --input image-review.json --changed

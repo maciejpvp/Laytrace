@@ -20,6 +20,7 @@ builds:
     mod_timestamp: '{{ .CommitTimestamp }}'
     ldflags:
       - -s -w -X main.version={{ .Version }} -X main.commit={{ .FullCommit }} -X main.date={{ .CommitDate }}
+      - '{{ if not .IsSnapshot }}-X laytrace/internal/render.viewerRevision={{ .FullCommit }}{{ end }}'
     goos: [darwin, linux, windows]
     goarch: [amd64, arm64]
     hooks:

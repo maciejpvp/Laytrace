@@ -18,7 +18,7 @@ func TestMockTopologyRejectsDestinationChangedDuringBuild(t *testing.T) {
 		}
 		return graph.Graph{SchemaVersion: 1}, nil
 	}}}, nil)
-	_, err := application.MockTopology(context.Background(), "test", []string{"test"}, output)
+	_, err := application.MockTopology(context.Background(), "test", []string{"test"}, output, false)
 	if err == nil {
 		t.Error("accepted a destination changed to a symlink to a directory")
 	}

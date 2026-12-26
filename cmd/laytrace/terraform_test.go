@@ -50,6 +50,14 @@ func TestTerraformReports(t *testing.T) {
 			t.Fatalf("%s: %v: %s", args[0], err, output)
 		}
 	}
+
+	offlinePath := filepath.Join(dir, "offline.html")
+	if output, err := run("render", "--provider=terraform", "--input", fixture, "--output", offlinePath, "--offline"); err != nil {
+		t.Fatalf("offline render: %v: %s", err, output)
+	}
+	if bytes.Contains(read(offlinePath), []byte("https://cdn.jsdelivr.net")) || !bytes.Contains(read(offlinePath), []byte("atob(")) {
+		t.Fatal("--offline must embed the viewer")
+	}
 	if !bytes.Equal(read(graphPath), read(sidecarPath)) {
 		t.Fatal("standalone graph and render sidecar differ")
 	}

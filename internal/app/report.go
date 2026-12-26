@@ -29,6 +29,7 @@ type ReportOptions struct {
 	Projects        []adapter.PreviewProject
 	Targets         []PreviewTarget
 	Output          string
+	Offline         bool
 	Sidecars        Sidecars
 	Costs           CostOptions
 }
@@ -112,5 +113,5 @@ func (a *App) Render(ctx context.Context, inputs []string, options ReportOptions
 	if err != nil {
 		return Report{}, err
 	}
-	return writeReport(options.Output, options.Sidecars, g, costs)
+	return writeReport(options.Output, options.Sidecars, g, costs, options.Offline)
 }

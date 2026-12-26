@@ -18,7 +18,7 @@ For file-based input, Pulumi accepts stack exports and a single JSON preview doc
 ### Report the effect of a change
 
 1. After editing IaC, use the `infra-report` skill if installed or follow these steps directly. Create a fresh output directory and pass paths in that directory to `--output` and `--graph-output`.
-2. Run the relevant command above. Use `--graph-output` to save HTML and its normalized graph from the same run. HTML works offline after generation.
+2. Run the relevant command above. Use `--graph-output` to save HTML and its normalized graph from the same run. By default, opening the HTML loads the viewer from a version-pinned CDN. Add `--offline` to `preview` or `render` when the report must open without internet access.
 3. Start with `query --summary`, then use `--changed` or `--change replace` and `--change delete` to find material changes. Summarize up to three with resource names and the comparison baseline. Treat replacements and deletions as planned operations. Distinguish triggers, configuration references, and deployment dependencies. Report missing topology as a coverage limit.
 4. Link to the saved HTML using its absolute path. If a requested JSON output failed, link the HTML if it was saved and report the failed output. If no current report exists, report the blocker. Keep local artifacts out of commits unless the user asks to include them.
 

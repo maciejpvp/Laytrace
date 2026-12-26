@@ -14,7 +14,7 @@ import (
 	"laytrace/internal/app"
 )
 
-const previewUsage = "Laytrace preview [--provider NAME] [--project ORG/PROJECT/STACK=DIRECTORY ...] [--target PROVIDER=DIRECTORY ...] [--cdk-diff-method template|change-set] [--output laytrace.html] [--no-open]" + sidecarUsage + costUsage + changeRulesUsage
+const previewUsage = "Laytrace preview [--provider NAME] [--project ORG/PROJECT/STACK=DIRECTORY ...] [--target PROVIDER=DIRECTORY ...] [--cdk-diff-method template|change-set] [--output laytrace.html] [--no-open]" + offlineUsage + sidecarUsage + costUsage + changeRulesUsage
 
 func (c *CLI) preview(args []string) error {
 	flags := newFlagSet("preview")
@@ -31,6 +31,7 @@ func (c *CLI) preview(args []string) error {
 	})
 	output := flags.String("output", "laytrace.html", "destination HTML file")
 	sidecars := sidecarFlags(flags)
+	offline := flags.Bool("offline", false, offlineHelp)
 	noOpen := flags.Bool("no-open", false, "save without opening the browser")
 	var inputs, targetInputs []string
 	flags.Func("project", "Pulumi stack and project directory; repeat for multiple stacks", func(value string) error {
@@ -71,7 +72,7 @@ func (c *CLI) preview(args []string) error {
 	defer stop()
 	report, err := c.app.Preview(ctx, app.ReportOptions{
 		Provider: *providerName, Projects: projects, Targets: targets, Output: *output, Sidecars: *sidecars, Costs: *costs,
-		CDKDiffMethod: cdkDiffMethod, ChangeRulesPath: *changeRules,
+		CDKDiffMethod: cdkDiffMethod, ChangeRulesPath: *changeRules, Offline: *offline,
 	})
 	if report.Path != "" {
 		c.reportOmittedRelations(report)

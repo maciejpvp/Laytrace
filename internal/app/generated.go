@@ -134,7 +134,7 @@ func (a *App) Preview(ctx context.Context, options ReportOptions) (Report, error
 	if _, err := inspectReportOutputs(path, options.Sidecars); err != nil {
 		return Report{}, err
 	}
-	return writeReport(path, options.Sidecars, g, costs)
+	return writeReport(path, options.Sidecars, g, costs, options.Offline)
 }
 
 func appendPreviewGraph(report *graph.Graph, project graph.Graph, job previewJob) previewNamespace {
@@ -164,7 +164,7 @@ func appendPreviewGraph(report *graph.Graph, project graph.Graph, job previewJob
 	return namespace
 }
 
-func (a *App) MockTopology(ctx context.Context, providerName string, projects []string, output string) (Report, error) {
+func (a *App) MockTopology(ctx context.Context, providerName string, projects []string, output string, offline bool) (Report, error) {
 	provider, err := a.provider(providerName)
 	if err != nil {
 		return Report{}, err
@@ -184,7 +184,7 @@ func (a *App) MockTopology(ctx context.Context, providerName string, projects []
 	if _, err := inspectReportOutputs(output, Sidecars{}); err != nil {
 		return Report{}, err
 	}
-	return writeReport(output, Sidecars{}, g, nil)
+	return writeReport(output, Sidecars{}, g, nil, offline)
 }
 
 func checkGeneratedOutputs(output string, sidecars Sidecars) error {

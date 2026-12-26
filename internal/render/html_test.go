@@ -16,7 +16,7 @@ import (
 func TestHTMLTextEscaping(t *testing.T) {
 	g := graph.Graph{SchemaVersion: 1, Nodes: []graph.Node{{ID: "a", Name: `</script><script>alert(1)</script>`, Type: "test"}, {ID: "b", Name: "target", Type: "test"}}, Edges: []graph.Edge{{From: "a", To: "b", Kind: graph.DependsOn, Evidence: []graph.Evidence{{Source: "test", Property: `<img src=x onerror=alert(1)>`, Label: `</script><script>alert(1)</script>`, Details: `<img src=x onerror=alert(1)>`}}}}}
 	var out bytes.Buffer
-	if err := HTML(&out, g, nil); err != nil {
+	if err := HTML(&out, g, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	result := out.String()
@@ -43,7 +43,7 @@ func TestHTMLTextEscaping(t *testing.T) {
 func TestSimulationLabel(t *testing.T) {
 	g := graph.Graph{SchemaVersion: 1, Simulated: true, Nodes: []graph.Node{{ID: "a", Name: "planned", Type: "test", Change: graph.Create}}}
 	var out bytes.Buffer
-	if err := HTML(&out, g, nil); err != nil {
+	if err := HTML(&out, g, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "SIMULATION") || !strings.Contains(out.String(), `"simulated":true`) {
@@ -54,7 +54,7 @@ func TestSimulationLabel(t *testing.T) {
 func TestOfflineIconsAndEnglishInterface(t *testing.T) {
 	var out bytes.Buffer
 	g := graph.Graph{SchemaVersion: 1, Nodes: []graph.Node{{ID: "a", Type: "aws_s3_bucket", Name: "bucket", Provider: "aws", Service: "s3"}}}
-	if err := HTML(&out, g, nil); err != nil {
+	if err := HTML(&out, g, nil, true); err != nil {
 		t.Fatal(err)
 	}
 	result := out.String()
@@ -103,5 +103,53 @@ func TestOfflineIconsAndEnglishInterface(t *testing.T) {
 		if err != nil || !bytes.Equal(data, original) || !bytes.Contains(data, []byte("<svg")) {
 			t.Fatalf("icon artwork changed: %s", name)
 		}
+	}
+}
+
+func TestCDNViewer(t *testing.T) {
+	original := viewerRevision
+	t.Cleanup(func() { viewerRevision = original })
+	viewerRevision = "release-commit"
+	g := graph.Graph{SchemaVersion: 1, Nodes: []graph.Node{{ID: "a", Name: "test", Type: "test"}}}
+	var online, offline bytes.Buffer
+	if err := HTML(&online, g, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := HTML(&offline, g, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	result := online.String()
+	for _, expected := range []string{cdnHost + "/gh/maciejpvp/Laytrace@release-commit/", integrity(css), integrity(viewerJS), "crossOrigin", "no-referrer", "--offline"} {
+		if !strings.Contains(result, expected) {
+			t.Errorf("missing CDN configuration: %s", expected)
+		}
+	}
+	if strings.Contains(result, "atob(") || online.Len() >= offline.Len()/10 {
+		t.Fatalf("expected small CDN report, got %d bytes versus %d offline", online.Len(), offline.Len())
+	}
+	if strings.Contains(offline.String(), cdnHost) {
+		t.Fatal("offline report references CDN")
+	}
+	payload := regexp.MustCompile(`(?s)<script id="laytrace-data" type="application/json">(.*?)</script>`)
+	if !bytes.Equal(payload.Find(online.Bytes()), payload.Find(offline.Bytes())) {
+		t.Fatal("CDN changed graph data")
+	}
+}
+
+func TestSourceViewer(t *testing.T) {
+	originalRevision, originalMatch := viewerRevision, matchesPublishedViewer
+	t.Cleanup(func() { viewerRevision, matchesPublishedViewer = originalRevision, originalMatch })
+	viewerRevision = ""
+	matchesPublishedViewer = true
+	if url := viewerURL(); !strings.Contains(url, "@"+publishedViewerRevision+"/") {
+		t.Fatalf("source viewer URL = %q", url)
+	}
+	matchesPublishedViewer = false
+	var out bytes.Buffer
+	if err := HTML(&out, graph.Graph{SchemaVersion: 1}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), cdnHost) || !strings.Contains(out.String(), "atob(") {
+		t.Fatal("source build with unpublished assets must embed its viewer")
 	}
 }
