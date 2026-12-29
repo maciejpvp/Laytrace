@@ -20,8 +20,13 @@ if grep -Fq 'https://cdn.jsdelivr.net' offline.html; then
   echo 'Offline report references the CDN' >&2
   exit 1
 fi
-if [[ $version == *-dev.* ]] && cmp -s report.html offline.html; then
-  exit 0
+if [[ $version == *-dev.* ]]; then
+  # Minimal Linux images ship sha256sum but may omit cmp.
+  report_hash=$(sha256sum < report.html)
+  offline_hash=$(sha256sum < offline.html)
+  if [[ $report_hash == "$offline_hash" ]]; then
+    exit 0
+  fi
 fi
 grep -Fq 'https://cdn.jsdelivr.net/gh/maciejpvp/Laytrace@' report.html
 test "$(wc -c < report.html)" -lt "$(wc -c < offline.html)"
