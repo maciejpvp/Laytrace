@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Laytrace diagram v1",
+  "description": "UTF-8, max 1 MiB. Node IDs and workflow IDs must each be unique. All endpoints reference nodes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "title", "nodes", "connections"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "title": {"type": "string", "pattern": "\\S", "maxLength": 100},
+    "source": {"type": "string", "maxLength": 500},
+    "nodes": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/node"}},
+    "connections": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/message"}},
+    "workflows": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/workflow"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"},
+    "name": {"type": "string", "pattern": "\\S", "maxLength": 48},
+    "label": {"type": "string", "pattern": "\\S", "maxLength": 96},
+    "description": {"type": "string", "maxLength": 1000},
+    "icon": {"enum": [
+      "aws:api-gateway",
+      "aws:appsync",
+      "aws:cloudwatch",
+      "aws:dynamodb",
+      "aws:ec2",
+      "aws:ecs",
+      "aws:elb",
+      "aws:eventbridge",
+      "aws:iam",
+      "aws:lambda",
+      "aws:opensearch",
+      "aws:rds",
+      "aws:s3",
+      "aws:sns",
+      "aws:sqs",
+      "aws:step-functions",
+      "lucide:app-window",
+      "lucide:archive",
+      "lucide:box",
+      "lucide:brain-circuit",
+      "lucide:briefcase",
+      "lucide:cable",
+      "lucide:chart-column",
+      "lucide:circle-check",
+      "lucide:cloud",
+      "lucide:code",
+      "lucide:cog",
+      "lucide:cpu",
+      "lucide:database",
+      "lucide:file",
+      "lucide:file-text",
+      "lucide:folder",
+      "lucide:git-branch",
+      "lucide:globe",
+      "lucide:hard-drive",
+      "lucide:laptop",
+      "lucide:layers",
+      "lucide:lock",
+      "lucide:mail",
+      "lucide:message-square",
+      "lucide:monitor",
+      "lucide:network",
+      "lucide:package",
+      "lucide:printer",
+      "lucide:radio",
+      "lucide:refresh-cw",
+      "lucide:router",
+      "lucide:scan-eye",
+      "lucide:search",
+      "lucide:server",
+      "lucide:settings",
+      "lucide:shield",
+      "lucide:smartphone",
+      "lucide:table",
+      "lucide:terminal",
+      "lucide:truck",
+      "lucide:user",
+      "lucide:users",
+      "lucide:webhook",
+      "lucide:wifi",
+      "lucide:workflow"
+    ]},
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"$ref": "#/$defs/name"},
+        "description": {"$ref": "#/$defs/description"},
+        "icon": {"$ref": "#/$defs/icon"}
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "label"],
+      "properties": {
+        "from": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"},
+        "label": {"$ref": "#/$defs/label"},
+        "description": {"$ref": "#/$defs/description"}
+      }
+    },
+    "branch": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/message"}},
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decision", "yes", "no"],
+      "properties": {
+        "decision": {"$ref": "#/$defs/label"},
+        "yes": {"$ref": "#/$defs/branch"},
+        "no": {"$ref": "#/$defs/branch"}
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "steps"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"$ref": "#/$defs/name"},
+        "steps": {
+          "type": "array", "minItems": 1, "maxItems": 24,
+          "items": {"oneOf": [{"$ref": "#/$defs/message"}, {"$ref": "#/$defs/decision"}]}
+        }
+      }
+    }
+  }
+}

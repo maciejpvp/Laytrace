@@ -20,6 +20,7 @@ copyFileSync(join(viewer, 'dist/licenses.md'), join(assets, 'viewer-licenses.md'
 
 const skills = {
   'infra-report': [],
+  'laytrace-diagram': ['references/schema.json', 'agents/openai.yaml'],
   'cost-estimate': ['references/assumptions.md', 'references/context.md', 'scripts/context.py'],
 }
 const skillSources = join(root, 'skills')

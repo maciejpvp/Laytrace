@@ -4,6 +4,43 @@
 
 For deployment plan visualization examples and provider-specific coverage, see the [Terraform plan guide](guides/terraform.md), [Pulumi preview guide](guides/pulumi.md), or [AWS CDK diff guide](guides/aws-cdk.md).
 
+## Application diagrams
+
+Use the standalone CLI with an authored document or [ask a coding agent](../skills/laytrace-diagram/example-prompt.md) to trace a project. No provider or cloud credentials are required. The same format covers desktop software, web services, data pipelines and business processes. From a checkout, try [the desktop editor](examples/desktop.json) and [the image search architecture](examples/architecture.example.json).
+
+```sh
+laytrace diagram --list-icons
+laytrace diagram docs/examples/desktop.json -o desktop.html
+laytrace snapshot desktop.html --workflow save -o save.png
+laytrace diagram docs/examples/architecture.example.json -o architecture.html
+laytrace snapshot architecture.html -o overview.png
+laytrace snapshot architecture.html --workflow image-processing -o processing.png
+laytrace snapshot architecture.html --workflow search --size 1920x1080 --theme light -o search.png
+```
+
+`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Use the view picker or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to inspect details. Escape closes the dialog. Zoom in and scroll to inspect large views.
+
+`snapshot` accepts HTML from `diagram`. It reads only the document, validates it and renders a new page with the bundled viewer in [local headless Chromium](INSTALL.md#browser-for-png-export). It ignores scripts and graph data from the input page. The default is a dark overview with automatic padded bounds up to 4096 pixels per side. Choose `--theme light` or `--theme dark`. Explicit dimensions range from 240 to 4096 pixels per side. The image is centered and scaled uniformly. If labels become small, choose a larger size or focus the document on fewer participants. Browser capture times out after 30 seconds.
+
+Snapshot JSON contains `output` and `view` (the workflow ID or `overview`). Both commands accept `-o` or `--output`. Use a separate destination for each file. A successful write replaces an existing destination. Errors go to stderr with nonzero exit status and leave earlier files intact.
+
+### Diagram document v1
+
+Use the [JSON Schema](../skills/laytrace-diagram/references/schema.json) and check the result with `laytrace diagram`, which also enforces ID uniqueness and reference integrity. Supply one UTF-8 JSON object up to 1 MiB. Names are case-sensitive. Unknown fields, duplicate object keys and nulls are rejected. All display text is plain text.
+
+| Field | Contract |
+| --- | --- |
+| `schemaVersion`, `title`, `source` | Version 1, nonblank title up to 100 characters and optional evidence or proposal text up to 500 characters |
+| `nodes` | 1–32 objects with unique `id`, display `name`, optional `description` and optional `icon`. Use the JSON array from `--list-icons`, e.g. `lucide:monitor` or `aws:s3`. |
+| `connections` | Required array of 0–64 directed messages. Isolated nodes are allowed. Repeated pairs share one overview edge with distinct interactions in its details. |
+| `workflows` | Optional array of up to 12 objects with unique `id`, `name` and 1–24 ordered `steps`. Participants appear in first-use order. |
+| Message | Existing node IDs in `from` and `to`, a nonblank `label` and optional `description`. Workflow calls, repeats and replies need no matching overview edge. |
+| Decision | A step with a nonblank question in `decision` and `yes` and `no` arrays of 1–8 messages each. Branches cannot nest. Later steps are common to both outcomes. |
+
+IDs use 1–64 ASCII letters, digits, underscores or hyphens and start with a letter or digit. Node and workflow IDs have separate namespaces. Names are nonblank and up to 48 characters, labels and questions up to 96, descriptions up to 1000.
+
+The image example follows upload through moderation, then either deletes the rejected image or labels, embeds and indexes the accepted image. The decision is the last top-level step so deletion ends that path. The search workflow follows the request from browser to API and search function, embeds the query, looks up matches and returns results to the browser.
+
 ## Generate a report
 
 1. Check that `laytrace --version` works. Use `Laytrace --version` for a source install. [Installation options](INSTALL.md)

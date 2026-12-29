@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "title": "Field notes",
+  "source": "Proposed offline desktop editor",
+  "nodes": [
+    {"id":"editor","name":"Note editor","icon":"lucide:monitor","description":"Edits a single note in memory."},
+    {"id":"app","name":"Desktop process","icon":"lucide:app-window","description":"Handles save requests from the editor."},
+    {"id":"disk","name":"Notes folder","icon":"lucide:folder"}
+  ],
+  "connections": [
+    {"from":"editor","to":"app","label":"Save via IPC"},
+    {"from":"app","to":"disk","label":"Write Markdown"}
+  ],
+  "workflows": [
+    {"id":"save","name":"Save a note","steps":[
+      {"from":"editor","to":"app","label":"Save note"},
+      {"from":"app","to":"disk","label":"Write file"},
+      {"from":"disk","to":"app","label":"Write complete"},
+      {"from":"app","to":"editor","label":"Show saved state"}
+    ]}
+  ]
+}

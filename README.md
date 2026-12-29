@@ -6,6 +6,27 @@ See what an AWS deployment will change before you approve it. Laytrace is an ope
 
 [Open the Terraform review demo](https://maciejpvp.github.io/Laytrace/terraform-review.html) · [Reproduce the example](docs/guides/terraform.md#review-a-sample-plan-offline) · [Install in VS Code](docs/INSTALL.md#vs-code) · [Install the CLI](docs/INSTALL.md#standalone-cli)
 
+## Diagram an app or a workflow
+
+Use the standalone CLI to turn a design or a code walkthrough into an offline diagram. No cloud account or IaC project is needed. Try the [desktop editor](docs/examples/desktop.json) from this checkout.
+
+```sh
+laytrace diagram docs/examples/desktop.json -o notes.html
+laytrace snapshot notes.html --workflow save -o save.png
+```
+
+Open the HTML to switch between the overview and the save sequence. PNG export needs a [local Chromium browser](docs/INSTALL.md#browser-for-png-export). For an example with two paths and a decision, see the [image search diagram](docs/examples/architecture.example.json) and [CLI guide](docs/USAGE.md#application-diagrams).
+
+With the [diagram skill](skills/laytrace-diagram/SKILL.md) installed, try `$laytrace-diagram Draw a high-level diagram of this desktop app` in Codex or `/laytrace-diagram Show how the editor saves a note` in Claude Code.
+
+### How Laytrace works
+
+![Laytrace CLI routes infrastructure inputs and diagram JSON through a shared graph to an HTML report. The PNG exporter uses headless Chromium to capture a selected view.](docs/examples/laytrace/overview.png)
+
+[Interactive HTML report](docs/examples/laytrace/laytrace.html) · [Report generation PNG](docs/examples/laytrace/report-generation.png) · [PNG export workflow](docs/examples/laytrace/png-export.png) · [Editable JSON](docs/examples/laytrace/laytrace.json)
+
+Download the HTML and open it locally to switch views and inspect component details offline.
+
 ## What you can review by provider
 
 | Capability | [Terraform](docs/guides/terraform.md) | [Pulumi](docs/guides/pulumi.md) | [AWS CDK](docs/guides/aws-cdk.md) |

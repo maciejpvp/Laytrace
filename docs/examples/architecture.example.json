@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "title": "Image search",
+  "source": "README / System Architecture",
+  "nodes": [
+    {"id":"browser","name":"User / Browser","icon":"lucide:monitor"},
+    {"id":"s3","name":"Image bucket","icon":"aws:s3"},
+    {"id":"api","name":"searchApi","icon":"aws:api-gateway"},
+    {"id":"ingest","name":"onCreate","icon":"aws:lambda","description":"Moderate images, extract labels and index accepted images."},
+    {"id":"search","name":"searchLambda (Go)","icon":"aws:lambda"},
+    {"id":"vision","name":"AWS Rekognition","icon":"lucide:scan-eye"},
+    {"id":"model","name":"AWS Bedrock","icon":"lucide:brain-circuit","description":"Titan embeddings"},
+    {"id":"index","name":"OpenSearch","icon":"aws:opensearch","description":"Docker on EC2"}
+  ],
+  "connections": [
+    {"from":"browser","to":"s3","label":"Upload"},
+    {"from":"browser","to":"api","label":"GET /search"},
+    {"from":"s3","to":"ingest","label":"s3:ObjectCreated"},
+    {"from":"api","to":"search","label":"Proxy request"},
+    {"from":"ingest","to":"vision","label":"Moderate and label"},
+    {"from":"ingest","to":"model","label":"Image embedding"},
+    {"from":"ingest","to":"index","label":"Index metadata and vector"},
+    {"from":"search","to":"model","label":"Query embedding"},
+    {"from":"search","to":"index","label":"k-NN search"}
+  ],
+  "workflows": [
+    {
+      "id":"image-processing",
+      "name":"Image processing",
+      "steps":[
+        {"from":"browser","to":"s3","label":"Upload image"},
+        {"from":"s3","to":"ingest","label":"s3:ObjectCreated"},
+        {"from":"ingest","to":"vision","label":"Moderate image"},
+        {"from":"vision","to":"ingest","label":"Moderation result"},
+        {
+          "decision":"Explicit content?",
+          "yes":[
+            {"from":"ingest","to":"s3","label":"Delete image"}
+          ],
+          "no":[
+            {"from":"ingest","to":"vision","label":"Detect labels"},
+            {"from":"vision","to":"ingest","label":"Metadata"},
+            {"from":"ingest","to":"model","label":"Get Titan embedding"},
+            {"from":"model","to":"ingest","label":"1024-dimensional vector"},
+            {"from":"ingest","to":"index","label":"Index metadata and vector"}
+          ]
+        }
+      ]
+    },
+    {
+      "id":"search",
+      "name":"Image search",
+      "steps":[
+        {"from":"browser","to":"api","label":"GET /search"},
+        {"from":"api","to":"search","label":"Proxy request"},
+        {"from":"search","to":"model","label":"Embed query"},
+        {"from":"model","to":"search","label":"Query vector"},
+        {"from":"search","to":"index","label":"k-NN search"},
+        {"from":"index","to":"search","label":"Matches"},
+        {"from":"search","to":"api","label":"Results"},
+        {"from":"api","to":"browser","label":"Search response"}
+      ]
+    }
+  ]
+}

@@ -15,6 +15,20 @@ Use `--provider pulumi` for `Pulumi.yaml` or `Pulumi.yml`, `--provider aws-cdk` 
 
 For file-based input, Pulumi accepts stack exports and a single JSON preview document with `steps`. CDK accepts synthesized CloudFormation templates in JSON. Terraform accepts a saved plan exported with `terraform show -json` and an optional second input from `terraform graph -type=plan -plan=FILE` for dependencies through local values. Call `render` and `graph` directly on trustworthy, current artifacts when preview is unavailable. Describe an export or synthesized template as a snapshot. Saved Pulumi previews and Terraform plans can show planned changes.
 
+### Draw an application or process
+
+For a system diagram, focused data flow or proposed design, use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code. This is a standalone CLI workflow. No provider, workspace or deployment is required. For example, trace a desktop editor's save request through IPC to the local filesystem and the reply back to the editor.
+
+Check `laytrace diagram --list-icons`. Trace the relevant code and tests, group responsibilities into named components and record evidence or design intent in `source`. Keep secrets out of the report. Write [v1 JSON](https://github.com/maciejpvp/Laytrace/blob/main/skills/laytrace-diagram/references/schema.json) in a fresh directory, following the [desktop example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/desktop.json). Use ordered workflow steps for replies and decisions.
+
+```sh
+laytrace diagram architecture.json -o architecture.html
+laytrace snapshot architecture.html -o overview.png
+laytrace snapshot architecture.html --workflow save -o save.png
+```
+
+Choose the requested view from the returned workflow IDs. Inspect and link the editable JSON, offline HTML and requested PNGs. If local Chromium is unavailable, keep the generated files and explain the PNG dependency.
+
 ### Report the effect of a change
 
 1. After editing IaC, use the `infra-report` skill if installed or follow these steps directly. Create a fresh output directory and pass paths in that directory to `--output` and `--graph-output`.

@@ -1,0 +1,126 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"laytrace/internal/diagram"
+	"laytrace/internal/render"
+)
+
+func TestDiagramRoundTrip(t *testing.T) {
+	var a App
+	report := filepath.Join(t.TempDir(), "diagram.html")
+	if _, err := a.Diagram("../../docs/examples/architecture.example.json", report); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := readDiagram(report, report+".png", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := doc.Graph()
+	if err != nil || len(g.Nodes) != 8 || len(g.Edges) != 9 || len(doc.Workflows) != 2 {
+		t.Fatal("unexpected overview", err)
+	}
+	steps := doc.Workflows[0].Steps
+	branch := steps[len(steps)-1]
+	if len(steps) != 5 || len(branch.Yes) != 1 || branch.Yes[0].Label != "Delete image" || len(branch.No) != 5 || branch.No[4].To != "index" {
+		t.Fatal("unexpected processing branches")
+	}
+	for _, s := range steps[:4] {
+		if s.Message == nil || s.To == "index" {
+			t.Fatalf("unexpected processing step %+v", s)
+		}
+	}
+	for _, s := range doc.Workflows[1].Steps {
+		if s.Message == nil {
+			t.Fatal("unexpected search branch")
+		}
+	}
+	if len(doc.Workflows[1].Steps) != 8 || doc.Workflows[1].Steps[7].To != "browser" {
+		t.Fatal("missing response")
+	}
+	doc.Title = `</script><script>window.pwned=1</script>`
+	var page bytes.Buffer
+	if err := render.Diagram(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(page.String(), doc.Title) {
+		t.Fatal("unescaped title")
+	}
+	data, err := embeddedDiagram(&page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := diagram.Read(bytes.NewReader(data), render.DiagramIcons())
+	if err != nil || decoded.Title != doc.Title {
+		t.Fatal("title round trip failed", err)
+	}
+}
+
+func TestRejectAmbiguousReport(t *testing.T) {
+	const script = `<script id="laytrace-diagram" type="application/json">{}</script>`
+	for _, bad := range []string{script + script, strings.TrimSuffix(script, "</script>"), strings.Replace(script, "application/json", "text/javascript", 1)} {
+		if _, err := embeddedDiagram(strings.NewReader(bad)); err == nil {
+			t.Fatal("accepted malformed script")
+		}
+	}
+}
+
+func TestSnapshotIgnoresInputScripts(t *testing.T) {
+	if os.Getenv("LAYTRACE_BROWSER") == "" {
+		t.Skip("set LAYTRACE_BROWSER for Chromium integration")
+	}
+	var a App
+	dir := t.TempDir()
+	report := filepath.Join(dir, "input.html")
+	output := filepath.Join(dir, "snapshot.png")
+	if _, err := a.Diagram("../../docs/examples/desktop.json", report); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := SnapshotOptions{Theme: "light", Size: "960x540", Workflow: "save"}
+	take := func() []byte {
+		t.Helper()
+		view, err := a.Snapshot(context.Background(), report, output, options)
+		if err != nil || view != "save" {
+			t.Fatal(view, err)
+		}
+		data, err := os.ReadFile(output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		config, err := png.DecodeConfig(bytes.NewReader(data))
+		if err != nil || config.Width != 960 || config.Height != 540 {
+			t.Fatal("wrong dimensions", err)
+		}
+		return data
+	}
+	clean := take()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	defer cancel()
+	<-ctx.Done()
+	if _, err := a.Snapshot(ctx, report, output, options); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("expected timeout, got %v", err)
+	}
+	if got, err := os.ReadFile(output); err != nil || !bytes.Equal(clean, got) {
+		t.Fatal("timeout changed the PNG")
+	}
+	// If executed, this navigates away before the viewer loads.
+	hostile := append([]byte(`<script>location.replace('about:blank')</script>`), before...)
+	if err := os.WriteFile(report, hostile, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(clean, take()) {
+		t.Fatal("unrelated report script affected snapshot")
+	}
+}
