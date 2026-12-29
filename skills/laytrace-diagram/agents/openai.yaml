@@ -1,0 +1,4 @@
+interface:
+  display_name: "Laytrace Diagram"
+  short_description: "Draw interactive system and workflow diagrams"
+  default_prompt: "Use $laytrace-diagram to trace this application and generate offline HTML and a PNG."

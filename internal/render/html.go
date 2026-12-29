@@ -14,8 +14,20 @@ import (
 	"sync"
 
 	"laytrace/internal/cost"
+	"laytrace/internal/diagram"
 	"laytrace/internal/graph"
 )
+
+//go:embed frontend/dist/icons.json
+var diagramIcons []byte
+
+func DiagramIcons() []string {
+	var icons []string
+	if err := json.Unmarshal(diagramIcons, &icons); err != nil {
+		panic(err)
+	}
+	return icons
+}
 
 //go:embed frontend/dist/viewer.css
 var css string
@@ -91,7 +103,7 @@ var page = template.Must(template.New("diagram").Parse(`<!doctype html>
 <meta name="color-scheme" content="dark light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'{{if .CDN}} https://cdn.jsdelivr.net{{end}}; worker-src blob:; style-src 'unsafe-inline'{{if .CDN}} https://cdn.jsdelivr.net{{end}}; img-src data:">
 <meta name="referrer" content="no-referrer">
-<title>Laytrace · Infrastructure diagram</title>
+<title>Laytrace · {{if .Diagram}}{{.Title}}{{else}}Infrastructure diagram{{end}}</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,{{.Favicon}}">
 </head>
 <body class="bg-background text-foreground">
@@ -99,6 +111,7 @@ var page = template.Must(template.New("diagram").Parse(`<!doctype html>
 <noscript>This diagram requires JavaScript. {{if .CDN}}Internet access is required to load the viewer.{{else}}All scripts are embedded in this file.{{end}}</noscript>
 {{if .CDN}}<div id="laytrace-licenses" hidden><pre>{{.ShadcnNotice}}</pre><a href="{{.CDN}}licenses.md">Viewer dependency licenses</a></div>{{else}}<pre id="laytrace-licenses" hidden></pre>{{end}}
 <script id="laytrace-data" type="application/json">{{.Data}}</script>
+{{if .Diagram}}<script id="laytrace-diagram" type="application/json">{{.Diagram}}</script>{{end}}
 {{if .Costs}}<script id="laytrace-costs" type="application/json">{{.Costs}}</script>{{end}}
 <script id="laytrace-icons" type="application/json">{{.Icons}}</script>
 <script>
@@ -143,6 +156,18 @@ window.laytraceReady = (async () => {
 `))
 
 func HTML(w io.Writer, g graph.Graph, report *cost.Report, offline bool) error {
+	return htmlReport(w, g, report, offline, nil)
+}
+
+func Diagram(w io.Writer, doc *diagram.Document) error {
+	g, err := doc.Graph()
+	if err != nil {
+		return err
+	}
+	return htmlReport(w, g, nil, true, doc)
+}
+
+func htmlReport(w io.Writer, g graph.Graph, report *cost.Report, offline bool, doc *diagram.Document) error {
 	if err := g.Validate(); err != nil {
 		return err
 	}
@@ -150,7 +175,16 @@ func HTML(w io.Writer, g graph.Graph, report *cost.Report, offline bool) error {
 	if err != nil {
 		return err
 	}
-	var costs template.JS
+	var costs, document template.JS
+	var title string
+	if doc != nil {
+		payload, err := json.Marshal(doc)
+		if err != nil {
+			return err
+		}
+		document = template.JS(payload)
+		title = doc.Title
+	}
 	if report != nil {
 		payload, err := json.Marshal(report)
 		if err != nil {
@@ -166,6 +200,20 @@ func HTML(w io.Writer, g graph.Graph, report *cost.Report, offline bool) error {
 	used := map[string]bool{}
 	for _, node := range g.Nodes {
 		used[node.Service] = true
+	}
+	if doc != nil {
+		var collect func(diagram.View)
+		collect = func(view diagram.View) {
+			for _, n := range view.Nodes {
+				if n.Icon != nil && strings.HasPrefix(*n.Icon, "aws:") {
+					used[strings.TrimPrefix(*n.Icon, "aws:")] = true
+				}
+				if n.Internals != nil {
+					collect(*n.Internals)
+				}
+			}
+		}
+		collect(doc.View)
 	}
 	for _, file := range files {
 		service := strings.TrimSuffix(file.Name(), ".svg")
@@ -204,5 +252,7 @@ func HTML(w io.Writer, g graph.Graph, report *cost.Report, offline bool) error {
 		JSIntegrity  string
 		Favicon      string
 		Simulated    bool
-	}{template.JS(data), costs, template.JS(iconJSON), bundle, cdn, shadcnNotice, cssIntegrity, jsIntegrity, base64.StdEncoding.EncodeToString(favicon), g.Simulated})
+		Diagram      template.JS
+		Title        string
+	}{template.JS(data), costs, template.JS(iconJSON), bundle, cdn, shadcnNotice, cssIntegrity, jsIntegrity, base64.StdEncoding.EncodeToString(favicon), g.Simulated, document, title})
 }

@@ -1,5 +1,5 @@
 import { SlidersHorizontal, Sun, X } from 'lucide-react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import lockupDark from '../../assets/brand/lockup-dark.svg?inline'
 import lockupLight from '../../assets/brand/lockup-light.svg?inline'
 import logoDark from '../../assets/brand/logo-dark.svg?inline'
@@ -52,52 +52,69 @@ export function Toolbar({ onClearWorkflow, onExitDetailsView, theme, toggleTheme
   const scopeLabel = onClearWorkflow ? 'Exit workflow' : 'Exit Details View'
 
   return (
-    <Box as="header" aria-label="Diagram tools" className={styles.toolbar} inert={inert}>
-      <Box className={styles.brand}>
-        <Image className="block h-5 w-auto shrink-0 min-[700px]:hidden" src={theme === 'dark' ? logoDark : logoLight} alt="Laytrace" />
-        <Image className="hidden h-5 w-auto shrink-0 min-[700px]:block" src={theme === 'dark' ? lockupDark : lockupLight} alt="Laytrace" />
-        <Text className={styles.context} title={stacks.join(', ') || context}>{context}</Text>
-        <Text id="provenance" className={styles.provenance}>
-          <span className={cn('size-1.5 rounded-full bg-primary', filterProps.simulated && 'bg-cost-warning')} aria-hidden="true" />
-          {provenance}
-        </Text>
-      </Box>
-      <Box className="flex items-center justify-self-center gap-1.5 max-[700px]:gap-1">
-        <Box role="group" aria-label="Graph mode" className={segmentedControlClass}>
-          {modes.map(({ id, label, pressed, onClick }) => (
-            <SegmentButton key={id} id={id} size="sm" group="graph-mode" pressed={pressed} onClick={onClick}>
-              {label}
-            </SegmentButton>
-          ))}
-        </Box>
-        {costControl && (
-          <Button ref={costControl.ref} id="cost-toggle" type="button" size="sm"
-            variant={costControl.open ? 'secondary' : 'outline'} className={segmentButtonClass}
-            aria-pressed={costControl.open} aria-controls={costControl.open ? 'report-cost-window' : undefined} onClick={costControl.toggle}>
-            Costs
-          </Button>
-        )}
-        {scopeAction && (
-          <Button id={onClearWorkflow ? undefined : 'exit-details-view'} type="button" size="sm" variant="ghost"
-            className="h-7 gap-1 px-2 max-lg:size-7 max-lg:p-0" title={scopeLabel} onClick={scopeAction}>
-            <Icon icon={X} className="size-3.5" />
-            <span className="max-lg:sr-only">{scopeLabel}</span>
-          </Button>
-        )}
-      </Box>
-      <Box className={styles.actions}>
+    <ReportToolbar context={context} contextTitle={stacks.join(', ') || context} provenance={provenance}
+      simulated={filterProps.simulated} theme={theme} toggleTheme={toggleTheme} inert={inert}
+      actions={<>
         <ResourceSearch {...searchProps} />
         <Button id="filter-button" variant="ghost" size="icon-sm"
           aria-label="Diagram filters" title="Diagram filters" aria-expanded={filtersOpen} aria-controls="filters" onClick={toggleFilters}>
           <Icon icon={SlidersHorizontal} />
         </Button>
-        <Button id="theme-toggle" variant="ghost" size="icon-sm" className="max-[360px]:hidden"
+      </>}
+      overlay={<DiagramFilters {...filterProps} showTopology={filterProps.showTopology && !onExitDetailsView}
+        theme={theme} toggleTheme={toggleTheme} />}>
+      <Box role="group" aria-label="Graph mode" className={segmentedControlClass}>
+        {modes.map(({ id, label, pressed, onClick }) => (
+          <SegmentButton key={id} id={id} size="sm" group="graph-mode" pressed={pressed} onClick={onClick}>
+            {label}
+          </SegmentButton>
+        ))}
+      </Box>
+      {costControl && (
+        <Button ref={costControl.ref} id="cost-toggle" type="button" size="sm"
+          variant={costControl.open ? 'secondary' : 'outline'} className={segmentButtonClass}
+          aria-pressed={costControl.open} aria-controls={costControl.open ? 'report-cost-window' : undefined} onClick={costControl.toggle}>
+          Costs
+        </Button>
+      )}
+      {scopeAction && (
+        <Button id={onClearWorkflow ? undefined : 'exit-details-view'} type="button" size="sm" variant="ghost"
+          className="h-7 gap-1 px-2 max-lg:size-7 max-lg:p-0" title={scopeLabel} onClick={scopeAction}>
+          <Icon icon={X} className="size-3.5" />
+          <span className="max-lg:sr-only">{scopeLabel}</span>
+        </Button>
+      )}
+    </ReportToolbar>
+  )
+}
+
+export function ReportToolbar({ theme, toggleTheme, context, contextTitle = context, provenance, simulated, inert, children, actions, overlay }:
+  ReturnType<typeof useTheme> & {
+    context: string; contextTitle?: string; provenance: string; simulated?: boolean; inert: boolean
+    children: ReactNode; actions: ReactNode; overlay?: ReactNode
+  }) {
+  return (
+    <Box as="header" aria-label="Diagram tools" className={styles.toolbar} inert={inert}>
+      <Box className={styles.brand}>
+        <Image className="block h-5 w-auto shrink-0 min-[700px]:hidden" src={theme === 'dark' ? logoDark : logoLight} alt="Laytrace" />
+        <Image className="hidden h-5 w-auto shrink-0 min-[700px]:block" src={theme === 'dark' ? lockupDark : lockupLight} alt="Laytrace" />
+        <Text className={styles.context} title={contextTitle}>{context}</Text>
+        <Text id="provenance" className={styles.provenance}>
+          <span className={cn('size-1.5 rounded-full bg-primary', simulated && 'bg-cost-warning')} aria-hidden="true" />
+          {provenance}
+        </Text>
+      </Box>
+      <Box className="flex items-center justify-self-center gap-1.5 max-[700px]:gap-1">
+        {children}
+      </Box>
+      <Box className={styles.actions}>
+        {actions}
+        <Button id="theme-toggle" variant="ghost" size="icon-sm" className={overlay ? "max-[360px]:hidden" : undefined}
           aria-label="Light mode" aria-pressed={theme === 'light'} title="Light mode" onClick={toggleTheme}>
           <Icon icon={Sun} />
         </Button>
       </Box>
-      <DiagramFilters {...filterProps} showTopology={filterProps.showTopology && !onExitDetailsView}
-        theme={theme} toggleTheme={toggleTheme} />
+      {overlay}
     </Box>
   )
 }

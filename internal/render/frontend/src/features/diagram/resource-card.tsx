@@ -1,3 +1,4 @@
+import type { CSSProperties, ReactNode } from 'react'
 import type { NodeProps } from '@xyflow/react'
 import { Handle, Position } from '@xyflow/react'
 import { ServiceIcon } from '../../components/service-icon'
@@ -54,6 +55,22 @@ const styles = {
     'nopan pointer-events-auto absolute top-1.5 right-2.5 size-[30px] cursor-pointer rounded-sm border border-transparent bg-transparent p-0 text-lg font-medium text-muted-foreground hover:bg-accent focus-visible:ring-ring motion-safe:active:scale-95',
 }
 
+export function CardFace({ accent, topClass = styles.cardTop, icon, type, badge, children }: {
+  accent: CSSProperties; topClass?: string; icon: ReactNode; type: ReactNode; badge?: ReactNode; children: ReactNode
+}) {
+  return <>
+    <Text className={styles.accent} style={accent} />
+    <Text className={topClass}>
+      {icon}
+      <Text className={styles.nodeType}>{type}</Text>
+      {badge}
+    </Text>
+    {children}
+  </>
+}
+
+export const cardStyles = styles
+
 const costPercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
 
 // The distinguishing part of a generated name is often its suffix.
@@ -104,13 +121,8 @@ export function DiagramItem({ data }: NodeProps<DiagramNode>) {
             <Text className={styles.groupCount}>{count}</Text>
           </>
         ) : (
-          <>
-            <Text className={styles.accent} style={accent} />
-            <Text className={cardTopClassName}>
-              <ServiceIcon icon={icon} />
-              <Text className={styles.nodeType}>{type}</Text>
-              {changeBadge && <Text className={changeBadge.className}>{changeBadge.text}</Text>}
-            </Text>
+          <CardFace accent={accent} topClass={cardTopClassName} type={type} icon={<ServiceIcon icon={icon} />}
+            badge={changeBadge && <Text className={changeBadge.className}>{changeBadge.text}</Text>}>
             {workflowHeat ? (
               <Text className="flex items-center gap-2">
                 {name}
@@ -120,7 +132,7 @@ export function DiagramItem({ data }: NodeProps<DiagramNode>) {
               </Text>
             ) : name}
             <Text className={cn(usage ? usageClass : styles.nodeMeta, data.drag && 'pr-8')} title={usage}>{usage ?? meta}</Text>
-          </>
+          </CardFace>
         )}
       </Button>
       {data.drag && <CardDragHandle {...data.drag} id={item.id} name={item.name} />}

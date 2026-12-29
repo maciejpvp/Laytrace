@@ -6,6 +6,40 @@ See what an AWS deployment will change before you approve it. Laytrace is an ope
 
 [Open the Terraform review demo](https://maciejpvp.github.io/Laytrace/terraform-review.html) · [Reproduce the example](docs/guides/terraform.md#review-a-sample-plan-offline) · [Install in VS Code](docs/INSTALL.md#vs-code) · [Install the CLI](docs/INSTALL.md#standalone-cli)
 
+## Ask your AI agent to diagram a codebase
+
+Use the **laytrace-diagram** skill in Codex or Claude Code to understand an unfamiliar repository, trace a request, or review a change. Your agent reads the code and tests, builds the diagram, and links an interactive HTML file that works offline. No infrastructure project or cloud account is required.
+
+[Ask your agent to set up the skill](docs/guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once) · [Explore a checkout workflow](https://maciejpvp.github.io/Laytrace/payment-api.html#workflow=checkout) · [See a migration review](https://maciejpvp.github.io/Laytrace/changes.html)
+
+After setup, start a new session in your project and paste a prompt.
+
+**Codex** · Understand a repo
+
+```text
+$laytrace-diagram Show me how this app works. Trace one common user action
+from start to finish. Include source locations and link the offline HTML.
+```
+
+**Claude Code** · Review a branch
+
+```text
+/laytrace-diagram Compare this branch with main. Show which components
+and calls changed or disappeared. Give me the HTML and a PNG for the PR.
+```
+
+Open the HTML and choose **Workflows** to follow a request. Select a component to inspect its functions or **Explore inside** for a closer look. To refine the report, ask the same agent to “show the failure path, verify it against the tests, and update the diagram.”
+
+[More prompts and a guided walkthrough](docs/guides/diagrams.md) · [PNG export requirements](docs/INSTALL.md#browser-for-png-export)
+
+### How Laytrace works
+
+![Laytrace CLI routes infrastructure inputs and diagram JSON through a shared graph to an HTML report. The PNG exporter uses headless Chromium to capture a selected view.](docs/examples/laytrace/overview.png)
+
+[Interactive HTML report](docs/examples/laytrace/laytrace.html) · [Report generation PNG](docs/examples/laytrace/report-generation.png) · [PNG export workflow](docs/examples/laytrace/png-export.png) · [Editable JSON](docs/examples/laytrace/laytrace.json)
+
+Download the HTML and open it locally to switch views and inspect component details offline.
+
 ## What you can review by provider
 
 | Capability | [Terraform](docs/guides/terraform.md) | [Pulumi](docs/guides/pulumi.md) | [AWS CDK](docs/guides/aws-cdk.md) |
@@ -19,7 +53,7 @@ See what an AWS deployment will change before you approve it. Laytrace is an ope
 
 Use the visual infrastructure diff to trace direct and indirect dependents, check what a delete or replacement could affect, and inspect evidence for detected links. The report can show VPCs, subnets, security groups, and IAM resources present in its inputs. Relationships depend on what the provider records and what Laytrace recognizes. The inspector shows resource identity, detected relationships, and opt-in field values where supported. Full property diffs, source-code navigation, effective IAM permissions, and network reachability are outside its scope.
 
-Run Laytrace as a local CLI or in desktop VS Code. Rendering saved inputs works locally. HTML reports load their viewer from a version-pinned CDN by default. Use `--offline` to embed the viewer and open the report without internet access. Share the file directly or host it on your own static server. Live previews use your configured IaC tools and may require backend or cloud access.
+Run Laytrace as a local CLI or in desktop VS Code. Rendering saved inputs works locally. Released builds load the infrastructure viewer from a version-pinned CDN by default. Use `--offline` to embed the viewer and open the report without internet access. Share the file directly or host it on your own static server. Live previews use your configured IaC tools and may require backend or cloud access.
 
 ## Generate your first report
 

@@ -1,7 +1,7 @@
 import { AnimatePresence } from 'motion/react'
 import { ArrowLeft, Network, X } from 'lucide-react'
 import { Dialog as RadixDialog } from 'radix-ui'
-import { useRef, type RefObject } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { Dock } from '../../components/dock'
 import { MotionContent } from '../../components/motion-content'
 import { ResizeHandle } from '../../components/resize-handle'
@@ -27,6 +27,36 @@ const styles = {
   label: 'block truncate text-[11px] leading-4 text-muted-foreground',
   body: 'relative min-h-0 flex-1 overflow-auto overscroll-contain px-2.5 pb-2 text-sm wrap-anywhere',
   title: 'truncate text-sm leading-4 font-semibold',
+}
+
+export const inspectorStyles = styles
+
+export function InspectorHeader({ title, label, labelTitle, icon, back, closeButton }: {
+  title?: string; label: string; labelTitle?: string; icon?: ReactNode
+  back?: () => void; closeButton?: RefObject<HTMLButtonElement | null>
+}) {
+  return (
+    <Box as="header" className={styles.chrome}>
+      {back && (
+        <Button id="inspector-back" variant="ghost" size="icon-xs" aria-label="Back to previous details"
+          title="Back to previous details" onClick={back}>
+          <Icon icon={ArrowLeft} />
+        </Button>
+      )}
+      {icon}
+      <Box className="min-w-0 flex-1">
+        <DialogTitle className={styles.title} title={title}>{title}</DialogTitle>
+        <Text id="inspector-label" className={styles.label} title={labelTitle}>
+          {label}
+        </Text>
+      </Box>
+      <DialogClose asChild>
+        <Button id="clear-selection" ref={closeButton} variant="ghost" size="icon-xs" aria-label="Close details" title="Close details">
+          <Icon icon={X} />
+        </Button>
+      </DialogClose>
+    </Box>
+  )
 }
 
 type ResourceWorkflowLinks = {
@@ -152,26 +182,9 @@ export function DetailsDialog({
               onInteractOutside={(event) => { if (!present || !compact || dependents?.active) event.preventDefault() }}
             >
               {!compact && resizable && <ResizeHandle panelId="inspector" axis="width" label="Resize inspector" />}
-              <Box as="header" className={styles.chrome}>
-                {pages.length > 1 && (
-                  <Button id="inspector-back" variant="ghost" size="icon-xs" aria-label="Back to previous details"
-                    title="Back to previous details" onClick={back}>
-                    <Icon icon={ArrowLeft} />
-                  </Button>
-                )}
-                {node && <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(node), icons)} />}
-                <Box className="min-w-0 flex-1">
-                  <DialogTitle className={styles.title} title={title}>{title}</DialogTitle>
-                  <Text id="inspector-label" className={styles.label} title={node?.type}>
-                    {node ? shortResourceType(node) : label}
-                  </Text>
-                </Box>
-                <DialogClose asChild>
-                  <Button id="clear-selection" ref={closeButton} variant="ghost" size="icon-xs" aria-label="Close details" title="Close details">
-                    <Icon icon={X} />
-                  </Button>
-                </DialogClose>
-              </Box>
+              <InspectorHeader title={title} label={node ? shortResourceType(node) : label} labelTitle={node?.type}
+                icon={node && <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(node), icons)} />}
+                back={pages.length > 1 ? back : undefined} closeButton={closeButton} />
               {dependents && (
                 <DependentsControl {...dependents} buttonRef={dependentsButton} toggle={() => {
                   // Radix remounts the content when switching modality on compact screens.

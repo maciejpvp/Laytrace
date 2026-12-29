@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "title": "Checkout · payment migration",
+  "source": "Illustrative change set · replace the legacy gateway",
+  "nodes": [
+    {"id":"web","name":"Storefront","icon":"lucide:monitor","change":"unchanged"},
+    {
+      "id":"api","name":"Checkout API","icon":"lucide:server","change":"modified",
+      "description":"Keep the checkout route and delegate payment to the new service.",
+      "functions":[
+        {"id":"submit","name":"submitOrder()","change":"modified","input":"Order","output":"Receipt"},
+        {"id":"sign","name":"signLegacyRequest()","change":"deleted"}
+      ],
+      "endpoints":[{"method":"GET","endpoint":"/health","change":"unchanged"}],
+      "internals":{
+        "nodes":[
+          {"id":"handler","name":"Checkout handler","change":"modified"},
+          {"id":"client","name":"Payment client","change":"created"},
+          {"id":"old","name":"Legacy client","change":"deleted"}
+        ],
+        "connections":[
+          {"from":"handler","to":"client","label":"Charge","change":"created"},
+          {"from":"handler","to":"old","label":"Sign and send","change":"deleted"}
+        ]
+      }
+    },
+    {"id":"payments","name":"Payment Service","icon":"lucide:shield","change":"created"},
+    {"id":"legacy","name":"Legacy gateway","icon":"lucide:cloud","change":"deleted"}
+  ],
+  "connections":[
+    {"id":"checkout","from":"web","to":"api","label":"Submit order","change":"unchanged","details":{"method":"POST","endpoint":"/orders","targetFunction":"submit"}},
+    {"from":"web","to":"api","label":"Poll legacy status","change":"deleted"},
+    {"id":"charge","from":"api","to":"payments","label":"Charge","change":"created"},
+    {"from":"api","to":"legacy","label":"Legacy charge","change":"deleted"}
+  ],
+  "workflows":[
+    {"id":"checkout","name":"Checkout after migration","change":"modified","steps":[
+      {"operation":"checkout"},
+      {"operation":"charge"},
+      {"from":"payments","to":"api","label":"Payment result","change":"created"},
+      {"from":"api","to":"web","label":"Receipt","change":"unchanged"}
+    ]}
+  ]
+}

@@ -1,6 +1,6 @@
 ## Using Laytrace
 
-Use Laytrace to inspect this project's infrastructure, review planned IaC changes, and estimate AWS costs when requested. Run commands from the affected IaC project directory. These examples use `laytrace` from a package or release archive. If installed from source, use `Laytrace`. If the CLI is unavailable, report that briefly and continue the rest of the task where possible. [Laytrace installation guide](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md)
+For application diagrams and code changes, use the `laytrace-diagram` skill and follow **Draw an application or process** below. For infrastructure reviews and AWS cost estimates, run commands from the affected IaC project directory. These examples use `laytrace` from a package or release archive. If installed from source, use `Laytrace`. If the CLI is unavailable, report that briefly and continue the rest of the task where possible. [Laytrace installation guide](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md)
 
 ### Choose the command
 
@@ -14,6 +14,24 @@ Use Laytrace to inspect this project's infrastructure, review planned IaC change
 Use `--provider pulumi` for `Pulumi.yaml` or `Pulumi.yml`, `--provider aws-cdk` for `cdk.json`, and `--provider terraform` for `.tf` or `.tf.json` configuration. Identify the intended project and stack or workspace before running a preview. Pulumi compares against the active stack's saved state. CDK compares against the deployed CloudFormation template and estimates replacements from the template diff. Terraform plans against its selected workspace. Preview can execute project code and require configured provider access. It performs no deployment.
 
 For file-based input, Pulumi accepts stack exports and a single JSON preview document with `steps`. CDK accepts synthesized CloudFormation templates in JSON. Terraform accepts a saved plan exported with `terraform show -json` and an optional second input from `terraform graph -type=plan -plan=FILE` for dependencies through local values. Call `render` and `graph` directly on trustworthy, current artifacts when preview is unavailable. Describe an export or synthesized template as a snapshot. Saved Pulumi previews and Terraform plans can show planned changes.
+
+### Draw an application or process
+
+For a system diagram, focused data flow or proposed design, use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code. Read the relevant code and tests, generate the report with the CLI and link it for the user. For follow-up requests, revise the previous diagram and regenerate the requested views. No provider or deployment is required. For example, trace a desktop editor's save request through IPC to the local filesystem and the reply back to the editor.
+
+For “implement X, then show the changes in Laytrace”, capture the relevant starting state before editing. Compare against that baseline, exclude unrelated local work and annotate the affected components and calls with `change` as in the [migration example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/changes.json).
+
+Check `laytrace diagram --list-icons`. Trace the relevant code and tests, group responsibilities into named components and record evidence or design intent in `source`. Keep secrets out of the report. Write [v1 JSON](https://github.com/maciejpvp/Laytrace/blob/main/skills/laytrace-diagram/references/schema.json) in a fresh directory, following the [desktop example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/desktop.json). Use ordered workflow steps for replies and decisions.
+
+For an API or code trace, follow the [Payment API example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/payment-api.json). Define a handler and its contract on the destination node once. Reference it with `details.targetFunction` and reuse the connection by ID in workflows. Add `internals` when the user needs a separate diagram inside a component. Mark inferred behavior and proposed code explicitly.
+
+```sh
+laytrace diagram architecture.json -o architecture.html
+laytrace snapshot architecture.html -o overview.png
+laytrace snapshot architecture.html --workflow save -o save.png
+```
+
+Choose the requested view from the returned workflow IDs. Inspect and link the editable JSON, offline HTML and requested PNGs. If local Chromium is unavailable, keep the generated files and explain the PNG dependency.
 
 ### Report the effect of a change
 

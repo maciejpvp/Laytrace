@@ -1,0 +1,339 @@
+{
+  "schemaVersion": 1,
+  "title": "Laytrace architecture",
+  "source": "Source · cmd/laytrace, internal/app, internal/diagram and internal/render",
+  "nodes": [
+    {
+      "id": "cli",
+      "name": "Laytrace CLI",
+      "icon": "lucide:terminal",
+      "description": "cmd/laytrace and internal/cli dispatch commands. internal/app coordinates inputs, optional analysis, report generation and safe output. This view groups those Go packages by responsibility."
+    },
+    {
+      "id": "iac",
+      "name": "IaC adapters",
+      "icon": "lucide:layers",
+      "description": "Terraform, Pulumi and AWS CDK adapters run provider previews or read saved inputs. They translate resources, changes and relationships into one graph format. Selected providers can also collect inventory for cost estimates."
+    },
+    {
+      "id": "diagram",
+      "name": "Diagram reader",
+      "icon": "lucide:file-text",
+      "description": "internal/diagram checks version 1 JSON, IDs, references, icons and decision branches. Document.Graph projects overview connections into graph edges and keeps the original workflow order separate."
+    },
+    {
+      "id": "graph",
+      "name": "Shared graph",
+      "icon": "lucide:network",
+      "description": "internal/graph holds nodes, directed edges and supporting evidence. Normalization orders the graph, and validation rejects dangling references. Repeated diagram connections share an edge while retaining distinct evidence."
+    },
+    {
+      "id": "costs",
+      "name": "Cost estimates",
+      "icon": "lucide:chart-column",
+      "description": "Optional IaC analysis uses inventory, usage assumptions and AWS pricing. The application can include estimates in the report and save a separate cost JSON file."
+    },
+    {
+      "id": "render",
+      "name": "HTML renderer",
+      "icon": "lucide:code",
+      "description": "internal/render/html.go validates the graph and safely embeds JSON. IaC reports support a pinned viewer or an offline bundle. Authored diagrams always embed the viewer, icons, graph and workflow document."
+    },
+    {
+      "id": "viewer",
+      "name": "React viewer",
+      "icon": "lucide:app-window",
+      "description": "The browser loads the graph and local icons. The presence of laytrace-diagram selects the architecture view. An ELK worker lays out the overview, while sequence diagrams follow the authored steps and branch order."
+    },
+    {
+      "id": "export",
+      "name": "PNG exporter",
+      "icon": "lucide:monitor",
+      "description": "internal/app/snapshot.go reads only the embedded diagram document from the supplied report, checks the selected workflow and generates fresh HTML. It controls headless Chromium through chromedp and verifies the returned PNG."
+    },
+    {
+      "id": "browser",
+      "name": "Headless Chromium",
+      "icon": "lucide:globe",
+      "description": "An installed local browser opens the trusted temporary page in export mode. The viewer waits for layout, fonts and icons, then signals the content bounds and the fitted viewport. Capture has a 30-second timeout."
+    },
+    {
+      "id": "files",
+      "name": "Local files",
+      "icon": "lucide:hard-drive",
+      "description": "internal/fileio checks regular files. WriteAtomic writes a temporary file in the destination directory and renames it after a successful write and close. HTML, optional JSON outputs and PNGs are committed separately."
+    }
+  ],
+  "connections": [
+    {
+      "from": "cli",
+      "to": "iac",
+      "label": "preview or render",
+      "description": "Use the selected provider to run a live preview or parse saved infrastructure inputs."
+    },
+    {
+      "from": "cli",
+      "to": "diagram",
+      "label": "diagram",
+      "description": "Read an authored JSON document without running an IaC provider."
+    },
+    {
+      "from": "cli",
+      "to": "export",
+      "label": "snapshot",
+      "description": "Select an overview or workflow, a theme and optional pixel dimensions."
+    },
+    {
+      "from": "iac",
+      "to": "graph",
+      "label": "Resources"
+    },
+    {
+      "from": "iac",
+      "to": "costs",
+      "label": "Inventory",
+      "description": "The application passes the collected inventory into cost estimation when enabled."
+    },
+    {
+      "from": "diagram",
+      "to": "graph",
+      "label": "Components",
+      "description": "Ordered workflows stay in the document alongside the graph."
+    },
+    {
+      "from": "graph",
+      "to": "render",
+      "label": "Topology",
+      "description": "The renderer validates the graph again before embedding it as laytrace-data."
+    },
+    {
+      "from": "costs",
+      "to": "render",
+      "label": "Optional costs"
+    },
+    {
+      "from": "viewer",
+      "to": "render",
+      "label": "Viewer assets",
+      "description": "The Go binary embeds the built React viewer. The renderer packages the viewer with diagram HTML or references a pinned version for eligible IaC reports."
+    },
+    {
+      "from": "render",
+      "to": "files",
+      "label": "HTML report",
+      "description": "The application publishes the completed HTML through an atomic file write."
+    },
+    {
+      "from": "diagram",
+      "to": "export",
+      "label": "Validated JSON",
+      "description": "The exporter sends the embedded document through the same reader as diagram. It receives a validated document and checks the requested workflow."
+    },
+    {
+      "from": "export",
+      "to": "browser",
+      "label": "Capture view",
+      "description": "The exporter uses the same HTML renderer and viewer to create an offline scratch page for the requested view."
+    },
+    {
+      "from": "export",
+      "to": "files",
+      "label": "Verified PNG"
+    },
+    {
+      "from": "render",
+      "to": "browser",
+      "label": "Trusted HTML",
+      "description": "The exporter opens a newly rendered temporary file in Chromium. It never navigates to the supplied report."
+    }
+  ],
+  "workflows": [
+    {
+      "id": "report-generation",
+      "name": "Report generation",
+      "steps": [
+        {
+          "from": "cli",
+          "to": "files",
+          "label": "Check file paths",
+          "description": "The application checks the output and guards against collisions with inputs. Previews also check their project and output options."
+        },
+        {
+          "decision": "Is the input infrastructure?",
+          "yes": [
+            {
+              "from": "cli",
+              "to": "iac",
+              "label": "Preview or read saved inputs",
+              "description": "preview runs the selected IaC tool. render reads saved Terraform, Pulumi or AWS CDK inputs."
+            },
+            {
+              "from": "iac",
+              "to": "cli",
+              "label": "Return resource graph",
+              "description": "Adapters normalize and validate the graph. The application can merge multiple preview results and estimate costs if requested."
+            },
+            {
+              "from": "cli",
+              "to": "render",
+              "label": "Send graph and optional costs",
+              "description": "The application passes the graph and any estimates to render.HTML inside an atomic write."
+            }
+          ],
+          "no": [
+            {
+              "from": "cli",
+              "to": "diagram",
+              "label": "Check diagram JSON",
+              "description": "Reject unknown fields, unsupported versions, invalid icons, bad references and malformed decisions."
+            },
+            {
+              "from": "diagram",
+              "to": "cli",
+              "label": "Return document"
+            },
+            {
+              "from": "cli",
+              "to": "render",
+              "label": "Build offline report"
+            },
+            {
+              "from": "render",
+              "to": "diagram",
+              "label": "Build overview graph"
+            },
+            {
+              "from": "diagram",
+              "to": "render",
+              "label": "Return normalized graph",
+              "description": "The original document supplies the ordered workflow steps, including replies, repeated calls and decisions."
+            }
+          ]
+        },
+        {
+          "from": "render",
+          "to": "graph",
+          "label": "Validate graph",
+          "description": "The shared HTML renderer calls g.Validate() before encoding any data."
+        },
+        {
+          "decision": "Does the graph pass validation?",
+          "yes": [
+            {
+              "from": "render",
+              "to": "files",
+              "label": "Write HTML to a temporary file",
+              "description": "Embed graph JSON, icons and optional cost or workflow data. Diagram pages always carry the offline bundle."
+            },
+            {
+              "from": "files",
+              "to": "cli",
+              "label": "Confirm report saved",
+              "description": "WriteAtomic closes and renames the temporary file. The application writes any requested IaC sidecars separately. The diagram command prints the output path and available workflows."
+            }
+          ],
+          "no": [
+            {
+              "from": "render",
+              "to": "cli",
+              "label": "Abort and preserve the previous report",
+              "description": "The write fails before rename, the temporary file is removed and the CLI returns a nonzero exit code."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "png-export",
+      "name": "PNG export",
+      "steps": [
+        {
+          "from": "cli",
+          "to": "export",
+          "label": "Request a snapshot",
+          "description": "Select the overview or a workflow ID. Optional flags set the theme and dimensions."
+        },
+        {
+          "from": "export",
+          "to": "files",
+          "label": "Read diagram HTML"
+        },
+        {
+          "from": "files",
+          "to": "export",
+          "label": "Return report bytes"
+        },
+        {
+          "from": "export",
+          "to": "diagram",
+          "label": "Validate embedded JSON",
+          "description": "The HTML tokenizer extracts only the laytrace-diagram script data. Scripts, graph data and viewer code from the original file are ignored."
+        },
+        {
+          "from": "diagram",
+          "to": "export",
+          "label": "Return document",
+          "description": "The exporter checks the requested workflow against the validated document. Unknown IDs stop the export before browser launch."
+        },
+        {
+          "from": "export",
+          "to": "render",
+          "label": "Rebuild offline HTML",
+          "description": "Use the bundled viewer to render the document into a new temporary file."
+        },
+        {
+          "from": "render",
+          "to": "export",
+          "label": "Finish temporary page",
+          "description": "The exporter closes the temporary file before asking Chromium to open it. A deferred cleanup removes it on return."
+        },
+        {
+          "from": "export",
+          "to": "browser",
+          "label": "Open trusted page in export mode",
+          "description": "Use an isolated local headless browser, the selected theme and the workflow hash. Navigation never targets the supplied file."
+        },
+        {
+          "from": "browser",
+          "to": "export",
+          "label": "Report bounds after layout",
+          "description": "window.laytraceExport signals the padded sheet size after fonts and icons settle."
+        },
+        {
+          "from": "export",
+          "to": "browser",
+          "label": "Fit the viewport and capture",
+          "description": "Use automatic bounds or the requested pixel size. Wait for the viewport signal and preserve the aspect ratio."
+        },
+        {
+          "from": "browser",
+          "to": "export",
+          "label": "Return screenshot bytes"
+        },
+        {
+          "decision": "Does the PNG decode at the expected size?",
+          "yes": [
+            {
+              "from": "export",
+              "to": "files",
+              "label": "Atomically save PNG"
+            },
+            {
+              "from": "export",
+              "to": "cli",
+              "label": "Return path and view"
+            }
+          ],
+          "no": [
+            {
+              "from": "export",
+              "to": "cli",
+              "label": "Fail without replacing the file",
+              "description": "A corrupt or incorrectly sized PNG fails verification. Browser failure and timeout also leave the existing output untouched."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

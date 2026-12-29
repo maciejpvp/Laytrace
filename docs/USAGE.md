@@ -4,6 +4,82 @@
 
 For deployment plan visualization examples and provider-specific coverage, see the [Terraform plan guide](guides/terraform.md), [Pulumi preview guide](guides/pulumi.md), or [AWS CDK diff guide](guides/aws-cdk.md).
 
+## Application diagrams
+
+[Set up the diagram skill](guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once), start a new session in your project, and ask your agent to trace a feature. Use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code.
+
+```text
+$laytrace-diagram Trace how this app saves a record. Include validation,
+storage and failure paths. Link the offline HTML and a workflow PNG.
+```
+
+[Walk through the result](guides/diagrams.md#check-the-result-and-ask-follow-up-questions) · [Try the Payment API demo](https://maciejpvp.github.io/Laytrace/payment-api.html) · [More prompts](../skills/laytrace-diagram/example-prompt.md)
+
+### CLI reference for agents and troubleshooting
+
+The skill handles authoring and rendering. To reproduce a run from a Laytrace checkout, use the bundled examples below.
+
+```sh
+laytrace diagram --list-icons
+laytrace diagram docs/examples/desktop.json -o desktop.html
+laytrace snapshot desktop.html --workflow save -o save.png
+laytrace diagram docs/examples/architecture.example.json -o architecture.html
+laytrace snapshot architecture.html -o overview.png
+laytrace snapshot architecture.html --workflow image-processing -o processing.png
+laytrace snapshot architecture.html --workflow search --size 1920x1080 --theme light -o search.png
+laytrace diagram docs/examples/payment-api.json -o payment.html
+laytrace snapshot payment.html --workflow checkout -o checkout.png
+```
+
+`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Choose a sequence from **Workflows** or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to open the inspector. Use Tab and Enter to follow links and expand sections. Escape closes the panel. Press `/` to search for components, functions, endpoints or message labels across views, then Enter for the first match. Use the zoom controls and scroll to inspect large views. On small screens the diagram opens zoomed in for readability. **Fit** shows the entire diagram.
+
+In the [proposed Payment API](examples/payment-api.json), select **2 operations** to inspect both requests on one arrow. Follow **Handler** to the function, or select **Payment Service → Explore inside** for its implementation diagram. The **+** button on a card opens the same diagram directly. The left arrow returns to the parent. Browser history and URLs such as `#component=payment` also work. Choose **Authorize a payment** and inspect steps 2 and 4 for the inherited contract and retry condition. Details stay in the offline HTML. PNGs show the overview or chosen workflow without the inspector or controls.
+
+`snapshot` accepts HTML from `diagram`. It reads only the document, validates it and renders a new page with the bundled viewer in [local headless Chromium](INSTALL.md#browser-for-png-export). It ignores scripts and graph data from the input page. The default is a dark overview with automatic padded bounds up to 4096 pixels per side. Choose `--theme light` or `--theme dark`. Explicit dimensions range from 240 to 4096 pixels per side. The image is centered and scaled uniformly. If labels become small, choose a larger size or focus the document on fewer participants. Browser capture times out after 30 seconds.
+
+Snapshot JSON contains `output` and `view` (the workflow ID or `overview`). Both commands accept `-o` or `--output`. Use a separate destination for each file. A successful write replaces an existing destination. Errors go to stderr with nonzero exit status and leave earlier files intact.
+
+### Show implementation changes
+
+Ask the agent to “implement X, then show the changes in Laytrace”. The agent compares the relevant code before and after the task, identifies the baseline in `source` and writes the statuses into JSON. Laytrace renders that comparison offline.
+
+Try [the payment migration](examples/changes.json) with `laytrace diagram docs/examples/changes.json -o changes.html`. Open **Component changes** to jump to a changed component in the current overview. Select the shared arrow to inspect each operation separately. Deleted components stay visible and deleted calls use dashed lines.
+
+Use optional `change` on nodes, functions, standalone endpoints, connections, workflows and inline messages. Values are `created` (+), `modified` (~), `deleted` (−) and `unchanged` (=, also accepted as `not-modified`). Omit the field when the status is unknown or irrelevant. Mark parent components explicitly. An operation reference inherits the connection's status. Keep referenced IDs present even when showing deleted elements.
+
+### Diagram document v1
+
+Use the [JSON Schema](../skills/laytrace-diagram/references/schema.json) and check the result with `laytrace diagram`, which also enforces ID uniqueness and reference integrity. Supply one UTF-8 JSON object up to 1 MiB. Names are case-sensitive. Unknown fields, duplicate object keys and nulls are rejected. All display text is plain text.
+
+| Field | Contract |
+| --- | --- |
+| `schemaVersion`, `title`, `source` | Version 1, nonblank title up to 100 characters and optional evidence or proposal text up to 500 characters |
+| `nodes` | 1–32 objects with unique `id`, display `name`, optional `description` and optional `icon`. Use the JSON array from `--list-icons`, e.g. `lucide:monitor` or `aws:s3`. |
+| `connections` | Required array of 0–64 directed messages. Isolated nodes are allowed. Repeated pairs share one overview edge with distinct interactions in its details. |
+| `workflows` | Optional array of up to 12 objects with unique `id`, `name` and 1–24 ordered `steps`. Participants appear in first-use order. |
+| Message | Existing node IDs in `from` and `to`, a nonblank `label` and optional `description`. Workflow calls, repeats and replies need no matching overview edge. |
+| Decision | A step with a nonblank question in `decision` and `yes` and `no` arrays of 1–8 messages each. Branches cannot nest. Later steps are common to both outcomes. |
+
+IDs use 1–64 ASCII letters, digits, underscores or hyphens and start with a letter or digit. Node and workflow IDs have separate namespaces. Names are nonblank and up to 48 characters, labels and questions up to 96, descriptions up to 1000.
+
+The image example follows upload through moderation, then either deletes the rejected image or labels, embeds and indexes the accepted image. The decision is the last top-level step so deletion ends that path. The search workflow follows the request from browser to API and search function, embeds the query, looks up matches and returns results to the browser.
+
+### Optional technical details
+
+Start with components and connections. Add only facts relevant to the question. Laytrace derives dependencies, incoming endpoints and workflow links from the document. It never queries a model, reads source files or executes supplied code. Anyone with the HTML can read the entire document, including collapsed sections. Remove secrets and private payloads before sharing.
+
+| Where | Optional fields |
+| --- | --- |
+| Node | `responsibilities` (up to 32 strings), `configuration` (field map), `functions` (up to 64 objects with local `id` and `name`), `endpoints` (up to 64 details objects with required `endpoint` for routes without a drawn caller) |
+| Node or function | `input` and `output`, each a type name or a nonempty field map |
+| Node's `internals` | Another `{ "nodes": [...], "connections": [...] }` with the same per-view limits. IDs and links are local. Up to four levels below the overview. Workflows live at the root. |
+| Connection | Optional `id` unique among connections in this view. The viewer groups operations by ordered pair, preserving author order even for identical labels. |
+| Message `details` or standalone endpoint | `protocol`, `method`, `endpoint`, `authentication`, `mode` (`sync` or `async`), `targetFunction`, `request` and `response`. The latter two accept the same shapes as inputs and outputs. |
+| Node, function or details | `description`, `errors` (field map), `source` (file, symbol and line as text), `code` (up to 4000 characters), `sections` (up to 16 objects with nonblank `title` up to 96 and `text` up to 2000 characters) |
+| Workflow call or branch message | Use an inline message or `{"operation":"create"}` to reuse a root connection. Both accept optional `condition`. Use a separate inline message for a reply. |
+
+`targetFunction` resolves on the destination node, or the owner of a standalone endpoint. Missing request, response, errors and source inherit the function's input, output, errors and source respectively. Explicit values replace each field independently. Use `"errors": {}` or `"source": ""` to clear an inherited value. Field maps contain up to 64 nonblank key/value pairs, with keys up to 96 characters. Technical strings and field values default to a 500-character limit. Use names for nested types and generic sections for domain-specific notes.
+
 ## Generate a report
 
 1. Check that `laytrace --version` works. Use `Laytrace --version` for a source install. [Installation options](INSTALL.md)

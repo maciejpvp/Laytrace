@@ -32,6 +32,7 @@ Pulumi.*.yml
 
 # Local reports and exported infrastructure data
 laytrace.html
+!/docs/examples/laytrace/laytrace.html
 laytrace-preview-*.json
 .laytrace-*
 /result.html

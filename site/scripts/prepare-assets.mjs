@@ -20,6 +20,7 @@ copyFileSync(join(viewer, 'dist/licenses.md'), join(assets, 'viewer-licenses.md'
 
 const skills = {
   'infra-report': [],
+  'laytrace-diagram': ['references/schema.json', 'agents/openai.yaml'],
   'cost-estimate': ['references/assumptions.md', 'references/context.md', 'scripts/context.py'],
 }
 const skillSources = join(root, 'skills')
@@ -27,14 +28,13 @@ const skillDownloads = join(publicDir, 'skills')
 const markdown = ['SKILL.md', 'example-prompt.md']
 
 for (const [name, support] of Object.entries(skills)) {
-  const download = join(skillDownloads, name)
-  mkdirSync(download, { recursive: true })
-  for (const file of markdown) {
-    copyFileSync(join(skillSources, name, file), join(download, file))
+  const files = [...markdown, ...support].map(file => join(name, file))
+  for (const file of files) {
+    cpSync(join(skillSources, file), join(skillDownloads, file))
   }
   execFileSync('tar', [
     '-czf', join(skillDownloads, `${name}.tar.gz`), '-C', skillSources,
-    ...[...markdown, ...support].map(file => `${name}/${file}`),
+    ...files,
   ], { env: { ...process.env, COPYFILE_DISABLE: '1' } })
 }
 
@@ -43,6 +43,11 @@ const demo = execFileSync('go', ['run', './site/render', 'site/demo.graph.json']
   maxBuffer: 16 * 1024 * 1024,
 })
 writeFileSync(join(publicDir, 'demo.html'), demo)
+
+for (const name of ['payment-api', 'changes']) {
+  const input = join(root, 'docs/examples', name + '.json')
+  execFileSync('go', ['run', './cmd/laytrace', 'diagram', input, '-o', join(publicDir, name + '.html')], { cwd: root })
+}
 
 execFileSync('go', [
   'run', './cmd/laytrace', 'render', '--provider=terraform',

@@ -281,9 +281,14 @@ try {
     await click(document.querySelector('[data-service="aws:lambda"]'));
     await click(trigger(accordionItems().find(item=>trigger(item).textContent.startsWith('Resources in group'))));
     const member=activePage().querySelector('[data-member-id="lambda-150"]').closest('button');
-    member.scrollIntoView({block:'center'});
     await wait(230);
     const memberOffset=()=>member.getBoundingClientRect().top-$('details').getBoundingClientRect().top;
+    // Virtualized rows can change height when first scrolled into view.
+    await until(()=>{
+      if(memberOffset()>=0&&memberOffset()+member.offsetHeight<=$('details').clientHeight)return true;
+      member.scrollIntoView({block:'center'});
+      return false;
+    },'Group member is outside the inspector');
     const previousOffset=memberOffset();
     await click(member);
     await click(back());
