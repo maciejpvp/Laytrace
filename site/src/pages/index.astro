@@ -31,6 +31,7 @@ const tabs = [
             <div class="intro-actions">
               <a class="install-link control" href="https://marketplace.visualstudio.com/items?itemName=maciejpvp.laytrace-iac">Install in VS Code</a>
               <a class="text-link" href="#standalone-cli">Use the CLI</a>
+              <a class="text-link" href={sitePath('guides/diagrams/')}>Diagram with AI</a>
             </div>
           </div>
 
@@ -42,6 +43,7 @@ const tabs = [
                 <tr><th scope="col">Capability</th><th scope="col">What you can review</th></tr>
               </thead>
               <tbody>
+                <tr><th scope="row">AI diagrams</th><td>Ask Codex or Claude Code to trace a request. <a class="text-link" href={sitePath('payment-api.html')}>Explore the Payment API</a> or <a class="text-link" href={sitePath('changes.html')}>review a migration</a>.</td></tr>
                 <tr><th scope="row">Project selection</th><td>Report on selected Pulumi stacks, AWS CDK apps, and Terraform projects together.</td></tr>
                 <tr><th scope="row">Dependencies</th><td>Follow Pulumi stack references and inspect direct and indirect dependents.</td></tr>
                 <tr><th scope="row">Planned changes</th><td>Review creates, updates, deletes, and replacements. <a class="text-link" href={sitePath('terraform-review.html')}>Try the Terraform plan demo</a>.</td></tr>

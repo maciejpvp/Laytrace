@@ -159,6 +159,9 @@ func TestPaymentDiagramRoundTrip(t *testing.T) {
 	}
 	const hostile = "</script><script>alert('example')</script>"
 	payment.Functions[0].Code = hostile
+	// Explicitly empty fields override the handler's default contract.
+	doc.Connections[1].Details.Errors = map[string]string{}
+	doc.Connections[1].Details.Source = new("")
 	var page bytes.Buffer
 	if err := render.Diagram(&page, doc); err != nil {
 		t.Fatal(err)
@@ -173,5 +176,9 @@ func TestPaymentDiagramRoundTrip(t *testing.T) {
 	decoded, err := diagram.Read(bytes.NewReader(data), render.DiagramIcons())
 	if err != nil || decoded.Nodes[2].Functions[0].Code != hostile {
 		t.Fatal("lost source text", err)
+	}
+	details := decoded.Connections[1].Details
+	if details.Errors == nil || details.Source == nil || *details.Source != "" {
+		t.Fatal("lost explicit overrides for handler errors or source")
 	}
 }

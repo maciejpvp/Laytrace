@@ -4,6 +4,8 @@
 
 Use the VS Code extension to generate and read reports in your editor. Use the standalone CLI to generate reports from a terminal, CI job, or coding agent. The extension includes its own Laytrace binary.
 
+For application diagrams, [paste the one-time setup prompt into Codex or Claude Code](guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once). It covers both the CLI and the **laytrace-diagram** skill.
+
 ## Let your agent install it
 
 Copy this prompt into your coding agent. It installs the CLI in the environment where the agent runs commands.
@@ -143,7 +145,7 @@ For unattended installation, run `./install.sh --yes`. Pass `--dir DIRECTORY` to
 
 ## Install agent skills
 
-The skills are optional. If you already have the CLI and want to add the skills, run this from a Laytrace checkout.
+For diagrams, [ask your agent to set up the skill](guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once). To install all bundled skills from a Laytrace checkout, run the following command.
 
 ```sh
 ./scripts/install-skills.sh
@@ -151,4 +153,6 @@ The skills are optional. If you already have the CLI and want to add the skills,
 
 The script installs the bundled skills for Codex and Claude Code under `~/.agents/skills` and `~/.claude/skills`. Pass `codex` or `claude` to select one client, or `--dir DIRECTORY` to choose a custom or project-local destination. Use `--dry-run` to see what the script would install. If an existing skill conflicts, `--replace` backs it up and prints its backup path. Rerun the script after updating your checkout to update the skills. [Use Laytrace with a coding agent](USAGE.md#use-laytrace-with-a-coding-agent)
 
-The [laytrace-diagram skill](../skills/laytrace-diagram/SKILL.md) works in any project. Use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code. For a manual installation, extract the full [diagram skill package](https://maciejpvp.github.io/Laytrace/skills/laytrace-diagram.tar.gz) into the client's skills directory so the schema stays with the instructions. Start a fresh session to discover it. Try [a desktop or workflow prompt](../skills/laytrace-diagram/example-prompt.md).
+For a manual installation, extract the full [diagram skill package](https://maciejpvp.github.io/Laytrace/skills/laytrace-diagram.tar.gz) into the client's skills directory so the schema stays with the instructions.
+
+Start a fresh session to discover it. Try [a desktop or workflow prompt](../skills/laytrace-diagram/example-prompt.md).

@@ -52,12 +52,17 @@ test('destination handler supplies the contract and provenance unless explicitly
   assert.equal(d.source, fn.source)
   assert.equal(d.errors, fn.errors)
   assert.equal(interaction(node, { ...details, request: 'Envelope' }).request, 'Envelope')
+  assert.deepEqual(interaction(node, { ...details, errors: {} }).errors, {})
+  assert.equal(interaction(node, { ...details, source: '' }).source, '')
 })
 
 test('search resolves methods, inbound and standalone endpoints, and local component paths', () => {
   const result = search(payment, 'refundPayment')[0].selection
   assert.ok('node' in result && result.method?.id === 'refund')
   assert.equal(search(payment, 'post /payments')[0].name, 'POST /payments')
+  assert.equal(search(payment, 'Refund payment').some(r => r.name === 'POST /payments/{id}/refunds'), true)
+  const reply = search(payment, '402 Declined')[0].selection
+  assert.ok('messages' in reply && reply.workflow === 'checkout' && reply.step === 8)
   assert.equal(search(payment, '/health')[0].name, 'GET /health')
   assert.equal(search(payment, 'Payment Repository')[0].path, 'payment')
 })
@@ -66,7 +71,7 @@ test('search locates inline endpoints on a branch without duplicating reused ope
   const doc: Diagram = { ...payment, workflows: [{ id: 'check', name: 'Check', steps: [
     { operation: 'create' },
     { decision: 'Retry?', yes: [{ operation: 'create' }], no: [
-      { from: 'api', to: 'web', label: 'Notify', details: { endpoint: '/events' } },
+      { from: 'api', to: 'web', label: 'Notify', condition: 'Subscribed', details: { endpoint: '/events' } },
     ] },
   ] }] }
   assert.equal(search(doc, 'POST /payments').filter(r => r.name === 'POST /payments').length, 1)
@@ -74,7 +79,8 @@ test('search locates inline endpoints on a branch without duplicating reused ope
   assert.ok('messages' in selection)
   assert.equal(selection.workflow, 'check')
   assert.equal(selection.step, 3)
-  assert.equal(selection.messages[0].condition, 'Retry? no')
+  assert.equal(selection.messages[0].branch, 'Retry? no')
+  assert.equal(selection.messages[0].condition, 'Subscribed')
 })
 
 test('change markers survive grouped calls, nested views and operation references', () => {

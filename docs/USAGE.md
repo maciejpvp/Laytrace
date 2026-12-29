@@ -6,7 +6,18 @@ For deployment plan visualization examples and provider-specific coverage, see t
 
 ## Application diagrams
 
-Use the standalone CLI with an authored document or [ask a coding agent](../skills/laytrace-diagram/example-prompt.md) to trace a project. No provider or cloud credentials are required. The same format covers desktop software, web services, data pipelines and business processes. From a checkout, try [the desktop editor](examples/desktop.json) and [the image search architecture](examples/architecture.example.json).
+[Set up the diagram skill](guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once), start a new session in your project, and ask your agent to trace a feature. Use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code.
+
+```text
+$laytrace-diagram Trace how this app saves a record. Include validation,
+storage and failure paths. Link the offline HTML and a workflow PNG.
+```
+
+[Walk through the result](guides/diagrams.md#check-the-result-and-ask-follow-up-questions) · [Try the Payment API demo](https://maciejpvp.github.io/Laytrace/payment-api.html) · [More prompts](../skills/laytrace-diagram/example-prompt.md)
+
+### CLI reference for agents and troubleshooting
+
+The skill handles authoring and rendering. To reproduce a run from a Laytrace checkout, use the bundled examples below.
 
 ```sh
 laytrace diagram --list-icons
@@ -20,7 +31,7 @@ laytrace diagram docs/examples/payment-api.json -o payment.html
 laytrace snapshot payment.html --workflow checkout -o checkout.png
 ```
 
-`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Choose a sequence from **Workflows** or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to open the inspector. Use Tab and Enter to follow links and expand sections. Escape closes the panel. Press `/` to search across views, then Enter for the first match. Use the zoom controls and scroll to inspect large views. On small screens the diagram opens zoomed in for readability. **Fit** shows the entire diagram.
+`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Choose a sequence from **Workflows** or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to open the inspector. Use Tab and Enter to follow links and expand sections. Escape closes the panel. Press `/` to search for components, functions, endpoints or message labels across views, then Enter for the first match. Use the zoom controls and scroll to inspect large views. On small screens the diagram opens zoomed in for readability. **Fit** shows the entire diagram.
 
 In the [proposed Payment API](examples/payment-api.json), select **2 operations** to inspect both requests on one arrow. Follow **Handler** to the function, or select **Payment Service → Explore inside** for its implementation diagram. The **+** button on a card opens the same diagram directly. The left arrow returns to the parent. Browser history and URLs such as `#component=payment` also work. Choose **Authorize a payment** and inspect steps 2 and 4 for the inherited contract and retry condition. Details stay in the offline HTML. PNGs show the overview or chosen workflow without the inspector or controls.
 
@@ -67,7 +78,7 @@ Start with components and connections. Add only facts relevant to the question. 
 | Node, function or details | `description`, `errors` (field map), `source` (file, symbol and line as text), `code` (up to 4000 characters), `sections` (up to 16 objects with nonblank `title` up to 96 and `text` up to 2000 characters) |
 | Workflow call or branch message | Use an inline message or `{"operation":"create"}` to reuse a root connection. Both accept optional `condition`. Use a separate inline message for a reply. |
 
-`targetFunction` resolves on the destination node, or the owner of a standalone endpoint. Missing request, response, errors and source inherit the function's input, output, errors and source respectively. Explicit values replace each field independently. Field maps contain up to 64 nonblank key/value pairs, with keys up to 96 characters. Technical strings and field values default to a 500-character limit. Use names for nested types and generic sections for domain-specific notes.
+`targetFunction` resolves on the destination node, or the owner of a standalone endpoint. Missing request, response, errors and source inherit the function's input, output, errors and source respectively. Explicit values replace each field independently. Use `"errors": {}` or `"source": ""` to clear an inherited value. Field maps contain up to 64 nonblank key/value pairs, with keys up to 96 characters. Technical strings and field values default to a 500-character limit. Use names for nested types and generic sections for domain-specific notes.
 
 ## Generate a report
 

@@ -74,14 +74,15 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
     setPages([])
     const element = opener.current
     opener.current = null
-    if (element) requestAnimationFrame(() => element.focus({ preventScroll: true }))
+    requestAnimationFrame(() => {
+      const toggle = element?.id === 'search' && document.getElementById('search-toggle')
+      const target = toggle && toggle.offsetWidth ? toggle : element
+      target?.focus({ preventScroll: true })
+    })
   }
   function select(next: string, selection?: Selection) {
     const workflow = selection && 'messages' in selection ? selection.workflow : undefined
-    if (selection) {
-      const field = document.getElementById('search')
-      opener.current = field?.offsetWidth ? field : document.getElementById('search-toggle')
-    }
+    if (selection) opener.current = document.getElementById('search')
     if (flow?.id === workflow && path === next) {
       setPages(selection ? [selection] : [])
       return

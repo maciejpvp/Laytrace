@@ -44,6 +44,11 @@ const demo = execFileSync('go', ['run', './site/render', 'site/demo.graph.json']
 })
 writeFileSync(join(publicDir, 'demo.html'), demo)
 
+for (const name of ['payment-api', 'changes']) {
+  const input = join(root, 'docs/examples', name + '.json')
+  execFileSync('go', ['run', './cmd/laytrace', 'diagram', input, '-o', join(publicDir, name + '.html')], { cwd: root })
+}
+
 execFileSync('go', [
   'run', './cmd/laytrace', 'render', '--provider=terraform',
   '--input', 'testdata/terraform/shop.plan.json',

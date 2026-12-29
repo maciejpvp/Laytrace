@@ -150,10 +150,11 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
         <EndpointRow side="to" name={to.name} icon={symbol(to)} onClick={() => navigate({ node: to })} />
       </List>
       <DetailSections type="multiple" defaultValue={['0']}>
-        {messages.map((m, i) => !m.details && !m.description && !m.condition
+        {messages.map((m, i) => !m.details && !m.description && !m.branch && !m.condition
           ? <p key={i}>{m.label}<ChangeBadge change={m.change} /></p>
           : <DetailSection key={i} value={String(i)} title={<span>{m.label}<ChangeBadge change={m.change} />
           {m.details && routeName(m.details) && <code>{routeName(m.details)}</code>}</span>}>
+          {m.branch && <p>Branch · {m.branch}</p>}
           {m.condition && <p>Condition · {m.condition}</p>}
           {m.description && <p>{m.description}</p>}
           {m.details && <Operation details={m.details} target={to} navigate={navigate} />}
@@ -166,6 +167,9 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
       <RadixDialog.Content id="arch-inspector" aria-describedby={undefined} className={inspectorStyles.dialog}
         onOpenAutoFocus={event => { event.preventDefault(); closeButton.current?.focus({ preventScroll: true }) }}
         onCloseAutoFocus={event => event.preventDefault()}
+        onEscapeKeyDown={event => {
+          if (document.getElementById('search-toggle')?.getAttribute('aria-expanded') === 'true') event.preventDefault()
+        }}
         onInteractOutside={event => { if (!compact) event.preventDefault() }}>
         {!compact && resizable && <ResizeHandle axis="width" label="Resize inspector" panelId="arch-inspector" />}
         <InspectorHeader title={title} label={label} icon={'node' in page && symbol(page.node)} back={pages.length > 1 ? back : undefined} closeButton={closeButton} />

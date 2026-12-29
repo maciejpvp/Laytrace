@@ -4,9 +4,18 @@ import { sitePath } from '../../lib/site-path'
 import { Content as TerraformGuide } from '../../../../docs/guides/terraform.md'
 import { Content as PulumiGuide } from '../../../../docs/guides/pulumi.md'
 import { Content as CDKGuide } from '../../../../docs/guides/aws-cdk.md'
+import { Content as DiagramGuide } from '../../../../docs/guides/diagrams.md'
 
 export function getStaticPaths() {
   return [
+    {
+      params: { provider: 'diagrams' },
+      props: {
+        title: 'Diagram a codebase with Codex or Claude Code | Laytrace',
+        description: 'Set up the laytrace-diagram skill and ask your coding agent to trace a workflow, explain a repository or illustrate a pull request.',
+        Guide: DiagramGuide,
+      },
+    },
     {
       params: { provider: 'terraform' },
       props: {
@@ -65,5 +74,6 @@ const { title, description, Guide } = Astro.props
   article :global(ul) { list-style: disc; }
   article :global(li + li) { margin-block-start: .4em; }
   article :global(pre) { overflow-x: auto; border-radius: var(--radius-md); padding: .875rem 1rem; }
+  article :global(pre[data-language="text"]) { white-space: pre-wrap; overflow-wrap: anywhere; }
   article :global(:not(pre) > code) { overflow-wrap: anywhere; }
 </style>

@@ -1,5 +1,6 @@
 ---
 import CommandBlock from './command-block.astro'
+import { sitePath } from '../../lib/site-path'
 
 const repository = 'https://github.com/maciejpvp/Laytrace'
 const releases = `${repository}/releases/latest`
@@ -17,6 +18,26 @@ const providers = [
   { name: 'Terraform', flag: 'terraform', input: 'Saved plan JSON and optional plan graph in DOT format' },
 ]
 ---
+
+<section aria-labelledby="diagram-title">
+  <h2 id="diagram-title">Ask your agent to diagram your project</h2>
+  <p class="instructions">
+    <a class="text-link" href={sitePath('guides/diagrams/#ask-your-agent-to-set-up-laytrace-once')}>Use the one-time setup prompt</a> to install the CLI and skill. Start a new session in your project, then paste a prompt below.
+  </p>
+  <div class="table-scroll">
+    <table class="data-table" aria-labelledby="diagram-title">
+      <tbody>
+        <tr><th scope="row">Codex</th><td><CommandBlock copyLabel="Copy Codex diagram prompt">$laytrace-diagram Show how this app works. Trace one common user action, include source locations, and link the offline HTML.</CommandBlock></td></tr>
+        <tr><th scope="row">Claude Code</th><td><CommandBlock copyLabel="Copy Claude Code diagram prompt">/laytrace-diagram Compare this branch with main. Show changed and removed calls, then link the HTML and a PNG for the PR.</CommandBlock></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="usage-links">
+    <a class="text-link" href={sitePath('payment-api.html#workflow=checkout')}>Explore a checkout workflow</a>
+    <a class="text-link" href={sitePath('changes.html')}>See a migration review</a>
+    <a class="text-link" href={sitePath('guides/diagrams/')}>Refine the diagram with your agent</a>
+  </div>
+</section>
 
 <section aria-labelledby="editor-title">
   <h2 id="editor-title">VS Code</h2>
@@ -57,7 +78,7 @@ const providers = [
 </section>
 
 <section aria-labelledby="preview-title">
-  <h2 id="preview-title">Generate a report from the terminal</h2>
+  <h2 id="preview-title">Preview infrastructure from the terminal</h2>
   <div class="table-scroll">
     <table class="data-table" aria-labelledby="preview-title">
       <thead><tr><th scope="col">Provider</th><th scope="col">Preview command</th><th scope="col">Saved input for render</th></tr></thead>
@@ -85,6 +106,7 @@ const providers = [
 <style>
   section + section { margin-block-start: 1.25rem; }
   h2 { margin-block-end: .5rem; }
+  .instructions { margin-block-end: .625rem; color: var(--color-muted-foreground); font-size: .875rem; }
   small { display: block; color: var(--color-muted-foreground); font-size: .75rem; font-weight: 400; }
   .setup { display: inline-block; margin-block-end: .375rem; }
   .usage-links { display: flex; flex-wrap: wrap; gap: .625rem 1rem; margin-block-start: .625rem; font-size: .875rem; }

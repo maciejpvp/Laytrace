@@ -12,9 +12,9 @@ type Section struct {
 
 type Notes struct {
 	Description string            `json:"description,omitempty"`
-	Source      string            `json:"source,omitempty"`
+	Source      *string           `json:"source,omitempty"`
 	Code        string            `json:"code,omitempty"`
-	Errors      map[string]string `json:"errors,omitempty"`
+	Errors      map[string]string `json:"errors,omitzero"`
 	Sections    []Section         `json:"sections,omitempty"`
 }
 
@@ -75,7 +75,7 @@ func (n Notes) validate(path string) error {
 	if utf8.RuneCountInString(n.Description) > 1000 {
 		return fmt.Errorf("%s.description: maximum 1000 characters", path)
 	}
-	if utf8.RuneCountInString(n.Source) > 500 {
+	if n.Source != nil && utf8.RuneCountInString(*n.Source) > 500 {
 		return fmt.Errorf("%s.source: maximum 500 characters", path)
 	}
 	if utf8.RuneCountInString(n.Code) > 4000 {

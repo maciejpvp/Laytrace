@@ -45,9 +45,9 @@ export type Component = Contract & {
 }
 export type Message = Status & {
   from: string; to: string; label: string; description?: string; details?: Details
-  condition?: string
+  condition?: string; branch?: string
 }
-export type Connection = Omit<Message, 'condition'> & { id?: string }
+export type Connection = Omit<Message, 'condition' | 'branch'> & { id?: string }
 type Call = Message | { operation: string; condition?: string }
 type Decision<T> = { decision: string; yes: T[]; no: T[] }
 export type Workflow<T = Message> = Status & { id: string; name: string; steps: (T | Decision<T>)[] }
@@ -63,9 +63,7 @@ export function workflows(doc: Diagram): Workflow[] {
   const resolve = (call: Call): Message => 'operation' in call
     ? { ...operations.get(call.operation)!, condition: call.condition } : call
   function branch(step: Decision<Call>, key: 'yes' | 'no') {
-    return step[key].map(call => ({
-      ...resolve(call), condition: [step.decision + ' ' + key, call.condition].filter(Boolean).join(' · '),
-    }))
+    return step[key].map(call => ({ ...resolve(call), branch: step.decision + ' ' + key }))
   }
   return (doc.workflows ?? []).map(flow => ({
     ...flow,
@@ -126,7 +124,8 @@ export function search(doc: Diagram, text: string) {
   const results: { name: string; context: string; path: string; selection: Selection; rank: number }[] = []
   function visit(view: View, path: string, trail: string[]) {
     function add(name: string, context: string, selection: Selection) {
-      const rank = searchRank({ name: normalizeSearch(name), fields: [searchWords(name), searchWords(context)] }, query, terms)
+      const label = 'messages' in selection ? selection.messages[0].label : ''
+      const rank = searchRank({ name: normalizeSearch(name), fields: [searchWords(name + ' ' + label), searchWords(context)] }, query, terms)
       if (Number.isFinite(rank)) results.push({ name, context: [...trail, context].join(' / '), path, selection, rank })
     }
     for (const node of view.nodes) {
@@ -142,8 +141,8 @@ export function search(doc: Diagram, text: string) {
     if (view === doc) {
       for (const flow of workflows(doc)) {
         calls(flow).forEach((m, index) => {
-          if (m.details?.endpoint && !('id' in m)) {
-            add(routeName(m.details), flow.name, { messages: [m], step: index + 1, workflow: flow.id })
+          if (!('id' in m)) {
+            add(m.details?.endpoint ? routeName(m.details) : m.label, flow.name, { messages: [m], step: index + 1, workflow: flow.id })
           }
         })
       }

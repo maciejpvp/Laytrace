@@ -2,6 +2,8 @@
 
 Use the slash form in Claude Code. In Codex start with `$laytrace-diagram`, for example `$laytrace-diagram Show how this editor saves a note locally.`
 
+- /laytrace-diagram Compare this branch with main. Show changed and removed calls, then link the HTML and a PNG for the PR.
+- /laytrace-diagram Update the previous diagram with the failure path. Cite the tests that verify it and mark anything uncertain.
 - /laytrace-diagram Show the flow from the browser to the data store and back.
 - /laytrace-diagram Draw a high-level diagram of how this entire desktop app works.
 - /laytrace-diagram Turn this README's ASCII diagrams into an interactive report and PNGs for each workflow.

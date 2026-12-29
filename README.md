@@ -6,20 +6,31 @@ See what an AWS deployment will change before you approve it. Laytrace is an ope
 
 [Open the Terraform review demo](https://maciejpvp.github.io/Laytrace/terraform-review.html) · [Reproduce the example](docs/guides/terraform.md#review-a-sample-plan-offline) · [Install in VS Code](docs/INSTALL.md#vs-code) · [Install the CLI](docs/INSTALL.md#standalone-cli)
 
-## Diagram an app or a workflow
+## Ask your AI agent to diagram a codebase
 
-Use the standalone CLI to turn a design or a code walkthrough into an offline diagram. No cloud account or IaC project is needed. Try the [desktop editor](docs/examples/desktop.json) from this checkout.
+Use the **laytrace-diagram** skill in Codex or Claude Code to understand an unfamiliar repository, trace a request, or review a change. Your agent reads the code and tests, builds the diagram, and links an interactive HTML file that works offline. No infrastructure project or cloud account is required.
 
-```sh
-laytrace diagram docs/examples/desktop.json -o notes.html
-laytrace snapshot notes.html --workflow save -o save.png
+[Ask your agent to set up the skill](docs/guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once) · [Explore a checkout workflow](https://maciejpvp.github.io/Laytrace/payment-api.html#workflow=checkout) · [See a migration review](https://maciejpvp.github.io/Laytrace/changes.html)
+
+After setup, start a new session in your project and paste a prompt.
+
+**Codex** · Understand a repo
+
+```text
+$laytrace-diagram Show me how this app works. Trace one common user action
+from start to finish. Include source locations and link the offline HTML.
 ```
 
-Open the HTML to switch between the overview and the save sequence. PNG export needs a [local Chromium browser](docs/INSTALL.md#browser-for-png-export). For an example with two paths and a decision, see the [image search diagram](docs/examples/architecture.example.json) and [CLI guide](docs/USAGE.md#application-diagrams).
+**Claude Code** · Review a branch
 
-Try the [Payment API example](docs/examples/payment-api.json) to explore an implementation. Select the arrow from API to Payment Service, follow the handler to its contract and code, or open Payment Service and choose **Explore inside**. Press `/` to find a function or endpoint.
+```text
+/laytrace-diagram Compare this branch with main. Show which components
+and calls changed or disappeared. Give me the HTML and a PNG for the PR.
+```
 
-With the [diagram skill](skills/laytrace-diagram/SKILL.md) installed, try `$laytrace-diagram Draw a high-level diagram of this desktop app` in Codex or `/laytrace-diagram Show how the editor saves a note` in Claude Code.
+Open the HTML and choose **Workflows** to follow a request. Select a component to inspect its functions or **Explore inside** for a closer look. To refine the report, ask the same agent to “show the failure path, verify it against the tests, and update the diagram.”
+
+[More prompts and a guided walkthrough](docs/guides/diagrams.md) · [PNG export requirements](docs/INSTALL.md#browser-for-png-export)
 
 ### How Laytrace works
 
@@ -42,7 +53,7 @@ Download the HTML and open it locally to switch views and inspect component deta
 
 Use the visual infrastructure diff to trace direct and indirect dependents, check what a delete or replacement could affect, and inspect evidence for detected links. The report can show VPCs, subnets, security groups, and IAM resources present in its inputs. Relationships depend on what the provider records and what Laytrace recognizes. The inspector shows resource identity, detected relationships, and opt-in field values where supported. Full property diffs, source-code navigation, effective IAM permissions, and network reachability are outside its scope.
 
-Run Laytrace as a local CLI or in desktop VS Code. Rendering saved inputs works locally. HTML reports load their viewer from a version-pinned CDN by default. Use `--offline` to embed the viewer and open the report without internet access. Share the file directly or host it on your own static server. Live previews use your configured IaC tools and may require backend or cloud access.
+Run Laytrace as a local CLI or in desktop VS Code. Rendering saved inputs works locally. Released builds load the infrastructure viewer from a version-pinned CDN by default. Use `--offline` to embed the viewer and open the report without internet access. Share the file directly or host it on your own static server. Live previews use your configured IaC tools and may require backend or cloud access.
 
 ## Generate your first report
 

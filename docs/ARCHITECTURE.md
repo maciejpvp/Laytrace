@@ -138,7 +138,8 @@ go run ./cmd/laytrace render --offline --provider=pulumi --input testdata/pulumi
 python3 scripts/check_html.py .cache/flow.html "$CHROMIUM"
 go run ./cmd/laytrace diagram docs/examples/architecture.example.json -o .cache/architecture.html
 go run ./cmd/laytrace diagram docs/examples/payment-api.json -o .cache/payment.html
-node scripts/check_diagram.mjs .cache/architecture.html "$CHROMIUM" .cache/payment.html
+go run ./cmd/laytrace diagram docs/examples/changes.json -o .cache/changes.html
+node scripts/check_diagram.mjs .cache/architecture.html "$CHROMIUM" .cache/payment.html .cache/changes.html
 LAYTRACE_BROWSER="$CHROMIUM" go test -count=1 -run TestSnapshot ./internal/app
 ```
 

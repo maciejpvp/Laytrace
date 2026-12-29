@@ -12,7 +12,7 @@ export function Sequence({ flow, card, inspect, nodes, selected }: Presentation 
   const center = (id: string) => (ids.indexOf(id) + .5) * column
   let number = 0
   function message(call: Message) {
-    const { from, to, label } = call
+    const { from, to, label, condition } = call
     const start = center(from), end = center(to)
     const span = Math.abs(end - start)
     const title = nodes.get(from)!.name + ' → ' + nodes.get(to)!.name
@@ -20,12 +20,13 @@ export function Sequence({ flow, card, inspect, nodes, selected }: Presentation 
     const forward = start < end
     const { wire, underlay, stream } = connectionPaint(call.change, forward)
     const path = span ? forward ? 'M0 6H' + (span - 6) : 'M' + span + ' 6H6' : 'M0 6H36V20H6'
-    return <Button unstyled key={number} className="arch-message relative block -translate-x-1/2 cursor-pointer py-1 text-center text-xs focus-visible:ring-2 focus-visible:ring-ring" aria-label={number + '. ' + title + ' · ' + [label, changeText(call.change)].filter(Boolean).join(' · ')}
+    return <Button unstyled key={number} className="arch-message relative block -translate-x-1/2 cursor-pointer py-1 text-center text-xs focus-visible:ring-2 focus-visible:ring-ring" aria-label={number + '. ' + title + ' · ' + [label, changeText(call.change), condition].filter(Boolean).join(' · ')}
       aria-pressed={!!selected && 'messages' in selected && selected.step === step}
       onClick={() => inspect({ step, messages: [call] })}
       style={{ left: Math.min(start, end) + span / 2, width: Math.max(column - 12, span + 100) }}>
       <span className="inline-block rounded-sm bg-background px-1.5 py-0.5">
         <b className="mr-1.5 text-[11px] font-semibold text-primary tabular-nums">{number}</b>{label}<ChangeBadge change={call.change} />
+        {condition && <span className="block text-[11px] text-muted-foreground">{condition}</span>}
       </span>
       <svg width={span || 40} height={span ? 12 : 26} className={cn('overflow-visible', span ? 'mx-auto' : 'ml-[50%]')} aria-hidden>
         <FlowPath path={path} style={wire} underlay={underlay} stream={stream} interactionWidth={0} />
