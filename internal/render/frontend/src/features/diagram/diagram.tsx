@@ -35,9 +35,10 @@ type DiagramProps = {
   costMaximized: boolean
 }
 
+export const diagramStageClass =
+  'relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background bg-[radial-gradient(var(--diagram-grid)_.8px,transparent_.8px)] bg-[length:20px_20px] data-[inspecting=true]:bg-[radial-gradient(var(--diagram-grid-inspecting)_.8px,transparent_.8px)] text-foreground'
+
 const stageStyles = {
-  stage:
-    'relative min-h-0 min-w-0 flex-1 cursor-grab touch-none overflow-hidden bg-background bg-[radial-gradient(var(--diagram-grid)_.8px,transparent_.8px)] bg-[length:20px_20px] data-[inspecting=true]:bg-[radial-gradient(var(--diagram-grid-inspecting)_.8px,transparent_.8px)] text-foreground',
   empty: 'pointer-events-none absolute inset-x-4 top-[42%] space-y-1.5 text-center text-xs text-muted-foreground',
 }
 
@@ -61,7 +62,7 @@ export function Diagram({
       <Toolbar {...toolbar} setTopology={onTopologyChange} onClearWorkflow={onClearWorkflow}
         costControl={costControl} inert={inspectorModal} />
       <Box className="report-diagram-row relative flex min-h-0 min-w-0 flex-1" inert={costMaximized}>
-        <Box as="main" id="stage" aria-label="Interactive infrastructure diagram" className={stageStyles.stage} inert={inspectorModal} {...stage}>
+        <Box as="main" id="stage" aria-label="Interactive infrastructure diagram" className={diagramStageClass + ' cursor-grab touch-none'} inert={inspectorModal} {...stage}>
           {canvas && <MemoizedDiagramCanvas {...canvas} hoveredItem={hoveredItem} />}
           <ChangeSummary resources={toolbar.report.nodes} changeRules={toolbar.report.changeRules} icons={toolbar.icons}
             onHover={setHoveredResource} {...resourceChanges} />

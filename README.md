@@ -17,6 +17,8 @@ laytrace snapshot notes.html --workflow save -o save.png
 
 Open the HTML to switch between the overview and the save sequence. PNG export needs a [local Chromium browser](docs/INSTALL.md#browser-for-png-export). For an example with two paths and a decision, see the [image search diagram](docs/examples/architecture.example.json) and [CLI guide](docs/USAGE.md#application-diagrams).
 
+Try the [Payment API example](docs/examples/payment-api.json) to explore an implementation. Select the arrow from API to Payment Service, follow the handler to its contract and code, or open Payment Service and choose **Explore inside**. Press `/` to find a function or endpoint.
+
 With the [diagram skill](skills/laytrace-diagram/SKILL.md) installed, try `$laytrace-diagram Draw a high-level diagram of this desktop app` in Codex or `/laytrace-diagram Show how the editor saves a note` in Claude Code.
 
 ### How Laytrace works

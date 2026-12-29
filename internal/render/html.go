@@ -201,6 +201,20 @@ func htmlReport(w io.Writer, g graph.Graph, report *cost.Report, offline bool, d
 	for _, node := range g.Nodes {
 		used[node.Service] = true
 	}
+	if doc != nil {
+		var collect func(diagram.View)
+		collect = func(view diagram.View) {
+			for _, n := range view.Nodes {
+				if n.Icon != nil && strings.HasPrefix(*n.Icon, "aws:") {
+					used[strings.TrimPrefix(*n.Icon, "aws:")] = true
+				}
+				if n.Internals != nil {
+					collect(*n.Internals)
+				}
+			}
+		}
+		collect(doc.View)
+	}
 	for _, file := range files {
 		service := strings.TrimSuffix(file.Name(), ".svg")
 		if !used[service] {

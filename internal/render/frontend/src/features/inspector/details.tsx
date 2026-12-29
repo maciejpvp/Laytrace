@@ -168,6 +168,23 @@ export function ResourceDetails({ item, links, byId, icons, onResource, onEdges,
   )
 }
 
+export function EndpointRow({ side, name, icon, title, onClick }: {
+  side: 'from' | 'to'; name: string; icon: ReactNode; title?: string; onClick: MouseEventHandler<HTMLButtonElement>
+}) {
+  return (
+    <ListItem>
+      <DetailRow onClick={onClick} title={title ?? name}>
+        <Text className="grid grid-cols-[2.75rem_1rem_minmax(0,1fr)_auto] items-center gap-1.5 [&_.service-icon]:size-4">
+          <Text className={styles.rowCaption}>{side === 'from' ? 'Source' : 'Target'}</Text>
+          {icon}
+          <Text className={styles.rowName}>{name}</Text>
+          <Icon icon={ChevronRight} className="size-3.5 text-muted-foreground" />
+        </Text>
+      </DetailRow>
+    </ListItem>
+  )
+}
+
 export function EdgeDetails({ onResource, byId, icons, edges }: ResourceDisplay & { edges: GraphEdge[]; onResource: OpenResource }) {
   const sections = groupRelations(edges)
   const states = [...new Set(edges.map((edge) => edge.state).filter((state) => state !== undefined))].sort().reverse()
@@ -185,16 +202,9 @@ export function EdgeDetails({ onResource, byId, icons, edges }: ResourceDisplay 
         {(['from', 'to'] as const).map((side) => {
           const resource = byId.get(edges[0][side])!
           return (
-            <ListItem key={side}>
-              <DetailRow onClick={(event) => onResource(resource.id, event.currentTarget)} title={`${resource.name} · ${resource.type}`}>
-                <Text className="grid grid-cols-[2.75rem_1rem_minmax(0,1fr)_auto] items-center gap-1.5 [&_.service-icon]:size-4">
-                  <Text className={styles.rowCaption}>{side === 'from' ? 'Source' : 'Target'}</Text>
-                  <ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />
-                  <Text className={styles.rowName}>{resource.name}</Text>
-                  <Icon icon={ChevronRight} className="size-3.5 text-muted-foreground" />
-                </Text>
-              </DetailRow>
-            </ListItem>
+            <EndpointRow key={side} side={side} name={resource.name} title={`${resource.name} · ${resource.type}`}
+              icon={<ServiceIcon icon={inspectorServiceIconSrc(serviceFor(resource), icons)} />}
+              onClick={(event) => onResource(resource.id, event.currentTarget)} />
           )
         })}
       </List>}
@@ -221,7 +231,7 @@ function InspectorMetadata({ rows }: Parameters<typeof Metadata>[0]) {
   return <Box className={styles.metadata}><Metadata rows={rows} /></Box>
 }
 
-function DetailRow({
+export function DetailRow({
   children,
   onClick,
   title,

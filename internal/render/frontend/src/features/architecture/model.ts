@@ -1,10 +1,141 @@
-export type Component = { id: string; name: string; icon?: string; description?: string }
-export type Message = { from: string; to: string; label: string; description?: string }
-export type Decision = { decision: string; yes: Message[]; no: Message[] }
-export type Workflow = { id: string; name: string; steps: (Message | Decision)[] }
-export type Diagram = { title: string; source?: string; nodes: Component[]; workflows?: Workflow[] }
+import type { Graph, GraphEdge } from '../../lib/graph.types.ts'
+import { normalizeSearch, searchRank, searchWords } from '../../lib/fuzzy-search.ts'
+
+type Fields = Record<string, string>
+export type Shape = string | Fields
+export type Notes = {
+  description?: string
+  source?: string
+  code?: string
+  errors?: Fields
+  sections?: { title: string; text: string }[]
+}
+type Contract = Notes & { input?: Shape; output?: Shape }
+export type Method = Contract & { id: string; name: string }
+export type Details = Notes & {
+  method?: string
+  endpoint?: string
+  protocol?: string
+  authentication?: string
+  mode?: 'sync' | 'async'
+  targetFunction?: string
+  request?: Shape
+  response?: Shape
+}
+export type Component = Contract & {
+  id: string
+  name: string
+  icon?: string
+  functions?: Method[]
+  responsibilities?: string[]
+  configuration?: Fields
+  endpoints?: Details[]
+  internals?: View
+}
+export type Message = {
+  from: string; to: string; label: string; description?: string; details?: Details
+  condition?: string
+}
+export type Connection = Omit<Message, 'condition'> & { id?: string }
+type Call = Message | { operation: string; condition?: string }
+type Decision<T> = { decision: string; yes: T[]; no: T[] }
+export type Workflow<T = Message> = { id: string; name: string; steps: (T | Decision<T>)[] }
+export type View = { nodes: Component[]; connections: Connection[] }
+export type Diagram = View & { schemaVersion: 1; title: string; source?: string; workflows?: Workflow<Call>[] }
+
+export type Selection =
+  | { node: Component; method?: Method; endpoint?: Details }
+  | { messages: Message[]; step?: number; workflow?: string }
+
+export function workflows(doc: Diagram): Workflow[] {
+  const operations = new Map(doc.connections.map(c => [c.id, c]))
+  const resolve = (call: Call): Message => 'operation' in call
+    ? { ...operations.get(call.operation)!, condition: call.condition } : call
+  function branch(step: Decision<Call>, key: 'yes' | 'no') {
+    return step[key].map(call => ({
+      ...resolve(call), condition: [step.decision + ' ' + key, call.condition].filter(Boolean).join(' · '),
+    }))
+  }
+  return (doc.workflows ?? []).map(flow => ({
+    ...flow,
+    steps: flow.steps.map(step => 'decision' in step
+      ? { ...step, yes: branch(step, 'yes'), no: branch(step, 'no') } : resolve(step)),
+  }))
+}
+
+function calls(flow: Workflow) {
+  return flow.steps.flatMap(step => 'decision' in step ? [...step.yes, ...step.no] : [step])
+}
 
 export function participants(flow: Workflow) {
-  const calls = flow.steps.flatMap(step => 'decision' in step ? [...step.yes, ...step.no] : [step])
-  return [...new Set(calls.flatMap(message => [message.from, message.to]))]
+  return [...new Set(calls(flow).flatMap(message => [message.from, message.to]))]
+}
+
+export function interaction(target: Component, details: Details = {}) {
+  const handler = target.functions?.find(fn => fn.id === details.targetFunction)
+  return {
+    ...details, handler,
+    request: details.request ?? handler?.input,
+    response: details.response ?? handler?.output,
+    errors: details.errors ?? handler?.errors,
+    source: details.source ?? handler?.source,
+  }
+}
+
+export const routeName = (details: Details) => [details.method, details.endpoint].filter(Boolean).join(' ')
+
+// Graph evidence can deduplicate identical labels. Keep the authored operations in order.
+export function overview(view: View, root?: Graph) {
+  const pairs = new Map<string, Connection[]>()
+  for (const m of view.connections) {
+    const key = m.from + ':' + m.to
+    const group = pairs.get(key)
+    if (group) group.push(m)
+    else pairs.set(key, [m])
+  }
+  const edges: GraphEdge[] = root?.edges ?? [...pairs.values()].map(([{ from, to }]) =>
+    ({ from, to, kind: 'connects_to', evidence: [] }))
+  const operations = edges.map(e => pairs.get(e.from + ':' + e.to)!)
+  const graph: Graph = {
+    nodes: root?.nodes ?? view.nodes.map(({ id, name }) => ({ id, name, type: 'component' })),
+    edges: edges.map((edge, i) => {
+      const group = operations[i]
+      const label = group.length === 1 ? group[0].label : group.length + ' operations'
+      return { ...edge, evidence: [{ source: 'diagram', label }] }
+    }),
+  }
+  return { graph, operations }
+}
+
+export function search(doc: Diagram, text: string) {
+  const query = normalizeSearch(text)
+  const terms = searchWords(text)
+  const results: { name: string; context: string; path: string; selection: Selection; rank: number }[] = []
+  function visit(view: View, path: string, trail: string[]) {
+    function add(name: string, context: string, selection: Selection) {
+      const rank = searchRank({ name: normalizeSearch(name), fields: [searchWords(name), searchWords(context)] }, query, terms)
+      if (Number.isFinite(rank)) results.push({ name, context: [...trail, context].join(' / '), path, selection, rank })
+    }
+    for (const node of view.nodes) {
+      add(node.name, 'Component', { node })
+      for (const method of node.functions ?? []) add(method.name, node.name, { node, method })
+      for (const endpoint of node.endpoints ?? []) add(routeName(endpoint), node.name, { node, endpoint })
+      if (node.internals) visit(node.internals, path ? path + '/' + node.id : node.id, [...trail, node.name])
+    }
+    for (const m of view.connections) {
+      const target = view.nodes.find(n => n.id === m.to)!
+      add(m.details?.endpoint ? routeName(m.details) : m.label, target.name, { messages: [m] })
+    }
+    if (view === doc) {
+      for (const flow of workflows(doc)) {
+        calls(flow).forEach((m, index) => {
+          if (m.details?.endpoint && !('id' in m)) {
+            add(routeName(m.details), flow.name, { messages: [m], step: index + 1, workflow: flow.id })
+          }
+        })
+      }
+    }
+  }
+  visit(doc, '', [])
+  return results.sort((a, b) => a.rank - b.rank)
 }

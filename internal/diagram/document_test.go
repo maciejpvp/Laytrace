@@ -51,3 +51,55 @@ func TestGraphKeepsInteractionsAndValidates(t *testing.T) {
 		t.Fatal("dangling graph accepted")
 	}
 }
+
+func TestTechnicalReferences(t *testing.T) {
+	const input = `{"schemaVersion":1,"title":"Test","nodes":[
+		{"id":"a","name":"A","functions":[{"id":"f","name":"F","input":{"x":"string"}}]},
+		{"id":"b","name":"B"}],
+		"connections":[{"id":"c","from":"b","to":"a","label":"Call","details":{"targetFunction":"f","mode":"async"}}],
+		"workflows":[{"id":"w","name":"Flow","steps":[{"operation":"c"},
+			{"decision":"Again?","yes":[{"operation":"c"}],"no":[{"from":"a","to":"b","label":"Done"}]}]}]}`
+	if _, err := Read(strings.NewReader(input), nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ old, replace, want string }{
+		{`"input"`, `"extra"`, "extra"},
+		{`"x":"string"`, `"x":42`, "functions[0].input"},
+		{`"x":"string"`, `"x":{"type":"int"}`, "functions[0].input"},
+		{`"x":"string"`, `"x":"` + strings.Repeat("x", 501) + `"`, "functions[0].input"},
+		{`"name":"F"`, `"name":"F"},{"id":"f","name":"G"`, "functions[1].id"},
+		{`"name":"A"`, `"name":"A","endpoints":[{"endpoint":"/","targetFunction":"g"}]`, "endpoints[0].targetFunction"},
+		{`"name":"A"`, `"name":"A","sections":[{"title":"Info","text":" "}]`, "sections[0]"},
+		{`"name":"A"`, `"name":"A","code":"` + strings.Repeat("x", 4001) + `"`, "nodes[0].code"},
+		{`"name":"A"`, `"name":"A","internals":{"nodes":[{"id":"x","name":"X"}],"connections":[` + message + `]}`, "internals.connections[0].from"},
+		{`"to":"a"`, `"to":"b"`, "details.targetFunction"},
+		{`"async"`, `"unknown"`, "details.mode"},
+		{`"mode":"async"`, `"request":{}`, "details.request"},
+		{`"mode":"async"`, `"url":"x"`, "url"},
+		{`"id":"c"`, `"id":""`, "connections[0].id"},
+		{`"id":"c"`, `"id":"c","from":"a","to":"a","label":"first"},{"id":"c"`, "connections[1].id"},
+		{`"operation":"c"`, `"operation":"c","label":"override"`, "steps[0].operation"},
+		{`"operation":"c"`, `"operation":"c","condition":" "`, "steps[0].condition"},
+		{`"yes":[{"operation":"c"`, `"yes":[{"operation":"z"`, "yes[0].operation"},
+	} {
+		got := strings.Replace(input, tc.old, tc.replace, 1)
+		if _, err := Read(strings.NewReader(got), nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", tc.old, tc.want, err)
+		}
+	}
+}
+
+func TestInternalsDepth(t *testing.T) {
+	input := minimal
+	for range 4 {
+		child := strings.TrimPrefix(input, `{"schemaVersion":1,"title":"Test",`)
+		input = strings.Replace(minimal, `"name":"A"}`, `"name":"A","internals":{`+child+`}`, 1)
+	}
+	if _, err := Read(strings.NewReader(input), nil); err != nil {
+		t.Fatal(err)
+	}
+	input = strings.Replace(input, `"name":"A"}`, `"name":"A","internals":{"nodes":[],"connections":[]}}`, 1)
+	if _, err := Read(strings.NewReader(input), nil); err == nil || !strings.Contains(err.Error(), "4 levels") {
+		t.Fatal(err)
+	}
+}

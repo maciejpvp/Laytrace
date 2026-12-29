@@ -141,3 +141,37 @@ func TestSnapshotIgnoresInputScripts(t *testing.T) {
 		t.Fatal("unrelated report script affected snapshot")
 	}
 }
+
+func TestPaymentDiagramRoundTrip(t *testing.T) {
+	var a App
+	report := filepath.Join(t.TempDir(), "payment.html")
+	if _, err := a.Diagram("../../docs/examples/payment-api.json", report); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := readDiagram(report, report+".png", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payment := doc.Nodes[2]
+	if len(payment.Internals.Nodes) != 5 || *doc.Connections[1].Details.TargetFunction != payment.Functions[0].ID ||
+		*doc.Workflows[0].Steps[5].Yes[0].Operation != "record" {
+		t.Fatal("lost implementation, operation or branch")
+	}
+	const hostile = "</script><script>alert('example')</script>"
+	payment.Functions[0].Code = hostile
+	var page bytes.Buffer
+	if err := render.Diagram(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(page.String(), hostile) {
+		t.Fatal("embedded executable code")
+	}
+	data, err := embeddedDiagram(&page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := diagram.Read(bytes.NewReader(data), render.DiagramIcons())
+	if err != nil || decoded.Nodes[2].Functions[0].Code != hostile {
+		t.Fatal("lost source text", err)
+	}
+}

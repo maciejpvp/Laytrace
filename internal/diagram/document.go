@@ -20,12 +20,11 @@ import (
 const MaxBytes = 1 << 20
 
 type Document struct {
-	SchemaVersion int        `json:"schemaVersion"`
-	Title         string     `json:"title"`
-	Source        string     `json:"source,omitempty"`
-	Nodes         []Node     `json:"nodes"`
-	Connections   []Message  `json:"connections"`
-	Workflows     []Workflow `json:"workflows,omitempty"`
+	SchemaVersion int    `json:"schemaVersion"`
+	Title         string `json:"title"`
+	Source        string `json:"source,omitempty"`
+	View
+	Workflows []Workflow `json:"workflows,omitempty"`
 }
 
 type Identity struct {
@@ -33,17 +32,39 @@ type Identity struct {
 	Name string `json:"name"`
 }
 
+type View struct {
+	Nodes       []Node       `json:"nodes"`
+	Connections []Connection `json:"connections"`
+}
+
 type Node struct {
 	Identity
-	Icon        *string `json:"icon,omitempty"`
-	Description string  `json:"description,omitempty"`
+	Contract
+	Icon             *string           `json:"icon,omitempty"`
+	Responsibilities []string          `json:"responsibilities,omitempty"`
+	Configuration    map[string]string `json:"configuration,omitempty"`
+	Functions        []Function        `json:"functions,omitempty"`
+	Endpoints        []Details         `json:"endpoints,omitempty"`
+	Internals        *View             `json:"internals,omitempty"`
 }
 
 type Message struct {
-	From        string `json:"from"`
-	To          string `json:"to"`
-	Label       string `json:"label"`
-	Description string `json:"description,omitempty"`
+	From        string   `json:"from"`
+	To          string   `json:"to"`
+	Label       string   `json:"label"`
+	Description string   `json:"description,omitempty"`
+	Details     *Details `json:"details,omitempty"`
+}
+
+type Connection struct {
+	Message
+	ID *string `json:"id,omitempty"`
+}
+
+type Call struct {
+	*Message
+	Operation *string `json:"operation,omitempty"`
+	Condition *string `json:"condition,omitempty"`
 }
 
 type Workflow struct {
@@ -52,10 +73,10 @@ type Workflow struct {
 }
 
 type Step struct {
-	*Message
-	Decision *string   `json:"decision,omitempty"`
-	Yes      []Message `json:"yes,omitempty"`
-	No       []Message `json:"no,omitempty"`
+	Call
+	Decision *string `json:"decision,omitempty"`
+	Yes      []Call  `json:"yes,omitempty"`
+	No       []Call  `json:"no,omitempty"`
 }
 
 func Read(r io.Reader, icons []string) (*Document, error) {
@@ -75,6 +96,9 @@ func Read(r io.Reader, icons []string) (*Document, error) {
 		}
 		if err != nil {
 			return nil, err
+		}
+		if decoder.StackDepth() > 32 {
+			return nil, errors.New("diagram nesting exceeds 32 levels")
 		}
 		if token.Kind() == 'n' {
 			return nil, fmt.Errorf("%s: null is not supported", decoder.StackPointer())
@@ -110,15 +134,41 @@ func (item Identity) check(path string, seen map[string]bool) error {
 	return nil
 }
 
-func (m Message) check(path string, nodes map[string]bool) error {
-	if !nodes[m.From] {
+type references struct {
+	functions  map[string]map[string]bool
+	operations map[string]bool
+}
+
+func (c Call) check(path string, refs references) error {
+	if c.Condition != nil && !required(*c.Condition, 500) {
+		return fmt.Errorf("%s.condition: expected text up to 500 characters", path)
+	}
+	if c.Operation == nil {
+		return c.Message.check(path, refs)
+	}
+	if c.Message != nil || !refs.operations[*c.Operation] {
+		return fmt.Errorf("%s.operation: expected an existing connection ID without inline message fields", path)
+	}
+	return nil
+}
+
+func (m *Message) check(path string, refs references) error {
+	if m == nil {
+		return fmt.Errorf("%s: expected a message", path)
+	}
+	if refs.functions[m.From] == nil {
 		return fmt.Errorf("%s.from: expected an existing node ID", path)
 	}
-	if !nodes[m.To] {
+	if refs.functions[m.To] == nil {
 		return fmt.Errorf("%s.to: expected an existing node ID", path)
 	}
 	if !required(m.Label, 96) {
 		return fmt.Errorf("%s.label: expected nonblank text up to 96 characters", path)
+	}
+	if m.Details != nil {
+		if err := m.Details.validate(path+".details", refs.functions[m.To]); err != nil {
+			return err
+		}
 	}
 	if utf8.RuneCountInString(m.Description) > 1000 {
 		return fmt.Errorf("%s.description: maximum 1000 characters", path)
@@ -136,29 +186,9 @@ func (d Document) validate(icons []string) error {
 	if utf8.RuneCountInString(d.Source) > 500 {
 		return errors.New("source: maximum 500 characters")
 	}
-	if len(d.Nodes) < 1 || len(d.Nodes) > 32 {
-		return errors.New("nodes: expected 1–32 components")
-	}
-	ids := map[string]bool{}
-	for i, n := range d.Nodes {
-		path := fmt.Sprintf("nodes[%d]", i)
-		if err := n.check(path, ids); err != nil {
-			return err
-		}
-		if n.Icon != nil && !slices.Contains(icons, *n.Icon) {
-			return fmt.Errorf("%s.icon: unsupported icon; use diagram --list-icons", path)
-		}
-		if utf8.RuneCountInString(n.Description) > 1000 {
-			return fmt.Errorf("%s.description: maximum 1000 characters", path)
-		}
-	}
-	if d.Connections == nil || len(d.Connections) > 64 {
-		return errors.New("connections: expected an array of up to 64 messages")
-	}
-	for i, m := range d.Connections {
-		if err := m.check(fmt.Sprintf("connections[%d]", i), ids); err != nil {
-			return err
-		}
+	refs := newReferences()
+	if err := d.View.validate("", icons, refs, 0); err != nil {
+		return err
 	}
 	if len(d.Workflows) > 12 {
 		return errors.New("workflows: maximum 12 workflows")
@@ -174,11 +204,11 @@ func (d Document) validate(icons []string) error {
 		}
 		for j, s := range w.Steps {
 			step := fmt.Sprintf("%s.steps[%d]", path, j)
-			if s.Message != nil {
+			if s.Message != nil || s.Operation != nil || s.Condition != nil {
 				if s.Decision != nil || s.Yes != nil || s.No != nil {
 					return fmt.Errorf("%s: choose either a message or a decision", step)
 				}
-				if err := s.Message.check(step, ids); err != nil {
+				if err := s.Call.check(step, refs); err != nil {
 					return err
 				}
 				continue
@@ -188,17 +218,65 @@ func (d Document) validate(icons []string) error {
 			}
 			for _, branch := range []struct {
 				name     string
-				messages []Message
+				messages []Call
 			}{{"yes", s.Yes}, {"no", s.No}} {
 				if len(branch.messages) < 1 || len(branch.messages) > 8 {
 					return fmt.Errorf("%s.%s: expected 1–8 messages", step, branch.name)
 				}
 				for k, m := range branch.messages {
-					if err := m.check(fmt.Sprintf("%s.%s[%d]", step, branch.name, k), ids); err != nil {
+					if err := m.check(fmt.Sprintf("%s.%s[%d]", step, branch.name, k), refs); err != nil {
 						return err
 					}
 				}
 			}
+		}
+	}
+	return nil
+}
+
+func newReferences() references {
+	return references{map[string]map[string]bool{}, map[string]bool{}}
+}
+
+func (v View) validate(prefix string, icons []string, refs references, depth int) error {
+	if depth > 4 {
+		return fmt.Errorf("%s: maximum 4 levels of internals", strings.TrimSuffix(prefix, "."))
+	}
+	if len(v.Nodes) < 1 || len(v.Nodes) > 32 {
+		return fmt.Errorf("%snodes: expected 1–32 components", prefix)
+	}
+	ids := map[string]bool{}
+	for i, n := range v.Nodes {
+		path := fmt.Sprintf("%snodes[%d]", prefix, i)
+		if err := n.check(path, ids); err != nil {
+			return err
+		}
+		if n.Icon != nil && !slices.Contains(icons, *n.Icon) {
+			return fmt.Errorf("%s.icon: unsupported icon; use diagram --list-icons", path)
+		}
+		refs.functions[n.ID] = map[string]bool{}
+		if err := n.validate(path, refs.functions[n.ID]); err != nil {
+			return err
+		}
+		if n.Internals != nil {
+			if err := n.Internals.validate(path+".internals.", icons, newReferences(), depth+1); err != nil {
+				return err
+			}
+		}
+	}
+	if v.Connections == nil || len(v.Connections) > 64 {
+		return fmt.Errorf("%sconnections: expected an array of up to 64 messages", prefix)
+	}
+	for i, m := range v.Connections {
+		path := fmt.Sprintf("%sconnections[%d]", prefix, i)
+		if m.ID != nil {
+			if !idPattern.MatchString(*m.ID) || refs.operations[*m.ID] {
+				return fmt.Errorf("%s.id: invalid or duplicate operation ID", path)
+			}
+			refs.operations[*m.ID] = true
+		}
+		if err := m.check(path, refs); err != nil {
+			return err
 		}
 	}
 	return nil

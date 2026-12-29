@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Laytrace diagram v1",
-  "description": "UTF-8, max 1 MiB. Node IDs and workflow IDs must each be unique. All endpoints reference nodes.",
+  "description": "UTF-8, max 1 MiB. IDs unique per category and view, function IDs per node. Connections reference local nodes, targetFunction belongs to the destination. Up to four levels of internals. CLI checks references, depth and uniqueness.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "title", "nodes", "connections"],
@@ -10,7 +10,7 @@
     "title": {"type": "string", "pattern": "\\S", "maxLength": 100},
     "source": {"type": "string", "maxLength": 500},
     "nodes": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"$ref": "#/$defs/node"}},
-    "connections": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/message"}},
+    "connections": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/connection"}},
     "workflows": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/workflow"}}
   },
   "$defs": {
@@ -81,29 +81,118 @@
       "lucide:wifi",
       "lucide:workflow"
     ]},
-    "node": {
+    "text": {"type": "string", "maxLength": 500},
+    "nonblank": {"type": "string", "pattern": "\\S", "maxLength": 500},
+    "fields": {
+      "type": "object", "maxProperties": 64,
+      "propertyNames": {"$ref": "#/$defs/label"},
+      "additionalProperties": {"$ref": "#/$defs/nonblank"}
+    },
+    "shape": {
+      "oneOf": [
+        {"$ref": "#/$defs/nonblank"},
+        {"$ref": "#/$defs/fields", "minProperties": 1}
+      ]
+    },
+    "notes": {
       "type": "object",
-      "additionalProperties": false,
+      "properties": {
+        "description": {"$ref": "#/$defs/description"},
+        "source": {"$ref": "#/$defs/text"},
+        "code": {"type": "string", "maxLength": 4000},
+        "errors": {"$ref": "#/$defs/fields"},
+        "sections": {
+          "type": "array", "maxItems": 16,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["title", "text"],
+            "properties": {
+              "title": {"$ref": "#/$defs/label"},
+              "text": {"type": "string", "pattern": "\\S", "maxLength": 2000}
+            }
+          }
+        }
+      }
+    },
+    "contract": {
+      "$ref": "#/$defs/notes",
+      "properties": {
+        "input": {"$ref": "#/$defs/shape"},
+        "output": {"$ref": "#/$defs/shape"}
+      }
+    },
+    "function": {
+      "$ref": "#/$defs/contract", "unevaluatedProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"$ref": "#/$defs/name"}
+      }
+    },
+    "details": {
+      "$ref": "#/$defs/notes", "unevaluatedProperties": false,
+      "properties": {
+        "protocol": {"$ref": "#/$defs/text"},
+        "method": {"$ref": "#/$defs/text"},
+        "endpoint": {"$ref": "#/$defs/text"},
+        "authentication": {"$ref": "#/$defs/text"},
+        "mode": {"enum": ["sync", "async"]},
+        "targetFunction": {"$ref": "#/$defs/id"},
+        "request": {"$ref": "#/$defs/shape"},
+        "response": {"$ref": "#/$defs/shape"}
+      }
+    },
+    "node": {
+      "$ref": "#/$defs/contract", "unevaluatedProperties": false,
       "required": ["id", "name"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "name": {"$ref": "#/$defs/name"},
-        "description": {"$ref": "#/$defs/description"},
-        "icon": {"$ref": "#/$defs/icon"}
+        "icon": {"$ref": "#/$defs/icon"},
+        "responsibilities": {"type": "array", "maxItems": 32, "items": {"$ref": "#/$defs/nonblank"}},
+        "configuration": {"$ref": "#/$defs/fields"},
+        "functions": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/function"}},
+        "endpoints": {
+          "type": "array", "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/details", "required": ["endpoint"],
+            "properties": {"endpoint": {"$ref": "#/$defs/nonblank"}}
+          }
+        },
+        "internals": {
+          "type": "object", "additionalProperties": false,
+          "required": ["nodes", "connections"],
+          "properties": {
+            "nodes": {"$ref": "#/properties/nodes"},
+            "connections": {"$ref": "#/properties/connections"}
+          }
+        }
       }
     },
     "message": {
       "type": "object",
-      "additionalProperties": false,
       "required": ["from", "to", "label"],
       "properties": {
         "from": {"$ref": "#/$defs/id"},
         "to": {"$ref": "#/$defs/id"},
         "label": {"$ref": "#/$defs/label"},
-        "description": {"$ref": "#/$defs/description"}
+        "description": {"$ref": "#/$defs/description"},
+        "details": {"$ref": "#/$defs/details"}
       }
     },
-    "branch": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/message"}},
+    "connection": {
+      "$ref": "#/$defs/message", "unevaluatedProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}}
+    },
+    "call": {
+      "type": "object", "unevaluatedProperties": false,
+      "properties": {"condition": {"$ref": "#/$defs/nonblank"}},
+      "oneOf": [
+        {"$ref": "#/$defs/message"},
+        {"required": ["operation"], "properties": {"operation": {"$ref": "#/$defs/id"}}}
+      ]
+    },
+    "branch": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/call"}},
     "decision": {
       "type": "object",
       "additionalProperties": false,
@@ -123,7 +212,7 @@
         "name": {"$ref": "#/$defs/name"},
         "steps": {
           "type": "array", "minItems": 1, "maxItems": 24,
-          "items": {"oneOf": [{"$ref": "#/$defs/message"}, {"$ref": "#/$defs/decision"}]}
+          "items": {"oneOf": [{"$ref": "#/$defs/call"}, {"$ref": "#/$defs/decision"}]}
         }
       }
     }

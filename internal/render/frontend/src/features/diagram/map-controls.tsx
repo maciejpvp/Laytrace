@@ -14,6 +14,7 @@ const styles = {
 
 type MapControlsProps = {
   provider?: string
+  unit?: string
   visible: number
   total: number
   omitted?: number
@@ -26,11 +27,11 @@ type MapControlsProps = {
   children?: ReactNode
 }
 
-export function MapControls({ provider, visible, total, omitted, unrouted, disabled, inert, zoomLabel, zoom, fit, children }: MapControlsProps) {
+export function MapControls({ provider, unit = 'resources', visible, total, omitted, unrouted, disabled, inert, zoomLabel, zoom, fit, children }: MapControlsProps) {
   const counts = `${visible} / ${total}`
   const details = [
     provider,
-    `${counts} resources`,
+    `${counts} ${unit}`,
     omitted ? `Omitted references: ${omitted}` : '',
     unrouted ? `Unrouted connections: ${unrouted}` : '',
   ].filter(Boolean).join(' · ')
@@ -41,7 +42,7 @@ export function MapControls({ provider, visible, total, omitted, unrouted, disab
         {Boolean(omitted || unrouted) && <Icon icon={TriangleAlert} className="size-3.5 shrink-0 text-cost-warning" />}
         <Text className={styles.summary}>
           {provider && <Text className="max-sm:hidden">{provider} <span aria-hidden="true">· </span></Text>}
-          <Text id="summary">{counts} <span className="max-sm:hidden">resources</span></Text>
+          <Text id="summary">{counts} <span className="max-sm:hidden">{unit}</span></Text>
           {omitted ? <Text id="omitted" className="ml-2 max-xl:hidden">Omitted references: {omitted}</Text> : null}
           {unrouted ? <Text className="ml-2 max-xl:hidden">Unrouted connections: {unrouted}</Text> : null}
         </Text>

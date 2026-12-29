@@ -1,7 +1,7 @@
 import { Check, ChevronDown, CircleHelp, Filter, Flag, Minus, SlidersHorizontal, X } from 'lucide-react'
 import { DropdownMenu } from 'radix-ui'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { overlayPanelClass } from '../../components/overlay-styles'
+import { menuItemClass as itemClass, menuPanelClass } from '../../components/overlay-styles'
 import type { ChangeRule, ChangeRuleReport } from '../../lib/graph.types'
 import { countLabel } from '../../lib/graph-view'
 import { cn } from '../../lib/utils'
@@ -10,7 +10,6 @@ import { buttonVariants } from '../../ui/button.variants'
 import { checkboxStyles } from '../../ui/checkbox.variants'
 import { Icon } from '../../ui/icon'
 
-const itemClass = 'flex min-h-7 min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-xs outline-none hover:bg-accent/70 focus-visible:bg-accent'
 const sectionLabel = 'px-2 py-1 text-[11px] font-semibold text-muted-foreground'
 
 function RuleOption({ rule, count, duplicate }: { rule: ChangeRule; count: number; duplicate: boolean }) {
@@ -81,7 +80,7 @@ export function ChangeRuleFilter({ report, matches, applied, onApply, visibleCou
             <DropdownMenu.Portal>
               <DropdownMenu.Content aria-label="Rule filter" align="start" sideOffset={4} collisionPadding={12} loop
                 style={{ maxHeight: 'min(15rem, var(--radix-dropdown-menu-content-available-height, 15rem))' }}
-                className={cn(overlayPanelClass, 'relative z-[60] w-80 max-w-[min(24rem,calc(100vw-2rem))] px-1 py-1 text-foreground')}>
+                className={menuPanelClass}>
                 {draft === undefined ? (
                   <>
                     <DropdownMenu.RadioGroup value={selected.length === 0 ? '' : selected.length === 1 ? selected[0].id : undefined}

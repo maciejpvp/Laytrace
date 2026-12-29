@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "title": "Payment API",
+  "source": "Proposed design · Illustrative contracts, code and file locations",
+  "nodes": [
+    {"id": "web", "name": "Web App", "icon": "lucide:monitor", "description": "Submits the order and displays the authorization result."},
+    {
+      "id": "api", "name": "API", "icon": "lucide:server",
+      "description": "Authenticates the caller and forwards payment requests.",
+      "endpoints": [{"method": "GET", "endpoint": "/health", "response": {"ready": "boolean"}}]
+    },
+    {
+      "id": "payment", "name": "Payment Service", "icon": "lucide:box",
+      "description": "Authorizes customer payments and records the result.",
+      "responsibilities": ["Validate amount and currency", "Deduplicate by order ID", "Submit charges and refunds"],
+      "configuration": {"PROVIDER_TIMEOUT_MS": "3000", "CURRENCIES": "USD, EUR"},
+      "input": "PaymentCommand", "output": "PaymentResult",
+      "errors": {"ProviderUnavailable": "Return 503 without retrying a charge with a new key."},
+      "source": "src/payments/service.ts",
+      "sections": [{"title": "Idempotency", "text": "Reuse the order ID as the provider key. A repeat request returns the stored result."}],
+      "functions": [
+        {
+          "id": "create-payment", "name": "createPayment(request)",
+          "description": "Validate the request and authorize the order once.",
+          "input": {"orderId": "string", "amount": "number", "currency": "string"},
+          "output": {"id": "string", "status": "PaymentStatus"},
+          "errors": {"400": "Invalid payment amount", "402": "Payment declined"},
+          "source": "src/payments/service.ts:42",
+          "code": "if (request.amount <= 0) throw new InvalidAmount()\nreturn processPayment(request)",
+          "sections": [{"title": "Units", "text": "Amount is an integer in the smallest currency unit."}]
+        },
+        {
+          "id": "refund", "name": "refundPayment(paymentId)",
+          "input": "string", "output": "RefundResult", "source": "src/payments/service.ts:108"
+        }
+      ],
+      "internals": {
+        "nodes": [
+          {"id": "handler", "name": "createPayment()", "icon": "lucide:code", "source": "src/payments/service.ts:42"},
+          {"id": "validate", "name": "validateRequest()", "icon": "lucide:shield"},
+          {"id": "process", "name": "processPayment()", "icon": "lucide:cog"},
+          {"id": "stripe", "name": "Stripe Client", "icon": "lucide:cloud"},
+          {"id": "repo", "name": "Payment Repository", "icon": "aws:dynamodb"}
+        ],
+        "connections": [
+          {"from": "handler", "to": "validate", "label": "Check request"},
+          {"from": "validate", "to": "process", "label": "Valid order"},
+          {"from": "process", "to": "stripe", "label": "Authorize", "details": {"mode": "sync", "source": "src/payments/stripe.ts:17"}},
+          {"from": "process", "to": "repo", "label": "Store result"}
+        ]
+      }
+    },
+    {"id": "stripe", "name": "Stripe", "icon": "lucide:cloud"},
+    {"id": "db", "name": "Database", "icon": "lucide:database", "description": "Stores one payment result per order ID."}
+  ],
+  "connections": [
+    {"id": "submit", "from": "web", "to": "api", "label": "Submit order"},
+    {
+      "id": "create", "from": "api", "to": "payment", "label": "Create payment",
+      "details": {
+        "protocol": "HTTP", "method": "POST", "endpoint": "/payments", "mode": "sync",
+        "targetFunction": "create-payment", "authentication": "JWT",
+        "sections": [{"title": "Headers", "text": "Idempotency-Key: <orderId>"}]
+      }
+    },
+    {
+      "id": "refund", "from": "api", "to": "payment", "label": "Refund payment",
+      "details": {"method": "POST", "endpoint": "/payments/{id}/refunds", "targetFunction": "refund", "authentication": "JWT"}
+    },
+    {"id": "charge", "from": "payment", "to": "stripe", "label": "Authorize charge", "details": {"protocol": "HTTPS", "request": "Authorization", "response": "AuthorizationResult"}},
+    {"id": "record", "from": "payment", "to": "db", "label": "Save result", "details": {"request": "PaymentResult", "source": "src/payments/repository.ts:18"}}
+  ],
+  "workflows": [
+    {
+      "id": "checkout", "name": "Authorize a payment",
+      "steps": [
+        {"operation": "submit"},
+        {"operation": "create", "condition": "Valid session"},
+        {"operation": "charge"},
+        {"operation": "charge", "condition": "Only after a timeout, with the same idempotency key"},
+        {"from": "stripe", "to": "payment", "label": "Authorization result"},
+        {"decision": "Approved?",
+          "yes": [
+            {"operation": "record"},
+            {"from": "payment", "to": "api", "label": "201 Created", "details": {"response": "PaymentResult"}}
+          ],
+          "no": [
+            {"from": "payment", "to": "api", "label": "402 Declined", "details": {"errors": {"402": "Ask for another payment method"}}}
+          ]
+        },
+        {"from": "api", "to": "web", "label": "Display result"}
+      ]
+    }
+  ]
+}

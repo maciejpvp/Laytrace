@@ -21,6 +21,8 @@ For a system diagram, focused data flow or proposed design, use `$laytrace-diagr
 
 Check `laytrace diagram --list-icons`. Trace the relevant code and tests, group responsibilities into named components and record evidence or design intent in `source`. Keep secrets out of the report. Write [v1 JSON](https://github.com/maciejpvp/Laytrace/blob/main/skills/laytrace-diagram/references/schema.json) in a fresh directory, following the [desktop example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/desktop.json). Use ordered workflow steps for replies and decisions.
 
+For an API or code trace, follow the [Payment API example](docs/examples/payment-api.json). Define a handler and its contract on the destination node once. Reference it with `details.targetFunction` and reuse the connection by ID in workflows. Add `internals` when the user needs a separate diagram inside a component. Mark inferred behavior and proposed code explicitly.
+
 ```sh
 laytrace diagram architecture.json -o architecture.html
 laytrace snapshot architecture.html -o overview.png

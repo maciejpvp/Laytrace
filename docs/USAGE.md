@@ -16,9 +16,13 @@ laytrace diagram docs/examples/architecture.example.json -o architecture.html
 laytrace snapshot architecture.html -o overview.png
 laytrace snapshot architecture.html --workflow image-processing -o processing.png
 laytrace snapshot architecture.html --workflow search --size 1920x1080 --theme light -o search.png
+laytrace diagram docs/examples/payment-api.json -o payment.html
+laytrace snapshot payment.html --workflow checkout -o checkout.png
 ```
 
-`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Use the view picker or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to inspect details. Escape closes the dialog. Zoom in and scroll to inspect large views.
+`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Choose a sequence from **Workflows** or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to open the inspector. Use Tab and Enter to follow links and expand sections. Escape closes the panel. Press `/` to search across views, then Enter for the first match. Use the zoom controls and scroll to inspect large views. On small screens the diagram opens zoomed in for readability. **Fit** shows the entire diagram.
+
+In the [proposed Payment API](examples/payment-api.json), select **2 operations** to inspect both requests on one arrow. Follow **Handler** to the function, or select **Payment Service → Explore inside** for its implementation diagram. The **+** button on a card opens the same diagram directly. The left arrow returns to the parent. Browser history and URLs such as `#component=payment` also work. Choose **Authorize a payment** and inspect steps 2 and 4 for the inherited contract and retry condition. Details stay in the offline HTML. PNGs show the overview or chosen workflow without the inspector or controls.
 
 `snapshot` accepts HTML from `diagram`. It reads only the document, validates it and renders a new page with the bundled viewer in [local headless Chromium](INSTALL.md#browser-for-png-export). It ignores scripts and graph data from the input page. The default is a dark overview with automatic padded bounds up to 4096 pixels per side. Choose `--theme light` or `--theme dark`. Explicit dimensions range from 240 to 4096 pixels per side. The image is centered and scaled uniformly. If labels become small, choose a larger size or focus the document on fewer participants. Browser capture times out after 30 seconds.
 
@@ -40,6 +44,22 @@ Use the [JSON Schema](../skills/laytrace-diagram/references/schema.json) and che
 IDs use 1–64 ASCII letters, digits, underscores or hyphens and start with a letter or digit. Node and workflow IDs have separate namespaces. Names are nonblank and up to 48 characters, labels and questions up to 96, descriptions up to 1000.
 
 The image example follows upload through moderation, then either deletes the rejected image or labels, embeds and indexes the accepted image. The decision is the last top-level step so deletion ends that path. The search workflow follows the request from browser to API and search function, embeds the query, looks up matches and returns results to the browser.
+
+### Optional technical details
+
+Start with components and connections. Add only facts relevant to the question. Laytrace derives dependencies, incoming endpoints and workflow links from the document. It never queries a model, reads source files or executes supplied code. Anyone with the HTML can read the entire document, including collapsed sections. Remove secrets and private payloads before sharing.
+
+| Where | Optional fields |
+| --- | --- |
+| Node | `responsibilities` (up to 32 strings), `configuration` (field map), `functions` (up to 64 objects with local `id` and `name`), `endpoints` (up to 64 details objects with required `endpoint` for routes without a drawn caller) |
+| Node or function | `input` and `output`, each a type name or a nonempty field map |
+| Node's `internals` | Another `{ "nodes": [...], "connections": [...] }` with the same per-view limits. IDs and links are local. Up to four levels below the overview. Workflows live at the root. |
+| Connection | Optional `id` unique among connections in this view. The viewer groups operations by ordered pair, preserving author order even for identical labels. |
+| Message `details` or standalone endpoint | `protocol`, `method`, `endpoint`, `authentication`, `mode` (`sync` or `async`), `targetFunction`, `request` and `response`. The latter two accept the same shapes as inputs and outputs. |
+| Node, function or details | `description`, `errors` (field map), `source` (file, symbol and line as text), `code` (up to 4000 characters), `sections` (up to 16 objects with nonblank `title` up to 96 and `text` up to 2000 characters) |
+| Workflow call or branch message | Use an inline message or `{"operation":"create"}` to reuse a root connection. Both accept optional `condition`. Use a separate inline message for a reply. |
+
+`targetFunction` resolves on the destination node, or the owner of a standalone endpoint. Missing request, response, errors and source inherit the function's input, output, errors and source respectively. Explicit values replace each field independently. Field maps contain up to 64 nonblank key/value pairs, with keys up to 96 characters. Technical strings and field values default to a 500-character limit. Use names for nested types and generic sections for domain-specific notes.
 
 ## Generate a report
 

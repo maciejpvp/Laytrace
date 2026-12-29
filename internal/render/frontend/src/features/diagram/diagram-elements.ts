@@ -37,6 +37,8 @@ const styles = {
     'edge-label pointer-events-none transition-opacity duration-(--motion-feedback) ease-(--motion-standard) absolute w-max whitespace-nowrap bg-background text-xs text-foreground',
 }
 
+export const edgeStyles = styles
+
 export type DiagramItemData = {
   workflowUsage?: string[]
   workflowHeat?: WorkflowCostShare

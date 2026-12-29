@@ -21,10 +21,10 @@ for (const [name, value] of Object.entries(motionVariables)) {
 }
 
 flushSync(() => root.render(
-  diagram ? <Architecture doc={JSON.parse(diagram.textContent!)} graph={graph} icons={icons} /> :
   <LazyMotion features={domMax} strict>
     <MotionConfig transition={motionPresets.content} reducedMotion="user">
-      <App graph={graph} icons={icons} costs={costs} />
+      {diagram ? <Architecture doc={JSON.parse(diagram.textContent!)} graph={graph} icons={icons} /> :
+        <App graph={graph} icons={icons} costs={costs} />}
     </MotionConfig>
   </LazyMotion>,
 ))

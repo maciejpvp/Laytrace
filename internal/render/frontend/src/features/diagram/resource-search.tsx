@@ -1,5 +1,5 @@
 import { Filter, Search, X } from 'lucide-react'
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ServiceIcon } from '../../components/service-icon'
 import { countLabel, serviceIconSrc } from '../../lib/graph-view'
 import { cn } from '../../lib/utils'
@@ -37,29 +37,70 @@ const styles = {
 
 const facetLabels = { service: 'Services', stack: 'Stacks', change: 'Changes' }
 
-export function ResourceSearch({
-  search,
-  searchRoot,
-  icons,
-  query,
-  searching,
-  compactOpen,
-  toggleSearch,
-  filtersOpen,
-  facets,
-  searchFilters,
-  activeCount,
-  selectFilter,
-  clearFilters,
-  toggleFilters,
-  showResults,
-  changeQuery,
-  page,
-  offset,
-  total,
-  changePage,
-  results,
-}: ReturnType<typeof useToolbar>['searchProps']) {
+type ResourceSearchProps = ReturnType<typeof useToolbar>['searchProps']
+
+export function ResourceSearch(props: ResourceSearchProps) {
+  const { activeCount, filtersOpen, toggleFilters, clearFilters, showResults, search, facets, searchFilters, selectFilter, icons } = props
+  return <DiagramSearch {...props}
+    filterButton={
+      <Button type="button" variant={activeCount || filtersOpen ? 'secondary' : 'ghost'} size="sm"
+        className={styles.searchFilterButton} aria-label={activeCount ? `Search filters (${activeCount} active)` : 'Search filters'}
+        title="Search filters" aria-controls="search-filters" aria-expanded={filtersOpen} onClick={toggleFilters}>
+        <Icon icon={Filter} aria-hidden="true" />
+        {activeCount > 0 && <span aria-hidden="true" className="tabular-nums">{activeCount}</span>}
+      </Button>
+    }
+    filterPanel={
+      <Box as="section" id="search-filters" aria-label="Search filters" data-motion-popover hidden={!filtersOpen} inert={!filtersOpen} className={styles.searchPanel}>
+        <Box className={styles.searchFilterHeader}>
+          <Button type="button" variant="ghost" size="sm" disabled={!activeCount} onClick={clearFilters}>Clear filters</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => {
+            showResults()
+            search.current?.focus()
+          }}>Show results</Button>
+        </Box>
+        {searchFacets.map((facet) => facets[facet].length > 0 && (
+          <fieldset key={facet} className={styles.searchFacet}>
+            <legend className={styles.searchFacetTitle}>{facetLabels[facet]}</legend>
+            {facets[facet].map(({ value, label, count, service }, index) => {
+              const id = `search-filter-${facet}-${index}`
+              return (
+                <div key={value} className={styles.searchFacetRow}>
+                  <Checkbox id={id} checked={searchFilters[facet]?.has(value) ?? false}
+                    onCheckedChange={(checked) => selectFilter(facet, value, checked === true)} />
+                  <Label htmlFor={id} className={styles.searchFacetLabel}>
+                    {service && <ServiceIcon icon={serviceIconSrc(service, icons)} />}
+                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
+                  </Label>
+                </div>
+              )
+            })}
+          </fieldset>
+        ))}
+      </Box>
+    } />
+}
+
+type SearchProps = Pick<ResourceSearchProps, 'search' | 'searchRoot' | 'query' | 'searching' | 'compactOpen' |
+  'toggleSearch' | 'showResults' | 'changeQuery' | 'page' | 'offset' | 'total' | 'changePage'> & {
+  label?: string
+  maxLength?: number
+  activeCount?: number
+  icons?: ResourceSearchProps['icons']
+  filterButton?: ReactNode
+  filterPanel?: ReactNode
+  clearFilters?: () => void
+  results: (Omit<ResourceSearchProps['results'][number], 'service'> & {
+    service?: ResourceSearchProps['results'][number]['service']
+    icon?: ReactNode
+  })[]
+}
+
+export function DiagramSearch({
+  search, searchRoot, icons, query, searching, compactOpen, toggleSearch, activeCount = 0, clearFilters, showResults,
+  changeQuery, page, offset, total, changePage, results, filterButton, filterPanel, maxLength, label = 'Search resources',
+}: SearchProps) {
   const resultsRef = useRef<HTMLDivElement>(null)
   const focusSearch = useRef(false)
   const pendingFocus = useRef<'ArrowDown' | 'ArrowUp' | null>(null)
@@ -109,14 +150,14 @@ export function ResourceSearch({
     }
   }
 
-  let resultStatus = 'No resources found.'
+  let resultStatus = filterPanel ? 'No resources found.' : 'No results found.'
   if (paged) resultStatus = `${offset + 1}–${offset + results.length} of ${countLabel(total, 'result')}`
   else if (total) resultStatus = countLabel(total, 'result')
 
   return (
     <Box ref={searchRoot} className={styles.search}>
       <Button id="search-toggle" type="button" size="icon-sm" variant="ghost" className="min-[700px]:hidden"
-        aria-label="Search resources" title="Search resources" aria-expanded={compactOpen} aria-controls="search-controls"
+        aria-label={label} title={label} aria-expanded={compactOpen} aria-controls="search-controls"
         onClick={() => {
           focusSearch.current = !compactOpen
           toggleSearch()
@@ -125,14 +166,15 @@ export function ResourceSearch({
       </Button>
       <Box id="search-controls" data-open={compactOpen} className={cn(styles.searchControls, !compactOpen && 'max-[700px]:hidden')}>
         <Box className={styles.searchField}>
-          <Label className={styles.searchLabel} htmlFor="search">Search resources</Label>
+          <Label className={styles.searchLabel} htmlFor="search">{label}</Label>
           <Icon icon={Search} className={styles.searchIcon} aria-hidden="true" />
           <Input
             id="search"
             ref={search}
             type="search"
             value={query}
-            placeholder="Search resources…"
+            maxLength={maxLength}
+            placeholder={label + '…'}
             autoComplete="off"
             aria-controls="results"
             className={styles.searchInput}
@@ -150,41 +192,9 @@ export function ResourceSearch({
             </Button>
           )}
         </Box>
-        <Button type="button" variant={activeCount || filtersOpen ? 'secondary' : 'ghost'} size="sm"
-          className={styles.searchFilterButton} aria-label={activeCount ? `Search filters (${activeCount} active)` : 'Search filters'}
-          title="Search filters" aria-controls="search-filters" aria-expanded={filtersOpen} onClick={toggleFilters}>
-          <Icon icon={Filter} aria-hidden="true" />
-          {activeCount > 0 && <span aria-hidden="true" className="tabular-nums">{activeCount}</span>}
-        </Button>
+        {filterButton}
       </Box>
-      <Box as="section" id="search-filters" aria-label="Search filters" data-motion-popover hidden={!filtersOpen} inert={!filtersOpen} className={styles.searchPanel}>
-        <Box className={styles.searchFilterHeader}>
-          <Button type="button" variant="ghost" size="sm" disabled={!activeCount} onClick={clearFilters}>Clear filters</Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => {
-            showResults()
-            search.current?.focus()
-          }}>Show results</Button>
-        </Box>
-        {searchFacets.map((facet) => facets[facet].length > 0 && (
-          <fieldset key={facet} className={styles.searchFacet}>
-            <legend className={styles.searchFacetTitle}>{facetLabels[facet]}</legend>
-            {facets[facet].map(({ value, label, count, service }, index) => {
-              const id = `search-filter-${facet}-${index}`
-              return (
-                <div key={value} className={styles.searchFacetRow}>
-                  <Checkbox id={id} checked={searchFilters[facet]?.has(value) ?? false}
-                    onCheckedChange={(checked) => selectFilter(facet, value, checked === true)} />
-                  <Label htmlFor={id} className={styles.searchFacetLabel}>
-                    {service && <ServiceIcon icon={serviceIconSrc(service, icons)} />}
-                    <span className="min-w-0 flex-1 truncate" title={label}>{label}</span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">{count}</span>
-                  </Label>
-                </div>
-              )
-            })}
-          </fieldset>
-        ))}
-      </Box>
+      {filterPanel}
       <Box as="section" id="results" aria-label="Search results" ref={resultsRef} data-motion-popover hidden={!searching} inert={!searching}
         className={paged ? `${styles.searchPanel} scroll-pt-14` : styles.searchPanel}
         onKeyDown={(event) => {
@@ -206,9 +216,9 @@ export function ResourceSearch({
             </Box>}
           </Box>
         )}
-        {results.map(({ id, name, context, title, service, onClick }) => (
+        {results.map(({ id, name, context, title, service, icon, onClick }) => (
           <Button type="button" key={id} data-resource={id} variant="ghost" className={styles.result} onClick={onClick} title={title}>
-            <ServiceIcon icon={serviceIconSrc(service, icons)} />
+            {icon ?? (icons && <ServiceIcon icon={serviceIconSrc(service, icons)} />)}
             <span className="truncate">{name}</span>
             <Text className={styles.resultDescription}>{context}</Text>
           </Button>
@@ -217,7 +227,7 @@ export function ResourceSearch({
           <Box className="px-2.5 py-1.5 text-xs text-muted-foreground">
             {activeCount
               ? <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={clearFilters}>Clear filters</Button>
-              : 'Try a resource name, type, or stack.'}
+              : filterPanel ? 'Try a resource name, type, or stack.' : 'Try a component, function, or endpoint.'}
           </Box>
         )}
       </Box>
