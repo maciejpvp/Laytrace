@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -73,6 +74,31 @@ func TestRejectAmbiguousReport(t *testing.T) {
 	}
 }
 
+func TestSnapshotCancellationPreservesOutput(t *testing.T) {
+	var a App
+	dir := t.TempDir()
+	output := filepath.Join(dir, "snapshot.png")
+	if err := os.WriteFile(output, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAYTRACE_BROWSER", filepath.Join(dir, "missing"))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer stop()
+	const report = "../../docs/examples/laytrace/laytrace.html"
+	options := SnapshotOptions{Theme: "dark"}
+	if _, err := a.Snapshot(ctx, report, output, options); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation, got %v", err)
+	}
+	if _, err := a.Snapshot(expired, report, output, options); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("expected timeout, got %v", err)
+	}
+	if got, err := os.ReadFile(output); err != nil || string(got) != "original" {
+		t.Fatal("cancellation changed the PNG")
+	}
+}
+
 func TestSnapshotIgnoresInputScripts(t *testing.T) {
 	if os.Getenv("LAYTRACE_BROWSER") == "" {
 		t.Skip("set LAYTRACE_BROWSER for Chromium integration")
@@ -106,15 +132,6 @@ func TestSnapshotIgnoresInputScripts(t *testing.T) {
 		return data
 	}
 	clean := take()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
-	defer cancel()
-	<-ctx.Done()
-	if _, err := a.Snapshot(ctx, report, output, options); err == nil || !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("expected timeout, got %v", err)
-	}
-	if got, err := os.ReadFile(output); err != nil || !bytes.Equal(clean, got) {
-		t.Fatal("timeout changed the PNG")
-	}
 	// If executed, this navigates away before the viewer loads.
 	hostile := append([]byte(`<script>location.replace('about:blank')</script>`), before...)
 	if err := os.WriteFile(report, hostile, 0600); err != nil {

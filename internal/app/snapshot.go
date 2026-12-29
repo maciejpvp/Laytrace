@@ -91,6 +91,9 @@ func (a *App) Snapshot(ctx context.Context, input, output string, options Snapsh
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, chromedp.ErrPollingTimeout) {
 		return "", errors.New("snapshot timed out waiting for the browser or diagram layout")
 	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if err != nil {
 		return "", fmt.Errorf("snapshot: %w", err)
 	}

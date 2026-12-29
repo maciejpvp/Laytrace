@@ -136,6 +136,9 @@ npm install --prefix scripts --no-save --no-package-lock --ignore-scripts playwr
 mkdir -p .cache
 go run ./cmd/laytrace render --offline --provider=pulumi --input testdata/pulumi/flow-details.json --output .cache/flow.html
 python3 scripts/check_html.py .cache/flow.html "$CHROMIUM"
+go run ./cmd/laytrace diagram docs/examples/architecture.example.json -o .cache/architecture.html
+node scripts/check_diagram.mjs .cache/architecture.html "$CHROMIUM"
+LAYTRACE_BROWSER="$CHROMIUM" go test -count=1 -run TestSnapshot ./internal/app
 ```
 
 Strona Astro wymaga Node.js 22.23.4 lub nowszego i wersji Go z `go.mod`. Uruchom podgląd pod adresem `http://localhost:4321/Laytrace/`.

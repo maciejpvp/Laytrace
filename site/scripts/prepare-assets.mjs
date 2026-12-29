@@ -28,14 +28,13 @@ const skillDownloads = join(publicDir, 'skills')
 const markdown = ['SKILL.md', 'example-prompt.md']
 
 for (const [name, support] of Object.entries(skills)) {
-  const download = join(skillDownloads, name)
-  mkdirSync(download, { recursive: true })
-  for (const file of markdown) {
-    copyFileSync(join(skillSources, name, file), join(download, file))
+  const files = [...markdown, ...support].map(file => join(name, file))
+  for (const file of files) {
+    cpSync(join(skillSources, file), join(skillDownloads, file))
   }
   execFileSync('tar', [
     '-czf', join(skillDownloads, `${name}.tar.gz`), '-C', skillSources,
-    ...[...markdown, ...support].map(file => `${name}/${file}`),
+    ...files,
   ], { env: { ...process.env, COPYFILE_DISABLE: '1' } })
 }
 

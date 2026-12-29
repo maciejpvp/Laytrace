@@ -1,10 +1,10 @@
 // Run against the HTML from docs/examples/architecture.example.json.
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright-core'
 
+const { chromium } = await import(process.env.LAYTRACE_PLAYWRIGHT ?? 'playwright-core')
 const url = pathToFileURL(process.argv[2]).href
-const browser = await chromium.launch({ executablePath: process.argv[3] })
+const browser = await chromium.launch({ executablePath: process.argv[3], chromiumSandbox: true })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, offline: true })
   const errors = []
@@ -12,10 +12,10 @@ try {
   page.on('request', request => {
     if (/^https?:/.test(request.url())) errors.push(request.url())
   })
-  const ready = () => page.waitForSelector('article[data-ready]')
+  const ready = layout => page.waitForSelector(`article[data-ready] [data-layout="${layout}"]`)
   async function overview() {
     await page.goto(url)
-    await ready()
+    await ready('overview')
     assert.equal(await page.locator('[data-component]').count(), 8)
     assert.equal(await page.locator('.arch-label').count(), 9)
     const boxes = await page.locator('.arch-card, .arch-label').evaluateAll(elements =>
@@ -39,14 +39,21 @@ try {
   await page.getByRole('combobox').selectOption('image-processing')
   await page.waitForURL(url + '#workflow=image-processing')
   await page.reload()
-  await ready()
+  await ready('sequence')
   assert.equal(await page.locator('.arch-message').count(), 10)
   assert.deepEqual(await page.locator('.arch-message b').allTextContents(), Array.from({ length: 10 }, (_, i) => String(i + 1)))
   assert.equal(await page.locator('[data-branch=yes] .arch-message').count(), 1)
   assert.match(await page.locator('[data-branch=yes]').innerText(), /Delete image/)
   assert.match(await page.locator('[data-branch=no]').innerText(), /Index metadata and vector/)
-  await page.goto(url + '?export=light#workflow=search')
-  await ready()
+  await page.getByRole('combobox').selectOption('')
+  await ready('overview')
+  assert.equal(await page.locator('[data-component]').count(), 8)
+  await page.goBack()
+  await ready('sequence')
+  assert.equal(await page.getByRole('combobox').inputValue(), 'image-processing')
+  await page.goto(url + '?export=dark#workflow=search')
+  await ready('sequence')
+  assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).colorScheme), 'dark')
   assert.equal(await page.locator('nav, dialog').count(), 0)
   assert.equal(await page.locator('.arch-message').count(), 8)
   assert.deepEqual(errors, [])

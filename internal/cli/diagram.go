@@ -6,7 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"laytrace/internal/app"
 	"laytrace/internal/render"
@@ -73,7 +76,9 @@ func (c *CLI) diagram(command string, args []string) error {
 		}
 		return enc.Encode(map[string]any{"output": output, "workflows": workflows})
 	}
-	view, err := c.app.Snapshot(context.Background(), input, output, options)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	view, err := c.app.Snapshot(ctx, input, output, options)
 	if err != nil {
 		return err
 	}
