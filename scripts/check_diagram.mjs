@@ -1,5 +1,6 @@
 // Pass the architecture HTML, Chromium executable and optionally the Payment API and change report HTML.
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
 const { chromium } = await import(process.env.LAYTRACE_PLAYWRIGHT ?? 'playwright-core')
@@ -67,6 +68,11 @@ try {
   assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).colorScheme), 'dark')
   assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
   assert.equal(await page.locator('.arch-message').count(), 8)
+  const longName = 'W'.repeat(48)
+  await page.setContent((await readFile(process.argv[2], 'utf8')).replaceAll('User / Browser', longName))
+  await ready('sequence')
+  const name = page.getByText(longName, { exact: true })
+  assert.ok(await name.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'PNG clipped the participant name')
   if (process.argv[4]) {
     const payment = pathToFileURL(process.argv[4]).href
     await page.goto(payment)
@@ -138,10 +144,26 @@ try {
     await page.getByLabel('Parent diagram').click()
     await page.waitForSelector('[data-component=payment]')
     await page.waitForFunction(() => parseInt(document.querySelector('#zoom-label').textContent) > 100)
+    await page.keyboard.press('/')
+    await page.getByRole('searchbox').fill('Database')
+    await page.keyboard.press('Enter')
+    await panel.getByText('Database', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('#search-toggle:focus').waitFor()
+    const database = await page.locator('[data-component=db]').boundingBox()
+    assert.ok(database.x >= 0 && database.x + database.width <= 390, 'Search left the selected card off screen')
     await page.locator('#fit').click()
     await page.locator('#zoom-label').getByText('100%').waitFor()
     await page.getByLabel('Explore inside Payment Service').click()
     await page.locator('[data-component=repo]').waitFor()
+    // A tall workflow can start above the usual 64x fit zoom on mobile.
+    await page.goto(payment + '#workflow=checkout')
+    await ready('sequence')
+    await page.addStyleTag({ content: '[data-layout="sequence"] { min-height: 90000px }' })
+    await page.waitForFunction(() => parseInt(document.querySelector('#zoom-label').textContent) > 6400)
+    const zoom = parseInt(await page.locator('#zoom-label').textContent())
+    await page.locator('#zoom-in').click()
+    assert.ok(parseInt(await page.locator('#zoom-label').textContent()) > zoom)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(payment + '?export=light#workflow=checkout')
     await ready('sequence')
@@ -160,6 +182,7 @@ try {
     await page.locator('[data-change-resource=api]').click()
     assert.match(await page.getByRole('dialog').innerText(), /signLegacyRequest\(\)\s*− deleted/)
     await page.keyboard.press('Escape')
+    await page.locator('#change-summary > button:focus').waitFor()
     await page.getByText('= − 2 operations').click()
     assert.match(await page.getByRole('dialog').innerText(), /Poll legacy status\s*− deleted/)
     await page.keyboard.press('Escape')

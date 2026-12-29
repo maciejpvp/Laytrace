@@ -71,7 +71,8 @@ func embeddedDiagram(r io.Reader) ([]byte, error) {
 			if data != nil || kind != "application/json" || z.Next() != html.TextToken {
 				return nil, errors.New("invalid or duplicate laytrace-diagram script")
 			}
-			data = bytes.Clone(z.Text())
+			// Text would replace invalid NUL bytes before JSON validation.
+			data = bytes.Clone(z.Raw())
 			// HTML escaping can expand each byte of a valid document up to sixfold.
 			if len(data) > diagram.MaxBytes {
 				if err := data.Format(); err != nil {

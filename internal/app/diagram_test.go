@@ -74,6 +74,19 @@ func TestRejectAmbiguousReport(t *testing.T) {
 	}
 }
 
+func TestSnapshotRejectsInvalidJSONText(t *testing.T) {
+	const script = `<script id="laytrace-diagram" type="application/json">
+		{"schemaVersion":1,"title":"Te` + "\x00" + `st","nodes":[{"id":"a","name":"A"}],"connections":[]}
+	</script>`
+	report := filepath.Join(t.TempDir(), "invalid.html")
+	if err := os.WriteFile(report, []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readDiagram(report, report+".png", true); err == nil {
+		t.Fatal("accepted a raw NUL inside a JSON string")
+	}
+}
+
 func TestSnapshotCancellationPreservesOutput(t *testing.T) {
 	var a App
 	dir := t.TempDir()

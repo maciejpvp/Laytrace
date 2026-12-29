@@ -40,6 +40,7 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
   const [manualZoom, setZoom] = useState<number>()
   const [initialZoom, setInitialZoom] = useState(1)
   const zoom = manualZoom ?? initialZoom
+  const maxZoom = Math.max(64, initialZoom * 2, zoom)
   const zoomLabel = useRef<HTMLOutputElement>(null)
   useLayoutEffect(() => {
     if (zoomLabel.current) zoomLabel.current.textContent = Math.round(zoom * 100) + '%'
@@ -66,7 +67,7 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
 
   function inspect(page: Selection) {
     if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('#arch-inspector')) {
-      opener.current = document.activeElement
+      opener.current = document.activeElement.closest('#change-summary')?.querySelector('button') ?? document.activeElement
     }
     setPages([page])
   }
@@ -164,7 +165,7 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
         {!exporting && !flow && <ChangeSummary key={path} components resources={drawing.graph.nodes} edges={drawing.graph.edges}
           icons={icons} available={nodes} selected={selected && 'node' in selected ? selected.node.id : undefined}
           onHover={() => {}} onResource={id => inspect({ node: nodes.get(id)! })} />}
-        <Frame key={flow ? 'flow:' + flow.id : path} zoom={zoom} onMeasure={setInitialZoom} inactive={modal}>
+        <Frame key={flow ? 'flow:' + flow.id : path} zoom={zoom} onMeasure={setInitialZoom} inactive={modal} selected={selected}>
           <header className={exporting ? 'arch-heading' : 'sr-only'}>
             <div>{flow ? 'Workflow · ' + [doc.title, changeText(flow.change)].filter(Boolean).join(' · ') : 'Overview · ' + countLabel(nodes.size, 'component')}</div>
             <h1>{title}</h1>
@@ -179,7 +180,7 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
     </div>
     {!exporting && <MapControls visible={flow ? participants(flow).length : nodes.size} total={nodes.size} unit="components"
       disabled={false} inert={modal} zoomLabel={zoomLabel} fit={() => setZoom(1)}
-      zoom={factor => setZoom(Math.min(64, Math.max(.5, zoom / factor)))}>
+      zoom={factor => setZoom(Math.min(maxZoom, Math.max(.5, zoom / factor)))}>
       <span className="max-w-[50vw] truncate max-md:max-w-[35vw]" title={doc.source}>
         {compact ? title : doc.source}
       </span>
@@ -188,20 +189,23 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
 }
 
 // Measure the unscaled sheet, including headings and branch boundaries, once it is complete.
-function Frame({ children, zoom, inactive, onMeasure }: {
-  children: ReactNode; zoom: number; inactive: boolean; onMeasure: (initial: number) => void
+function Frame({ children, zoom, inactive, selected, onMeasure }: {
+  children: ReactNode; zoom: number; inactive: boolean; selected?: Selection; onMeasure: (initial: number) => void
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const area = viewport.current!, page = sheet.current!
+    const reveal = () => page.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (selected) reveal()
     let revision = 0
     const resize = new ResizeObserver(async () => {
       const current = ++revision
       const w = page.offsetWidth, h = page.offsetHeight
       const fit = Math.min(exporting ? Infinity : 1.5, area.clientWidth / w, area.clientHeight / h)
       if (!fit) return
-      if (!exporting && page.querySelector('[data-layout]')) {
+      if (!page.querySelector('[data-layout]')) return
+      if (!exporting) {
         onMeasure(innerWidth <= cameraConfig.mobileMaxWidth
           ? Math.max(1, area.clientWidth / cameraConfig.mobileInitialWidth / fit) : 1)
       }
@@ -209,9 +213,15 @@ function Frame({ children, zoom, inactive, onMeasure }: {
       page.style.transform = 'scale(' + scale + ')'
       page.parentElement!.style.width = w * scale + 'px'
       page.parentElement!.style.height = h * scale + 'px'
-      if (!page.querySelector('[data-layout]')) return
+      if (selected) reveal()
+      if (!exporting && page.dataset.ready) return
       try {
         await document.fonts.ready
+        // PNGs have no tooltip or inspector to distinguish names with the same prefix.
+        if (exporting && !page.dataset.ready) {
+          const clipped = [...page.querySelectorAll('.node-name')].filter(el => el.scrollHeight > el.clientHeight + 1)
+          for (const label of clipped) label.classList.add('arch-long-name')
+        }
         await Promise.all([...page.querySelectorAll('img')].map(img => img.decode()))
         requestAnimationFrame(() => {
           if (current !== revision) return
@@ -228,7 +238,7 @@ function Frame({ children, zoom, inactive, onMeasure }: {
     resize.observe(area)
     resize.observe(page)
     return () => { revision++; resize.disconnect() }
-  }, [zoom, onMeasure])
+  }, [zoom, selected, onMeasure])
   return <div className="arch-viewport" ref={viewport}>
     <div><article ref={sheet} inert={exporting || inactive}>{children}</article></div>
   </div>

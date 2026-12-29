@@ -58,6 +58,13 @@
   padding-bottom: 14px;
 }
 .arch-people > div { margin-inline: 6px; flex: 1; }
+.arch-long-name {
+  font-size: 12px;
+  line-height: 14px;
+  word-break: break-all;
+  -webkit-line-clamp: 4;
+  & + .node-meta { display: none; }
+}
 .arch-message:is(:hover, [aria-pressed=true]) > span { background: var(--color-accent); }
 .arch-message[aria-pressed=true] > span { outline: 1px solid var(--color-primary); }
 .architecture:has(article[inert]) .pipe-current { animation: none; }
