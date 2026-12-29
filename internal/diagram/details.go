@@ -155,6 +155,9 @@ func (n Node) validate(path string, functions map[string]bool) error {
 	}
 	for i, d := range n.Endpoints {
 		p := fmt.Sprintf("%s.endpoints[%d]", path, i)
+		if err := d.checkChange(p); err != nil {
+			return err
+		}
 		if !required(d.Endpoint, 500) {
 			return fmt.Errorf("%s.endpoint: expected a nonblank endpoint up to 500 characters", p)
 		}

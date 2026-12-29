@@ -15,7 +15,9 @@ import { ServiceIcon } from '../../components/service-icon'
 import { useTheme } from '../../hooks/use-theme'
 import type { Graph, ServiceIcons } from '../../lib/graph.types'
 import { symbols } from './icons'
-import { overview, participants, workflows, type Component, type Diagram, type Selection, type View } from './model'
+import { ChangeSummary } from '../diagram/change-summary'
+import { ChangeBadge } from './change-badge'
+import { changeKind, changeText, overview, participants, workflows, type Component, type Diagram, type Selection, type View } from './model'
 import { Inspector } from './inspector'
 import { Overview } from './overview'
 import { Sequence } from './sequence'
@@ -123,6 +125,7 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
 
   function card(id: string) {
     const node = nodes.get(id)!
+    const change = node.change && changeKind[node.change]
     const active = selected && 'node' in selected && selected.node === node
     const service = node.icon?.startsWith('aws:') ? serviceFor({ provider: 'aws', service: node.icon.slice(4) }) : undefined
     const type = service?.name ?? (flow ? 'Participant' : 'Component')
@@ -133,10 +136,11 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
     ].filter(Boolean).join(' · ')
     const expandable = node.internals && !exporting
     return <div key={id} data-diagram-card className="relative size-full min-w-0">
-      <Button unstyled data-component={id} aria-label={node.name} aria-haspopup="dialog" aria-pressed={!!active}
+      <Button unstyled data-component={id} data-change={change} aria-label={[node.name, changeText(node.change)].filter(Boolean).join(' · ')} aria-haspopup="dialog" aria-pressed={!!active}
         className={cn('arch-card', cardStyles.button, cardStyles.node, cardStyles.card, cardStyles.statusBorder,
+          change && change !== 'unchanged' && [cardStyles.changedCard, cardStyles.changeColor[change]],
           active && cardStyles.selectedCard)} onClick={() => inspect({ node })}>
-        <CardFace accent={{ backgroundColor: service?.color ?? 'var(--color-primary)' }} icon={symbol(node)} type={type}
+        <CardFace accent={{ backgroundColor: service?.color ?? 'var(--color-primary)' }} icon={symbol(node)} type={type} badge={<ChangeBadge change={node.change} />}
           topClass={cn(cardStyles.cardTop, expandable && cardStyles.reserveToggle)}>
           <span title={node.name} className={cn('node-name text-sm leading-tight font-medium wrap-anywhere',
             meta ? 'line-clamp-2' : 'line-clamp-3')}>{node.name}</span>
@@ -156,9 +160,12 @@ export function Architecture({ doc, graph, icons }: { doc: Diagram; graph: Graph
     <div className="report-diagram-row relative flex min-h-0 min-w-0 flex-1">
       <main id="stage" className={cn('flex', !exporting ? diagramStageClass : 'min-w-0 flex-1 bg-background')}
         aria-label={title} data-inspecting={!!selected} inert={modal}>
+        {!exporting && !flow && <ChangeSummary key={path} components resources={drawing.graph.nodes} edges={drawing.graph.edges}
+          icons={icons} available={nodes} selected={selected && 'node' in selected ? selected.node.id : undefined}
+          onHover={() => {}} onResource={id => inspect({ node: nodes.get(id)! })} />}
         <Frame key={flow ? 'flow:' + flow.id : path} zoom={zoom} onMeasure={setInitialZoom} inactive={modal}>
           <header className={exporting ? 'arch-heading' : 'sr-only'}>
-            <div>{flow ? 'Workflow · ' + doc.title : 'Overview · ' + countLabel(nodes.size, 'component')}</div>
+            <div>{flow ? 'Workflow · ' + [doc.title, changeText(flow.change)].filter(Boolean).join(' · ') : 'Overview · ' + countLabel(nodes.size, 'component')}</div>
             <h1>{title}</h1>
             {doc.source && <p>{doc.source}</p>}
           </header>

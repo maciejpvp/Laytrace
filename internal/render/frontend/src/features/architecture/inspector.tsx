@@ -9,8 +9,9 @@ import { InspectorHeader, inspectorStyles } from '../inspector/details-dialog'
 import { List } from '../../ui/list'
 import { DetailRow, EndpointRow } from '../inspector/details'
 import { Button } from '../../ui/button'
+import { ChangeBadge } from './change-badge'
 import {
-  interaction, participants, routeName, type Component, type Details,
+  changeText, interaction, participants, routeName, type Component, type Details,
   type Method, type Notes, type Selection, type Shape, type View, type Workflow,
 } from './model'
 
@@ -86,13 +87,13 @@ function ComponentDetails({ node, view, flows, navigate, drill }: {
         <ul className="list-disc space-y-1 px-5 py-1 text-xs">{node.responsibilities.map((r, i) => <li key={i}>{r}</li>)}</ul>
       </DetailSection>}
       {count > 0 && <DetailSection title={`Endpoints (${count})`} value="endpoints">
-        {incoming.map((m, i) => <Link key={i} onClick={() => navigate({ messages: [m] })}>{routeName(m.details!)}</Link>)}
+        {incoming.map((m, i) => <Link key={i} onClick={() => navigate({ messages: [m] })}>{routeName(m.details!)}<ChangeBadge change={m.change} /></Link>)}
         {node.endpoints?.map((endpoint, i) =>
-          <Link key={i} onClick={() => navigate({ node, endpoint })}>{routeName(endpoint)}</Link>)}
+          <Link key={i} onClick={() => navigate({ node, endpoint })}>{routeName(endpoint)}<ChangeBadge change={endpoint.change} /></Link>)}
       </DetailSection>}
       {!!node.functions?.length && <DetailSection title={`Functions & methods (${node.functions.length})`} value="methods">
         <DetailSections type="multiple" className="arch-group">
-          {node.functions.map(fn => <DetailSection key={fn.id} title={<span className="font-mono">{fn.name}</span>} value={fn.id}>
+          {node.functions.map(fn => <DetailSection key={fn.id} title={<span className="font-mono">{fn.name}<ChangeBadge change={fn.change} /></span>} value={fn.id}>
             <Implementation method={fn} />
           </DetailSection>)}
         </DetailSections>
@@ -104,14 +105,14 @@ function ComponentDetails({ node, view, flows, navigate, drill }: {
           const outgoing = m.from === node.id
           const peer = view.nodes.find(n => n.id === (outgoing ? m.to : m.from))!
           return <Link key={i} onClick={() => navigate({ messages: [m] })}>
-            {outgoing ? '→ ' : '← '}{peer.name} · {m.label}
+            {outgoing ? '→ ' : '← '}{peer.name} · {m.label}<ChangeBadge change={m.change} />
           </Link>
         })}
       </DetailSection>}
       <Fields title="Configuration" data={node.configuration} />
       <References notes={node} />
       {related.length > 0 && <DetailSection title="Related workflows" value="related">
-        {related.map(flow => <Link key={flow.id} onClick={() => { location.hash = 'workflow=' + flow.id }}>{flow.name}</Link>)}
+        {related.map(flow => <Link key={flow.id} onClick={() => { location.hash = 'workflow=' + flow.id }}>{flow.name}<ChangeBadge change={flow.change} /></Link>)}
       </DetailSection>}
     </DetailSections>
   </>
@@ -132,7 +133,7 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
     const { node, method, endpoint } = page
     key = 'component:' + node.id
     title = method?.name ?? (endpoint ? routeName(endpoint) : node.name)
-    label = method ? 'Function' : endpoint ? 'Endpoint' : 'Component'
+    label = [method ? 'Function' : endpoint ? 'Endpoint' : 'Component', changeText((method ?? endpoint ?? node).change)].filter(Boolean).join(' · ')
     content = method || endpoint ? <>
       <Link onClick={() => navigate({ node })}>{node.name}</Link>
       {method ? <Implementation method={method} /> : <Operation details={endpoint!} target={node} navigate={navigate} />}
@@ -150,8 +151,8 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
       </List>
       <DetailSections type="multiple" defaultValue={['0']}>
         {messages.map((m, i) => !m.details && !m.description && !m.condition
-          ? <p key={i}>{m.label}</p>
-          : <DetailSection key={i} value={String(i)} title={<span>{m.label}
+          ? <p key={i}>{m.label}<ChangeBadge change={m.change} /></p>
+          : <DetailSection key={i} value={String(i)} title={<span>{m.label}<ChangeBadge change={m.change} />
           {m.details && routeName(m.details) && <code>{routeName(m.details)}</code>}</span>}>
           {m.condition && <p>Condition · {m.condition}</p>}
           {m.description && <p>{m.description}</p>}

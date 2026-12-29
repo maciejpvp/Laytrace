@@ -6,6 +6,7 @@ import { Button } from '../../ui/button'
 import { Icon } from '../../ui/icon'
 import { DropdownMenu } from 'radix-ui'
 import { DiagramSearch } from '../diagram/resource-search'
+import { ChangeBadge } from './change-badge'
 import { search, type Diagram, type Selection, type Workflow } from './model'
 
 export function ViewPicker({ flows, flow, parent }: { flows: Workflow[]; flow?: Workflow; parent?: () => void }) {
@@ -20,6 +21,7 @@ export function ViewPicker({ flows, flow, parent }: { flows: Workflow[]; flow?: 
         <SegmentButton group="diagram-mode" pressed={!!flow} size="sm" title={flow?.name ?? 'Workflows'}
           aria-label={flow ? 'Workflows · ' + flow.name : 'Workflows'} className="max-w-[min(31vw,18rem)] gap-1">
           <span className="truncate">{flow?.name ?? 'Workflows'}</span>
+          {flow?.change && <span className="max-md:hidden"><ChangeBadge change={flow.change} /></span>}
           <Icon icon={ChevronDown} className="size-3.5 text-muted-foreground" />
         </SegmentButton>
       </DropdownMenu.Trigger>
@@ -29,6 +31,7 @@ export function ViewPicker({ flows, flow, parent }: { flows: Workflow[]; flow?: 
           <DropdownMenu.RadioGroup value={flow?.id ?? ''} onValueChange={id => { location.hash = 'workflow=' + id }}>
             {flows.map(w => <DropdownMenu.RadioItem key={w.id} value={w.id} className={menuItemClass}>
               <span className="min-w-0 flex-1 wrap-anywhere">{w.name}</span>
+              <ChangeBadge change={w.change} />
               <DropdownMenu.ItemIndicator><Icon icon={Check} className="size-3.5 text-primary" /></DropdownMenu.ItemIndicator>
             </DropdownMenu.RadioItem>)}
           </DropdownMenu.RadioGroup>

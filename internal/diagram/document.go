@@ -27,7 +27,24 @@ type Document struct {
 	Workflows []Workflow `json:"workflows,omitempty"`
 }
 
+var changes = map[string]graph.Change{
+	"created": graph.Create, "modified": graph.Update, "deleted": graph.Delete,
+	"unchanged": graph.Unchanged, "not-modified": graph.Unchanged,
+}
+
+type Status struct {
+	Change *string `json:"change,omitempty"`
+}
+
+func (s Status) checkChange(path string) error {
+	if s.Change != nil && changes[*s.Change] == "" {
+		return fmt.Errorf("%s.change: expected created, modified, deleted, unchanged or not-modified", path)
+	}
+	return nil
+}
+
 type Identity struct {
+	Status
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
@@ -44,11 +61,17 @@ type Node struct {
 	Responsibilities []string          `json:"responsibilities,omitempty"`
 	Configuration    map[string]string `json:"configuration,omitempty"`
 	Functions        []Function        `json:"functions,omitempty"`
-	Endpoints        []Details         `json:"endpoints,omitempty"`
+	Endpoints        []Endpoint        `json:"endpoints,omitempty"`
 	Internals        *View             `json:"internals,omitempty"`
 }
 
+type Endpoint struct {
+	Status
+	Details
+}
+
 type Message struct {
+	Status
 	From        string   `json:"from"`
 	To          string   `json:"to"`
 	Label       string   `json:"label"`
@@ -131,7 +154,7 @@ func (item Identity) check(path string, seen map[string]bool) error {
 	if !required(item.Name, 48) {
 		return fmt.Errorf("%s.name: expected nonblank text up to 48 characters", path)
 	}
-	return nil
+	return item.checkChange(path)
 }
 
 type references struct {
@@ -173,7 +196,7 @@ func (m *Message) check(path string, refs references) error {
 	if utf8.RuneCountInString(m.Description) > 1000 {
 		return fmt.Errorf("%s.description: maximum 1000 characters", path)
 	}
-	return nil
+	return m.checkChange(path)
 }
 
 func (d Document) validate(icons []string) error {
@@ -286,6 +309,9 @@ func (d Document) Graph() (graph.Graph, error) {
 	g := adapter.NewGraph()
 	for _, n := range d.Nodes {
 		node := graph.Node{ID: n.ID, Name: n.Name, Type: "component"}
+		if n.Change != nil {
+			node.Change = changes[*n.Change]
+		}
 		if n.Icon != nil && strings.HasPrefix(*n.Icon, "aws:") {
 			node.Provider = "aws"
 			node.Service = strings.TrimPrefix(*n.Icon, "aws:")

@@ -1,5 +1,16 @@
 import type { Graph, GraphEdge } from '../../lib/graph.types.ts'
 import { normalizeSearch, searchRank, searchWords } from '../../lib/fuzzy-search.ts'
+import { changeIndicators } from '../../lib/graph-view.ts'
+
+export const changeKind = {
+  created: 'create', modified: 'update', deleted: 'delete', unchanged: 'unchanged', 'not-modified': 'unchanged',
+} as const
+export type Status = { change?: keyof typeof changeKind }
+
+export function changeText(change: Status['change']) {
+  if (!change) return ''
+  return changeIndicators[changeKind[change]].symbol + ' ' + (change === 'not-modified' ? 'unchanged' : change)
+}
 
 type Fields = Record<string, string>
 export type Shape = string | Fields
@@ -10,7 +21,7 @@ export type Notes = {
   errors?: Fields
   sections?: { title: string; text: string }[]
 }
-type Contract = Notes & { input?: Shape; output?: Shape }
+type Contract = Notes & Status & { input?: Shape; output?: Shape }
 export type Method = Contract & { id: string; name: string }
 export type Details = Notes & {
   method?: string
@@ -29,22 +40,22 @@ export type Component = Contract & {
   functions?: Method[]
   responsibilities?: string[]
   configuration?: Fields
-  endpoints?: Details[]
+  endpoints?: (Details & Status)[]
   internals?: View
 }
-export type Message = {
+export type Message = Status & {
   from: string; to: string; label: string; description?: string; details?: Details
   condition?: string
 }
 export type Connection = Omit<Message, 'condition'> & { id?: string }
 type Call = Message | { operation: string; condition?: string }
 type Decision<T> = { decision: string; yes: T[]; no: T[] }
-export type Workflow<T = Message> = { id: string; name: string; steps: (T | Decision<T>)[] }
+export type Workflow<T = Message> = Status & { id: string; name: string; steps: (T | Decision<T>)[] }
 export type View = { nodes: Component[]; connections: Connection[] }
 export type Diagram = View & { schemaVersion: 1; title: string; source?: string; workflows?: Workflow<Call>[] }
 
 export type Selection =
-  | { node: Component; method?: Method; endpoint?: Details }
+  | { node: Component; method?: Method; endpoint?: Details & Status }
   | { messages: Message[]; step?: number; workflow?: string }
 
 export function workflows(doc: Diagram): Workflow[] {
@@ -97,11 +108,13 @@ export function overview(view: View, root?: Graph) {
     ({ from, to, kind: 'connects_to', evidence: [] }))
   const operations = edges.map(e => pairs.get(e.from + ':' + e.to)!)
   const graph: Graph = {
-    nodes: root?.nodes ?? view.nodes.map(({ id, name }) => ({ id, name, type: 'component' })),
+    nodes: root?.nodes ?? view.nodes.map(({ id, name, change }) => ({ id, name, type: 'component', change: change && changeKind[change] })),
     edges: edges.map((edge, i) => {
       const group = operations[i]
       const label = group.length === 1 ? group[0].label : group.length + ' operations'
-      return { ...edge, evidence: [{ source: 'diagram', label }] }
+      const symbols = new Set(group.flatMap(m => m.change ? [changeIndicators[changeKind[m.change]].symbol] : []))
+      const prefix = symbols.size ? [...symbols].join(' ') + ' ' : ''
+      return { ...edge, evidence: [{ source: 'diagram', label: prefix + label }] }
     }),
   }
   return { graph, operations }

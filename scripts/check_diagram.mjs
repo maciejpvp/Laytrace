@@ -1,4 +1,4 @@
-// Pass the architecture HTML, Chromium executable and optionally the Payment API HTML.
+// Pass the architecture HTML, Chromium executable and optionally the Payment API and change report HTML.
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 
@@ -141,6 +141,25 @@ try {
     await ready('sequence')
     assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
     console.log('Payment API operations, contracts, drill-down, search and repeated calls passed')
+  }
+  if (process.argv[5]) {
+    await page.goto(pathToFileURL(process.argv[5]).href)
+    await ready('overview')
+    assert.deepEqual(await page.locator('.arch-card').evaluateAll(cards => cards.map(c => c.dataset.change).sort()),
+      ['create', 'delete', 'unchanged', 'update'])
+    await page.getByText('Component changes').click()
+    assert.equal(await page.locator('[data-change-resource]').count(), 3)
+    await page.locator('[data-change-resource=api]').click()
+    assert.match(await page.getByRole('dialog').innerText(), /signLegacyRequest\(\)\s*− deleted/)
+    await page.keyboard.press('Escape')
+    await page.getByText('= − 2 operations').click()
+    assert.match(await page.getByRole('dialog').innerText(), /Poll legacy status\s*− deleted/)
+    await page.keyboard.press('Escape')
+    await picker.click()
+    await page.getByRole('menuitemradio', { name: /Checkout after migration/ }).click()
+    await ready('sequence')
+    assert.match(await page.locator('.arch-message').nth(1).innerText(), /\+ created/)
+    console.log('Component changes, merged operations and workflow statuses passed')
   }
   assert.deepEqual(errors, [])
   console.log('Offline overview, stable positions, controls, branch isolation and export passed')

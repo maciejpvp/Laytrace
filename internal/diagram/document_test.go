@@ -103,3 +103,26 @@ func TestInternalsDepth(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAuthoredChanges(t *testing.T) {
+	for status, want := range map[string]string{"created": "create", "modified": "update", "unchanged": "unchanged", "not-modified": "unchanged", "deleted": "delete"} {
+		input := strings.Replace(minimal, `"name":"A"`, `"name":"A","change":"`+status+`"`, 1)
+		doc, err := Read(strings.NewReader(input), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := doc.Graph()
+		if err != nil || string(g.Nodes[0].Change) != want {
+			t.Fatalf("%s: %v, %v", status, g, err)
+		}
+	}
+	for _, input := range []string{
+		strings.Replace(minimal, `"name":"A"`, `"name":"A","change":""`, 1),
+		strings.Replace(minimal, "[]", `[{"from":"a","to":"a","label":"Bad","change":"other"}]`, 1),
+		strings.Replace(minimal, `"name":"A"`, `"name":"A","endpoints":[{"endpoint":"/","change":"other"}]`, 1),
+	} {
+		if _, err := Read(strings.NewReader(input), nil); err == nil || !strings.Contains(err.Error(), ".change") {
+			t.Errorf("expected change error, got %v", err)
+		}
+	}
+}

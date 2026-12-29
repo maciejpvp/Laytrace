@@ -14,6 +14,7 @@
     "workflows": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/workflow"}}
   },
   "$defs": {
+    "change": {"enum": ["created", "modified", "unchanged", "deleted", "not-modified"]},
     "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"},
     "name": {"type": "string", "pattern": "\\S", "maxLength": 48},
     "label": {"type": "string", "pattern": "\\S", "maxLength": 96},
@@ -125,12 +126,13 @@
       "$ref": "#/$defs/contract", "unevaluatedProperties": false,
       "required": ["id", "name"],
       "properties": {
+        "change": {"$ref": "#/$defs/change"},
         "id": {"$ref": "#/$defs/id"},
         "name": {"$ref": "#/$defs/name"}
       }
     },
     "details": {
-      "$ref": "#/$defs/notes", "unevaluatedProperties": false,
+      "$ref": "#/$defs/notes",
       "properties": {
         "protocol": {"$ref": "#/$defs/text"},
         "method": {"$ref": "#/$defs/text"},
@@ -146,6 +148,7 @@
       "$ref": "#/$defs/contract", "unevaluatedProperties": false,
       "required": ["id", "name"],
       "properties": {
+        "change": {"$ref": "#/$defs/change"},
         "id": {"$ref": "#/$defs/id"},
         "name": {"$ref": "#/$defs/name"},
         "icon": {"$ref": "#/$defs/icon"},
@@ -155,8 +158,8 @@
         "endpoints": {
           "type": "array", "maxItems": 64,
           "items": {
-            "$ref": "#/$defs/details", "required": ["endpoint"],
-            "properties": {"endpoint": {"$ref": "#/$defs/nonblank"}}
+            "$ref": "#/$defs/details", "required": ["endpoint"], "unevaluatedProperties": false,
+            "properties": {"endpoint": {"$ref": "#/$defs/nonblank"}, "change": {"$ref": "#/$defs/change"}}
           }
         },
         "internals": {
@@ -173,11 +176,12 @@
       "type": "object",
       "required": ["from", "to", "label"],
       "properties": {
+        "change": {"$ref": "#/$defs/change"},
         "from": {"$ref": "#/$defs/id"},
         "to": {"$ref": "#/$defs/id"},
         "label": {"$ref": "#/$defs/label"},
         "description": {"$ref": "#/$defs/description"},
-        "details": {"$ref": "#/$defs/details"}
+        "details": {"$ref": "#/$defs/details", "unevaluatedProperties": false}
       }
     },
     "connection": {
@@ -208,6 +212,7 @@
       "additionalProperties": false,
       "required": ["id", "name", "steps"],
       "properties": {
+        "change": {"$ref": "#/$defs/change"},
         "id": {"$ref": "#/$defs/id"},
         "name": {"$ref": "#/$defs/name"},
         "steps": {

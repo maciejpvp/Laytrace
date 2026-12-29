@@ -76,3 +76,14 @@ test('search locates inline endpoints on a branch without duplicating reused ope
   assert.equal(selection.step, 3)
   assert.equal(selection.messages[0].condition, 'Retry? no')
 })
+
+test('change markers survive grouped calls, nested views and operation references', () => {
+  const doc: Diagram = JSON.parse(readFileSync(new URL('./changes.json', fixture), 'utf8'))
+  const { graph, operations } = overview(doc)
+  assert.equal(graph.edges[0].evidence[0].label, '= − 2 operations')
+  assert.deepEqual(operations[0].map(m => m.change), ['unchanged', 'deleted'])
+  assert.deepEqual(overview(doc.nodes[1].internals!).graph.nodes.map(n => n.change), ['update', 'create', 'delete'])
+  const [flow] = resolve(doc)
+  assert.equal(flow.change, 'modified')
+  assert.deepEqual(flow.steps.map(s => 'decision' in s ? undefined : s.change), ['unchanged', 'created', 'created', 'unchanged'])
+})

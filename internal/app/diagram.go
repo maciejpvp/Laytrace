@@ -95,7 +95,7 @@ func (a *App) Diagram(input, output string) ([]diagram.Identity, error) {
 	}
 	workflows := make([]diagram.Identity, 0, len(doc.Workflows))
 	for _, w := range doc.Workflows {
-		workflows = append(workflows, w.Identity)
+		workflows = append(workflows, diagram.Identity{ID: w.ID, Name: w.Name})
 	}
 	return workflows, nil
 }

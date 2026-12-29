@@ -4,13 +4,13 @@ import { buildHierarchy, edgeCaption, projectGraph } from '../../lib/graph-proje
 import { createLayoutClient } from '../diagram/layout/layout-client'
 import { Button } from '../../ui/button'
 import { cn } from '../../lib/utils'
-import { pipePaint } from '../diagram/connection-paint'
+import { connectionPaint } from './change-badge'
 import { edgeStyles } from '../diagram/diagram-elements'
 import { FlowPath } from '../diagram/flow-path'
 import { edgeCaptionFontSize, edgeCaptionHeight } from '../diagram/layout/dimensions'
 import { roundedRoute, type DiagramLayout } from '../diagram/layout/layout-model'
 import LayoutWorker from '../diagram/layout/layout.worker.ts?worker&inline'
-import type { Message } from './model'
+import { changeKind, type Message } from './model'
 import type { Presentation } from './architecture'
 
 function overviewLayout(graph: Graph, signal: AbortSignal) {
@@ -43,7 +43,6 @@ export function Overview({ graph, operations, nodes, card, inspect, selected }: 
   if (!scene) return <p role="status">{failed ? 'Diagram layout failed' : 'Arranging components…'}</p>
 
   const { layout, routes, widths } = scene
-  const { wire, underlay, stream } = pipePaint.triggers
   let left = layout.left ?? 0, top = layout.top ?? 0
   let right = left + layout.width, bottom = top + layout.height
   for (const route of routes) {
@@ -57,24 +56,27 @@ export function Overview({ graph, operations, nodes, card, inspect, selected }: 
   const links = graph.edges.map((edge, i) => {
     const title = nodes.get(edge.from)!.name + ' → ' + nodes.get(edge.to)!.name
     const active = !!selected && 'messages' in selected && operations[i].includes(selected.messages[0])
-    return { title, active, open: () => inspect({ messages: operations[i] }) }
+    const [first] = operations[i]
+    const change = operations[i].every(m => m.change === first.change) ? first.change : undefined
+    const color = change && 'change-' + changeKind[change]
+    return { title, active, color, paint: connectionPaint(change), open: () => inspect({ messages: operations[i] }) }
   })
   return <div data-layout="overview">
     <div className="relative mx-auto" style={{ width: right - left, height: bottom - top }}>
       <div className="absolute" style={{ left: -left, top: -top }}>
         <svg className="absolute overflow-visible" width="1" height="1" aria-hidden>
-          <defs><marker id="arch-tip" markerUnits="userSpaceOnUse" viewBox="0 0 6 6" markerWidth="14" markerHeight="14" refX="6" refY="3" orient="auto">
-            <path fill="var(--color-primary)" d="M0 0 L6 3 L0 6 Z" />
-          </marker></defs>
           {routes.map((route, i) => route && <g key={i} fill="none" onClick={links[i].open} className={edgeStyles.edge}>
-            <FlowPath path={roundedRoute(route)} style={wire} underlay={underlay} stream={stream}
-              className={cn(edgeStyles.wire, links[i].active && edgeStyles.selectedWire)} interactionWidth={18} markerEnd="url(#arch-tip)" />
+            <defs><marker id={'arch-tip-' + i} markerUnits="userSpaceOnUse" viewBox="0 0 6 6" markerWidth="14" markerHeight="14" refX="6" refY="3" orient="auto">
+              <path fill={links[i].paint.wire.stroke} d="M0 0 L6 3 L0 6 Z" />
+            </marker></defs>
+            <FlowPath path={roundedRoute(route)} style={links[i].paint.wire} underlay={links[i].paint.underlay} stream={links[i].paint.stream}
+              className={cn(edgeStyles.wire, links[i].active && edgeStyles.selectedWire)} interactionWidth={18} markerEnd={'url(#arch-tip-' + i + ')'} />
           </g>)}
         </svg>
         {[...layout.positions].map(([id, { x, y, width, height }]) =>
           <div className="absolute" key={id} style={{ left: x, top: y, width, height }}>{card(id)}</div>)}
         {routes.map((route, i) => route?.label && <Button unstyled key={i}
-          className={cn(edgeStyles.edgeLabel, 'arch-label pointer-events-auto cursor-pointer rounded-xs hover:text-primary focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-primary')}
+          className={cn(edgeStyles.edgeLabel, links[i].color, 'arch-label pointer-events-auto cursor-pointer rounded-xs hover:text-primary focus-visible:ring-2 focus-visible:ring-ring aria-pressed:text-primary')}
           aria-pressed={links[i].active} aria-label={links[i].title + ' · ' + route.label.text}
           style={route.label.style} onClick={links[i].open}>{route.label.text}</Button>)}
       </div>

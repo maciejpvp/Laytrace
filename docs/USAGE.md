@@ -28,6 +28,14 @@ In the [proposed Payment API](examples/payment-api.json), select **2 operations*
 
 Snapshot JSON contains `output` and `view` (the workflow ID or `overview`). Both commands accept `-o` or `--output`. Use a separate destination for each file. A successful write replaces an existing destination. Errors go to stderr with nonzero exit status and leave earlier files intact.
 
+### Show implementation changes
+
+Ask the agent to “implement X, then show the changes in Laytrace”. The agent compares the relevant code before and after the task, identifies the baseline in `source` and writes the statuses into JSON. Laytrace renders that comparison offline.
+
+Try [the payment migration](examples/changes.json) with `laytrace diagram docs/examples/changes.json -o changes.html`. Open **Component changes** to jump to a changed component in the current overview. Select the shared arrow to inspect each operation separately. Deleted components stay visible and deleted calls use dashed lines.
+
+Use optional `change` on nodes, functions, standalone endpoints, connections, workflows and inline messages. Values are `created` (+), `modified` (~), `deleted` (−) and `unchanged` (=, also accepted as `not-modified`). Omit the field when the status is unknown or irrelevant. Mark parent components explicitly. An operation reference inherits the connection's status. Keep referenced IDs present even when showing deleted elements.
+
 ### Diagram document v1
 
 Use the [JSON Schema](../skills/laytrace-diagram/references/schema.json) and check the result with `laytrace diagram`, which also enforces ID uniqueness and reference integrity. Supply one UTF-8 JSON object up to 1 MiB. Names are case-sensitive. Unknown fields, duplicate object keys and nulls are rejected. All display text is plain text.

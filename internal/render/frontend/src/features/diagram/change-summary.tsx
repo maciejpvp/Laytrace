@@ -87,7 +87,8 @@ const ResourceRow = memo(function ResourceRow({ resource, rules, showStack, avai
   )
 })
 
-export function ChangeSummary({ resources, edges, changeRules, icons, available, selected, onHover, onResource }: {
+export function ChangeSummary({ components, resources, edges, changeRules, icons, available, selected, onHover, onResource }: {
+  components?: boolean
   resources: Resource[]
   edges: GraphEdge[]
   changeRules?: ChangeRuleReport
@@ -137,6 +138,7 @@ export function ChangeSummary({ resources, edges, changeRules, icons, available,
 
   if (!groups.length && !changeRules && !cyclic.length) return null
 
+  const heading = components ? 'Component changes' : 'Resource changes'
   const groupIds = groups.map(({ service }) => service.id)
   const expandedGroups = groupIds.filter((id) => !collapsedGroups.has(id))
   const anyExpanded = expandedGroups.length > 0
@@ -156,13 +158,13 @@ export function ChangeSummary({ resources, edges, changeRules, icons, available,
   }
 
   return (
-    <section id="change-summary" aria-label="Resource changes"
+    <section id="change-summary" aria-label={heading}
       className="absolute top-3 left-3 z-10 flex max-h-[min(30rem,75%)] w-80 max-w-[calc(100%-1.5rem)] cursor-auto touch-auto flex-col overflow-hidden rounded-sm border bg-card text-xs text-muted-foreground tabular-nums max-sm:max-h-[min(24rem,70%)]">
       <Button unstyled type="button" aria-expanded={open} aria-controls="change-summary-content"
         className={`flex h-9 w-full shrink-0 cursor-pointer items-center gap-2 px-2.5 text-left hover:bg-accent/70 ${focus}`}
         onClick={() => { setOpen(!open); onHover(undefined) }}
       >
-        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">Resource changes</span>
+        <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{heading}</span>
         {cyclic.length > 0 && (
           <span className="flex items-center gap-1 text-cost-warning">
             <Icon icon={TriangleAlert} className="size-3.5" />{cyclic.length} in cycles
@@ -198,7 +200,11 @@ export function ChangeSummary({ resources, edges, changeRules, icons, available,
               : 'No resource changes'}
           </p>
         )}
-        {!!groups.length && (
+        {components ? <ul className="border-t py-1">
+          {changedResources.map(resource => <ResourceRow key={resource.id} resource={resource} rules={ruleDefinitions}
+            showStack={false} available={available.has(resource.id)} selected={selected === resource.id}
+            onHover={onHover} onResource={id => { setOpen(false); onResource(id) }} />)}
+        </ul> : !!groups.length && (
           <>
             <div className="flex h-8 shrink-0 items-center gap-2 border-y px-2.5">
               <Icon icon={Layers} className="size-3.5 shrink-0" />

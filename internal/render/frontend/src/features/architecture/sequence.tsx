@@ -2,8 +2,8 @@ import { GitBranch } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { cn } from '../../lib/utils'
 import { FlowPath } from '../diagram/flow-path'
-import { pipePaint } from '../diagram/connection-paint'
-import { participants, type Workflow, type Message } from './model'
+import { ChangeBadge, connectionPaint } from './change-badge'
+import { changeText, participants, type Workflow, type Message } from './model'
 import type { Presentation } from './architecture'
 
 export function Sequence({ flow, card, inspect, nodes, selected }: Presentation & { flow: Workflow }) {
@@ -18,14 +18,14 @@ export function Sequence({ flow, card, inspect, nodes, selected }: Presentation 
     const title = nodes.get(from)!.name + ' → ' + nodes.get(to)!.name
     const step = ++number
     const forward = start < end
-    const { wire, underlay, stream } = forward ? pipePaint.triggers : pipePaint.connects_to
+    const { wire, underlay, stream } = connectionPaint(call.change, forward)
     const path = span ? forward ? 'M0 6H' + (span - 6) : 'M' + span + ' 6H6' : 'M0 6H36V20H6'
-    return <Button unstyled key={number} className="arch-message relative block -translate-x-1/2 cursor-pointer py-1 text-center text-xs focus-visible:ring-2 focus-visible:ring-ring" aria-label={number + '. ' + title + ' · ' + label}
+    return <Button unstyled key={number} className="arch-message relative block -translate-x-1/2 cursor-pointer py-1 text-center text-xs focus-visible:ring-2 focus-visible:ring-ring" aria-label={number + '. ' + title + ' · ' + [label, changeText(call.change)].filter(Boolean).join(' · ')}
       aria-pressed={!!selected && 'messages' in selected && selected.step === step}
       onClick={() => inspect({ step, messages: [call] })}
       style={{ left: Math.min(start, end) + span / 2, width: Math.max(column - 12, span + 100) }}>
       <span className="inline-block rounded-sm bg-background px-1.5 py-0.5">
-        <b className="mr-1.5 text-[11px] font-semibold text-primary tabular-nums">{number}</b>{label}
+        <b className="mr-1.5 text-[11px] font-semibold text-primary tabular-nums">{number}</b>{label}<ChangeBadge change={call.change} />
       </span>
       <svg width={span || 40} height={span ? 12 : 26} className={cn('overflow-visible', span ? 'mx-auto' : 'ml-[50%]')} aria-hidden>
         <FlowPath path={path} style={wire} underlay={underlay} stream={stream} interactionWidth={0} />
