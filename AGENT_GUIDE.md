@@ -21,14 +21,14 @@ For a system diagram, focused data flow or proposed design, use `$laytrace-diagr
 
 For “implement X, then show the changes in Laytrace”, capture the relevant starting state before editing. Compare against that baseline, exclude unrelated local work and annotate the affected components and calls with `change` as in the [migration example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/changes.json).
 
-Check `laytrace diagram --list-icons`. Trace the relevant code and tests, group responsibilities into named components and record evidence or design intent in `source`. Keep secrets out of the report. Write [v1 JSON](https://github.com/maciejpvp/Laytrace/blob/main/skills/laytrace-diagram/references/schema.json) in a fresh directory, following the [desktop example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/desktop.json). Use ordered workflow steps for replies and decisions.
+Follow the [diagram skill](https://github.com/maciejpvp/Laytrace/blob/main/skills/laytrace-diagram/SKILL.md). Check `laytrace knowledge status` before using project knowledge. Ask once on unknown preference and run `knowledge check` on enabled requests. Capture the baseline before editing. Check `laytrace diagram --list-icons` and use the [v2 catalog](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/architecture-v2.json) for application, environment, module and process views. Verify directions, exceptions and source locations against active code and configuration. Omit secrets. V1 documents such as the desktop example remain supported.
 
 For an API or code trace, follow the [Payment API example](https://github.com/maciejpvp/Laytrace/blob/main/docs/examples/payment-api.json). Define a handler and its contract on the destination node once. Reference it with `details.targetFunction` and reuse the connection by ID in workflows. Add `internals` when the user needs a separate diagram inside a component. Mark inferred behavior and proposed code explicitly.
 
 ```sh
 laytrace diagram architecture.json -o architecture.html
 laytrace snapshot architecture.html -o overview.png
-laytrace snapshot architecture.html --workflow save -o save.png
+laytrace snapshot architecture.html --view workflow:auth -o auth.png
 ```
 
 Choose the requested view from the returned workflow IDs. Inspect and link the editable JSON, offline HTML and requested PNGs. If local Chromium is unavailable, keep the generated files and explain the PNG dependency.

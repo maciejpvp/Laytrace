@@ -1,7 +1,9 @@
+import type { ArchitectureRequest } from '../../architecture/graph-layout.ts'
 import type { GraphView } from '../../../lib/graph.types.ts'
 import type { DiagramLayout } from './layout-model.ts'
 
-export type LayoutRequest = {
+export type LayoutRequest = ArchitectureRequest | {
+  kind?: never
   view: GraphView
   widths: Map<string, number>
   direction: 'DOWN' | 'RIGHT'

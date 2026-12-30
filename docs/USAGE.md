@@ -31,21 +31,42 @@ laytrace diagram docs/examples/payment-api.json -o payment.html
 laytrace snapshot payment.html --workflow checkout -o checkout.png
 ```
 
-`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Choose a sequence from **Workflows** or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to open the inspector. Use Tab and Enter to follow links and expand sections. Escape closes the panel. Press `/` to search for components, functions, endpoints or message labels across views, then Enter for the first match. Use the zoom controls and scroll to inspect large views. On small screens the diagram opens zoomed in for readability. **Fit** shows the entire diagram.
+`diagram` embeds all assets and leaves opening the file to you. Its JSON result contains `output` and `workflows` (an array of ID and name pairs). Choose a workflow graph from **Workflows** or append `#workflow=image-processing` to the HTML URL. Tab to a component, connection label or message and press Enter to open the inspector. Use Tab and Enter to follow links and expand sections. Escape closes the panel. Press `/` to search for components, functions, endpoints or message labels across views, then Enter for the first match. Use the zoom controls and scroll to inspect large views. On small screens the diagram opens zoomed in for readability. **Fit** shows the entire diagram.
 
-In the [proposed Payment API](examples/payment-api.json), select **2 operations** to inspect both requests on one arrow. Follow **Handler** to the function, or select **Payment Service → Explore inside** for its implementation diagram. The **+** button on a card opens the same diagram directly. The left arrow returns to the parent. Browser history and URLs such as `#component=payment` also work. Choose **Authorize a payment** and inspect steps 2 and 4 for the inherited contract and retry condition. Details stay in the offline HTML. PNGs show the overview or chosen workflow without the inspector or controls.
+In the [proposed Payment API](examples/payment-api.json), select **2 operations** to inspect both requests on one arrow. Follow **Handler** to the function, or select **Payment Service → Explore inside** for its implementation diagram. The **+** button on a card opens the same diagram directly. The left arrow returns to the parent. Browser history and URLs such as `#component=payment` also work. Choose **Authorize a payment** and inspect Create payment and the second Authorize charge for the inherited contract and retry condition. Details stay in the offline HTML. PNGs show the overview or chosen workflow without the inspector or controls.
 
-`snapshot` accepts HTML from `diagram`. It reads only the document, validates it and renders a new page with the bundled viewer in [local headless Chromium](INSTALL.md#browser-for-png-export). It ignores scripts and graph data from the input page. The default is a dark overview with automatic padded bounds up to 4096 pixels per side. Choose `--theme light` or `--theme dark`. Explicit dimensions range from 240 to 4096 pixels per side. The image is centered and scaled uniformly. If labels become small, choose a larger size or focus the document on fewer participants. Browser capture times out after 30 seconds.
+`snapshot` accepts HTML from `diagram`. It reads only the document, validates it and renders a new page with the bundled viewer in [local headless Chromium](INSTALL.md#browser-for-png-export). It ignores scripts and graph data from the input page. The default is the dark authored view (overview for v1) with automatic padded bounds up to 4096 pixels per side. Choose `--theme light` or `--theme dark`. Explicit dimensions range from 240 to 4096 pixels per side. The image is centered and scaled uniformly. If labels become small, choose a larger size or focus the document on fewer participants. Browser capture times out after 30 seconds.
 
-Snapshot JSON contains `output` and `view` (the workflow ID or `overview`). Both commands accept `-o` or `--output`. Use a separate destination for each file. A successful write replaces an existing destination. Errors go to stderr with nonzero exit status and leave earlier files intact.
+Snapshot JSON contains `output` and `view` (a typed selector for v2 or --view, the workflow ID for --workflow, or `overview` for bare v1). Both commands accept `-o` or `--output`. Use a separate destination for each file. A successful write replaces an existing destination. Errors go to stderr with nonzero exit status and leave earlier files intact.
 
 ### Show implementation changes
 
 Ask the agent to “implement X, then show the changes in Laytrace”. The agent compares the relevant code before and after the task, identifies the baseline in `source` and writes the statuses into JSON. Laytrace renders that comparison offline.
 
-Try [the payment migration](examples/changes.json) with `laytrace diagram docs/examples/changes.json -o changes.html`. Open **Component changes** to jump to a changed component in the current overview. Select the shared arrow to inspect each operation separately. Deleted components stay visible and deleted calls use dashed lines.
+Try [the payment migration](examples/changes.json) with `laytrace diagram docs/examples/changes.json -o changes.html`. Open **Component changes** to jump to a changed component in the current overview. Select the labeled arrows to inspect current and historical operations separately. Deleted components stay visible and deleted calls use dashed lines.
 
 Use optional `change` on nodes, functions, standalone endpoints, connections, workflows and inline messages. Values are `created` (+), `modified` (~), `deleted` (−) and `unchanged` (=, also accepted as `not-modified`). Omit the field when the status is unknown or irrelevant. Mark parent components explicitly. An operation reference inherits the connection's status. Keep referenced IDs present even when showing deleted elements.
+
+### Diagram document v2
+
+The [checkout catalog](examples/architecture-v2.json) follows the [v2 schema](../skills/laytrace-diagram/references/schema-v2.json). It uses the same 1 MiB and 32-level JSON limits as v1. The CLI checks references, group parents, workflow reachability and control degrees. Each view lists its nodes and connections explicitly. The defaultView selects a named view or workflow. Use one infrastructure view per environment. Use groups for collapsible physical or logical boundaries, and a module or domain view for a focused explanation.
+
+```sh
+laytrace diagram docs/examples/architecture-v2.json -o checkout.html
+laytrace snapshot checkout.html --view view:app -o app.png
+laytrace snapshot checkout.html --view view:entry --size 800x450 --theme light -o entry.png
+laytrace snapshot checkout.html --view view:compose -o compose.png
+laytrace snapshot checkout.html --view group:app/billing -o billing.png
+laytrace snapshot checkout.html --view view:payments -o payments.png
+laytrace snapshot checkout.html --view workflow:auth --size 1920x1080 -o auth.png
+laytrace snapshot payment.html --view component:payment -o internals.png
+```
+
+Choose one returned `selectors` entry with `--view` or use `--workflow ID`. V1 also accepts `view:overview`. Browser links include `#view=group%3Aapp%2Fbilling`. Group exports include external endpoints. Use **Views → Expand all** to reveal members. Prefer focused views at narrow embedding widths.
+
+Give each interaction one operation ID or inline message. Use separate directed replies. Control transitions express execution order only. Give decisions distinct outcomes, loops a labeled retry, concurrent branches a fork and matching join with sync all or any, and independent endings a fork with sync independent. Document ongoing waits. Keep deleted operations in review and provide a comparison base, target and attribution scope for statuses. Without a reliable baseline use comparison.limitation and omit statuses. Record inferred evidence with a relative file and reason. Check all text manually for sensitive material before writing anything.
+
+For optional persistence see the [knowledge command guide](../skills/laytrace-diagram/references/knowledge.md). Direct diagram and snapshot commands work without a project or saved preference.
 
 ### Diagram document v1
 
@@ -55,8 +76,8 @@ Use the [JSON Schema](../skills/laytrace-diagram/references/schema.json) and che
 | --- | --- |
 | `schemaVersion`, `title`, `source` | Version 1, nonblank title up to 100 characters and optional evidence or proposal text up to 500 characters |
 | `nodes` | 1–32 objects with unique `id`, display `name`, optional `description` and optional `icon`. Use the JSON array from `--list-icons`, e.g. `lucide:monitor` or `aws:s3`. |
-| `connections` | Required array of 0–64 directed messages. Isolated nodes are allowed. Repeated pairs share one overview edge with distinct interactions in its details. |
-| `workflows` | Optional array of up to 12 objects with unique `id`, `name` and 1–24 ordered `steps`. Participants appear in first-use order. |
+| `connections` | Required array of 0–64 directed messages. Isolated nodes are allowed. Compatible repeated pairs share one overview edge with distinct interactions in its details. |
+| `workflows` | Optional array of up to 12 objects with unique `id`, `name` and 1–24 ordered `steps`. Repeated appearances link to the same component. |
 | Message | Existing node IDs in `from` and `to`, a nonblank `label` and optional `description`. Workflow calls, repeats and replies need no matching overview edge. |
 | Decision | A step with a nonblank question in `decision` and `yes` and `no` arrays of 1–8 messages each. Branches cannot nest. Later steps are common to both outcomes. |
 

@@ -10,3 +10,10 @@ Use the slash form in Claude Code. In Codex start with `$laytrace-diagram`, for 
 - /laytrace-diagram Show how this proposed offline sync process handles conflicts.
 - /laytrace-diagram Explain the payment API. Show each endpoint, its handler, input and output types, and errors.
 - /laytrace-diagram Trace checkout from the request to storage. Include verified source locations and a drill-down into the payment service.
+
+- /laytrace-diagram Generate diagram of this entire project infra.
+- /laytrace-diagram Explain this project for the README at 800 pixels wide.
+- /laytrace-diagram How does authentication work? Include rejected requests.
+- /laytrace-diagram Explain the payment module. Then trace the handler to storage in a separate code view.
+- /laytrace-diagram Add caching and show the changes, keeping my existing work separate.
+- /laytrace-diagram Recheck the project after the route change and refresh affected views.

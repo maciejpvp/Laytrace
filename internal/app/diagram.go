@@ -76,7 +76,7 @@ func embeddedDiagram(r io.Reader) ([]byte, error) {
 			// HTML escaping can expand each byte of a valid document up to sixfold.
 			if len(data) > diagram.MaxBytes {
 				if err := data.Format(); err != nil {
-					return nil, err
+					return nil, errors.New("invalid embedded diagram json")
 				}
 			}
 			if z.Next() != html.EndTagToken {
@@ -86,7 +86,7 @@ func embeddedDiagram(r io.Reader) ([]byte, error) {
 	}
 }
 
-func (a *App) Diagram(input, output string) ([]diagram.Identity, error) {
+func (a *App) Diagram(input, output string) (*diagram.Document, error) {
 	doc, err := readDiagram(input, output, false)
 	if err != nil {
 		return nil, err
@@ -94,9 +94,5 @@ func (a *App) Diagram(input, output string) ([]diagram.Identity, error) {
 	if err := fileio.WriteAtomic(output, func(w io.Writer) error { return render.Diagram(w, doc) }); err != nil {
 		return nil, err
 	}
-	workflows := make([]diagram.Identity, 0, len(doc.Workflows))
-	for _, w := range doc.Workflows {
-		workflows = append(workflows, diagram.Identity{ID: w.ID, Name: w.Name})
-	}
-	return workflows, nil
+	return doc, nil
 }

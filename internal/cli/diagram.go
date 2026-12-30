@@ -16,7 +16,7 @@ import (
 )
 
 const diagramUsage = "laytrace diagram FILE.json -o FILE.html | laytrace diagram --list-icons"
-const snapshotUsage = "laytrace snapshot FILE.html -o FILE.png [--workflow ID] [--size WIDTHxHEIGHT] [--theme light|dark]"
+const snapshotUsage = "laytrace snapshot FILE.html -o FILE.png [--workflow ID | --view SELECTOR] [--size WIDTHxHEIGHT] [--theme light|dark]"
 
 func (c *CLI) diagram(command string, args []string) error {
 	flags := newFlagSet(command)
@@ -33,8 +33,15 @@ func (c *CLI) diagram(command string, args []string) error {
 		flags.BoolVar(&list, "list-icons", false, "list supported icon IDs")
 	} else {
 		usage = snapshotUsage
+		flags.Func("view", "view:id, workflow:id, component:path or group:view/id", func(value string) error {
+			if value == "" || options.View != "" || options.Workflow != "" {
+				return errors.New("expected one selector")
+			}
+			options.View = value
+			return nil
+		})
 		flags.Func("workflow", "workflow ID", func(id string) error {
-			if id == "" {
+			if id == "" || options.View != "" || options.Workflow != "" {
 				return errors.New("empty workflow")
 			}
 			options.Workflow = id
@@ -70,11 +77,20 @@ func (c *CLI) diagram(command string, args []string) error {
 		return errors.New("usage: " + usage)
 	}
 	if command == "diagram" {
-		workflows, err := c.app.Diagram(input, output)
+		doc, err := c.app.Diagram(input, output)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(map[string]any{"output": output, "workflows": workflows})
+		workflows := make([]map[string]string, 0, len(doc.Workflows))
+		for _, w := range doc.Workflows {
+			workflows = append(workflows, map[string]string{"id": w.ID, "name": w.Name})
+		}
+		result := map[string]any{"output": output, "workflows": workflows}
+		if doc.V2 != nil {
+			result["selectors"] = doc.Selectors()
+			result["defaultView"] = doc.V2.DefaultView
+		}
+		return enc.Encode(result)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

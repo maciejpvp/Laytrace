@@ -2,8 +2,6 @@
 package diagram
 
 import (
-	"bytes"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -20,9 +18,10 @@ import (
 const MaxBytes = 1 << 20
 
 type Document struct {
-	SchemaVersion int    `json:"schemaVersion"`
-	Title         string `json:"title"`
-	Source        string `json:"source,omitempty"`
+	V2            *Catalog `json:"-"`
+	SchemaVersion int      `json:"schemaVersion"`
+	Title         string   `json:"title"`
+	Source        string   `json:"source,omitempty"`
 	View
 	Workflows []Workflow `json:"workflows,omitempty"`
 }
@@ -110,31 +109,42 @@ func Read(r io.Reader, icons []string) (*Document, error) {
 	if len(data) > MaxBytes {
 		return nil, errors.New("diagram exceeds 1 MiB")
 	}
-	// JSON null would silently clear optional fields and erase malformed branches.
-	decoder := jsontext.NewDecoder(bytes.NewReader(data))
-	for {
-		token, err := decoder.ReadToken()
-		if err == io.EOF {
-			break
+	change, err := inspectJSON(data)
+	if err != nil {
+		return nil, err
+	}
+	var header struct {
+		Version int `json:"schemaVersion"`
+	}
+	if err := json.Unmarshal(data, &header); err != nil {
+		return nil, errors.New("schemaVersion: invalid json or data after document")
+	}
+	if header.Version == 2 {
+		var c Catalog
+		if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true)); err != nil {
+			return nil, decodeError(err)
 		}
-		if err != nil {
-			return nil, err
+		if change != "" && (c.Comparison == nil || c.Comparison.Base == "") {
+			return nil, fmt.Errorf("%s: change requires a comparison baseline", change)
 		}
-		if decoder.StackDepth() > 32 {
-			return nil, errors.New("diagram nesting exceeds 32 levels")
-		}
-		if token.Kind() == 'n' {
-			return nil, fmt.Errorf("%s: null is not supported", decoder.StackPointer())
-		}
+		return c.document(icons)
 	}
 	var d Document
 	if err := json.Unmarshal(data, &d, json.RejectUnknownMembers(true)); err != nil {
-		return nil, err
+		return nil, decodeError(err)
 	}
 	if err := d.validate(icons); err != nil {
 		return nil, err
 	}
 	return &d, nil
+}
+
+func decodeError(err error) error {
+	var semantic *json.SemanticError
+	if errors.As(err, &semantic) {
+		return fmt.Errorf("%s: unknown field or invalid json value", semantic.JSONPointer)
+	}
+	return errors.New("invalid json document")
 }
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -148,7 +158,7 @@ func (item Identity) check(path string, seen map[string]bool) error {
 		return fmt.Errorf("%s.id: use 1–64 letters, digits, hyphens or underscores, starting with a letter or digit", path)
 	}
 	if seen[item.ID] {
-		return fmt.Errorf("%s.id: duplicate ID %q", path, item.ID)
+		return fmt.Errorf("%s.id: duplicate ID", path)
 	}
 	seen[item.ID] = true
 	if !required(item.Name, 48) {
@@ -265,7 +275,7 @@ func (v View) validate(prefix string, icons []string, refs references, depth int
 	if depth > 4 {
 		return fmt.Errorf("%s: maximum 4 levels of internals", strings.TrimSuffix(prefix, "."))
 	}
-	if len(v.Nodes) < 1 || len(v.Nodes) > 32 {
+	if len(v.Nodes) < 1 || depth >= 0 && len(v.Nodes) > 32 {
 		return fmt.Errorf("%snodes: expected 1–32 components", prefix)
 	}
 	ids := map[string]bool{}
@@ -282,12 +292,12 @@ func (v View) validate(prefix string, icons []string, refs references, depth int
 			return err
 		}
 		if n.Internals != nil {
-			if err := n.Internals.validate(path+".internals.", icons, newReferences(), depth+1); err != nil {
+			if err := n.Internals.validate(path+".internals.", icons, newReferences(), max(depth, 0)+1); err != nil {
 				return err
 			}
 		}
 	}
-	if v.Connections == nil || len(v.Connections) > 64 {
+	if v.Connections == nil || depth >= 0 && len(v.Connections) > 64 {
 		return fmt.Errorf("%sconnections: expected an array of up to 64 messages", prefix)
 	}
 	for i, m := range v.Connections {
@@ -324,4 +334,34 @@ func (d Document) Graph() (graph.Graph, error) {
 	}
 	err := adapter.FinalizeGraph(&g)
 	return g, err
+}
+
+func (d Document) Selectors() []string {
+	var result []string
+	if d.V2 == nil {
+		result = append(result, "view:overview")
+	} else {
+		for _, v := range d.V2.Views {
+			result = append(result, "view:"+v.ID)
+			for _, g := range v.Groups {
+				result = append(result, "group:"+v.ID+"/"+g.ID)
+			}
+		}
+	}
+	for _, w := range d.Workflows {
+		if !deleted(w.Change) || d.V2 == nil {
+			result = append(result, "workflow:"+w.ID)
+		}
+	}
+	var walk func(string, View)
+	walk = func(prefix string, v View) {
+		for _, n := range v.Nodes {
+			if n.Internals != nil {
+				result = append(result, prefix+n.ID)
+				walk(prefix+n.ID+"/", *n.Internals)
+			}
+		}
+	}
+	walk("component:", d.View)
+	return result
 }

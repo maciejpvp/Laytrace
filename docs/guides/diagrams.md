@@ -16,11 +16,11 @@ Check whether the Laytrace CLI supports "diagram --list-icons". Install
 or update it if needed. Install the full laytrace-diagram skill from
 https://maciejpvp.github.io/Laytrace/skills/laytrace-diagram.tar.gz
 under ~/.agents/skills for Codex or ~/.claude/skills for Claude Code.
-Keep the bundled schema with the skill. Verify the CLI and skill files,
+Keep both schemas and the knowledge guide with the skill. Verify the CLI and skill files,
 then tell me whether PNG export is available on this machine.
 ```
 
-Start a **new session** in your project so the agent can discover the skill. Use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code. If the skill is missing, ask the agent to check that `laytrace-diagram/SKILL.md` and `laytrace-diagram/references/schema.json` are together under its [skills directory](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#install-agent-skills).
+Start a **new session** in your project so the agent can discover the skill. Use `$laytrace-diagram` in Codex or `/laytrace-diagram` in Claude Code. If the skill is missing, ask the agent to check that `laytrace-diagram/SKILL.md`, both schemas and `references/knowledge.md` are together under its [skills directory](https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md#install-agent-skills).
 
 ## Get your first diagram
 
@@ -48,7 +48,7 @@ Try these steps in the [Payment API example](https://maciejpvp.github.io/Laytrac
 
 1. Select **2 operations** between **API** and **Payment Service**. Expand **Refund payment** and follow **Handler** to inspect the function. Press `/` to find an endpoint or message.
 2. Select **Payment Service → Explore inside** to see how validation and storage fit together.
-3. Choose **Workflows → Authorize a payment**. Steps 3 and 4 call the same operation. The condition on step 4 explains when the retry happens.
+3. Choose **Workflows → Authorize a payment**. Find both **Authorize charge** arrows. The second explains when the retry happens.
 
 In your own project, ask the agent to check a detail against the implementation and update the same report.
 
@@ -79,3 +79,9 @@ Open **Component changes** in the [migration example](https://maciejpvp.github.i
 Before sharing, ask the agent to remove secrets, private payloads and sensitive source excerpts. Anyone with the HTML can read even collapsed details.
 
 [More prompts](https://github.com/maciejpvp/Laytrace/blob/main/skills/laytrace-diagram/example-prompt.md) · [CLI and format reference](https://github.com/maciejpvp/Laytrace/blob/main/docs/USAGE.md#application-diagrams)
+
+## Explore the whole project
+
+Ask “Explain this project.” The skill asks once whether to save architecture in this checkout. Declining keeps diagram generation available. When enabled it checks the working tree on later requests and flags affected views. See [knowledge commands](../../skills/laytrace-diagram/references/knowledge.md).
+
+Start with Application Overview, switch environments in Views and follow decisions in Workflows. Search for a collapsed worker with `/`. For a narrow README export a [focused module or group](../USAGE.md#diagram-document-v2). Ask explicitly for a code trace when you need function-level detail.

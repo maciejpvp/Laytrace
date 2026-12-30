@@ -38,6 +38,8 @@ func (c *CLI) dispatch(args []string) error {
 	case "help", "--help", "-h":
 		c.help()
 		return nil
+	case "knowledge":
+		return c.knowledge(args[1:])
 	case "diagram", "snapshot":
 		return c.diagram(args[0], args[1:])
 	case "preview":
@@ -59,7 +61,7 @@ func (c *CLI) dispatch(args []string) error {
 
 func (c *CLI) help() {
 	fmt.Fprintln(c.stdout, "Usage: laytrace --version\n       "+previewUsage+"\n       Laytrace graph"+graphUsage+"\n       Laytrace render"+graphUsage+offlineUsage+sidecarUsage+costUsage+changeRulesUsage+
-		"\n       "+diagramUsage+"\n       "+snapshotUsage+"\n       "+queryUsage+"\n       "+mockTopologyUsage+" (deprecated)\n"+c.app.ProviderHelp())
+		"\n       "+diagramUsage+"\n       "+snapshotUsage+"\n       "+knowledgeUsage+"\n       "+queryUsage+"\n       "+mockTopologyUsage+" (deprecated)\n"+c.app.ProviderHelp())
 }
 
 func newFlagSet(command string) *flag.FlagSet {

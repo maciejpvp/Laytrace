@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -193,5 +195,36 @@ func TestPaymentDiagramRoundTrip(t *testing.T) {
 	details := decoded.Connections[1].Details
 	if details.Errors == nil || details.Source == nil || *details.Source != "" {
 		t.Fatal("lost explicit overrides for handler errors or source")
+	}
+}
+
+func TestCatalogRoundTrip(t *testing.T) {
+	input := "../../docs/examples/architecture-v2.json"
+	output := filepath.Join(t.TempDir(), "app.html")
+	doc, err := new(App).Diagram(input, output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := readDiagram(output, output+".png", true)
+	if err != nil || !reflect.DeepEqual(decoded.V2, doc.V2) {
+		t.Fatal("catalog changed", err)
+	}
+	// HTML escaping can make a valid document several times larger.
+	for i := range 230 {
+		id := fmt.Sprintf("extra%d", i)
+		doc.V2.Nodes = append(doc.V2.Nodes, diagram.Component{Node: diagram.Node{
+			Identity: diagram.Identity{ID: id, Name: id}, Contract: diagram.Contract{Notes: diagram.Notes{Code: strings.Repeat("<", 4000)}},
+		}})
+	}
+	var page bytes.Buffer
+	if err := render.Diagram(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := embeddedDiagram(&page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := diagram.Read(bytes.NewReader(payload), render.DiagramIcons()); err != nil {
+		t.Fatal(err)
 	}
 }

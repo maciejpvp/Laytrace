@@ -12,6 +12,8 @@ Use the **laytrace-diagram** skill in Codex or Claude Code to understand an unfa
 
 [Ask your agent to set up the skill](docs/guides/diagrams.md#ask-your-agent-to-set-up-laytrace-once) · [Explore a checkout workflow](https://maciejpvp.github.io/Laytrace/payment-api.html#workflow=checkout) · [See a migration review](https://maciejpvp.github.io/Laytrace/changes.html)
 
+Try the [checkout catalog](docs/examples/architecture-v2.json) to explore application traffic, separate Kubernetes and Compose environments, and workflows as graphs. The skill asks before saving reusable project knowledge. [Export a view or group](docs/USAGE.md#diagram-document-v2) as a standalone PNG.
+
 After setup, start a new session in your project and paste a prompt.
 
 **Codex** · Understand a repo

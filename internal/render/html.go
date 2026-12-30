@@ -178,8 +178,15 @@ func htmlReport(w io.Writer, g graph.Graph, report *cost.Report, offline bool, d
 	var costs, document template.JS
 	var title string
 	if doc != nil {
-		payload, err := json.Marshal(doc)
+		var authored any = doc
+		if doc.V2 != nil {
+			authored = doc.V2
+		}
+		payload, err := json.Marshal(authored)
 		if err != nil {
+			return err
+		}
+		if err := diagram.Safe(payload); err != nil {
 			return err
 		}
 		document = template.JS(payload)

@@ -1,0 +1,1017 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Laytrace diagram v2",
+  "description": "UTF-8, max 1 MiB. IDs unique per category and view, function IDs per node. Connections reference local nodes, targetFunction belongs to the destination. Up to four levels of internals. CLI checks references, depth and uniqueness.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "title",
+    "nodes",
+    "connections",
+    "views",
+    "workflows",
+    "defaultView"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "title": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 100
+    },
+    "source": {
+      "$ref": "#/$defs/nonblank"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/component"
+      },
+      "minItems": 1
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/operation"
+      }
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scope"
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/process"
+      }
+    },
+    "defaultView": {
+      "type": "string",
+      "pattern": "^(view|workflow):[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+    },
+    "comparison": {
+      "$ref": "#/$defs/comparison"
+    }
+  },
+  "$defs": {
+    "change": {
+      "enum": [
+        "created",
+        "modified",
+        "unchanged",
+        "deleted",
+        "not-modified"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 48
+    },
+    "label": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 96
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "icon": {
+      "enum": [
+        "aws:api-gateway",
+        "aws:appsync",
+        "aws:cloudwatch",
+        "aws:dynamodb",
+        "aws:ec2",
+        "aws:ecs",
+        "aws:elb",
+        "aws:eventbridge",
+        "aws:iam",
+        "aws:lambda",
+        "aws:opensearch",
+        "aws:rds",
+        "aws:s3",
+        "aws:sns",
+        "aws:sqs",
+        "aws:step-functions",
+        "lucide:app-window",
+        "lucide:archive",
+        "lucide:box",
+        "lucide:brain-circuit",
+        "lucide:briefcase",
+        "lucide:cable",
+        "lucide:chart-column",
+        "lucide:circle-check",
+        "lucide:cloud",
+        "lucide:code",
+        "lucide:cog",
+        "lucide:cpu",
+        "lucide:database",
+        "lucide:file",
+        "lucide:file-text",
+        "lucide:folder",
+        "lucide:git-branch",
+        "lucide:globe",
+        "lucide:hard-drive",
+        "lucide:laptop",
+        "lucide:layers",
+        "lucide:lock",
+        "lucide:mail",
+        "lucide:message-square",
+        "lucide:monitor",
+        "lucide:network",
+        "lucide:package",
+        "lucide:printer",
+        "lucide:radio",
+        "lucide:refresh-cw",
+        "lucide:router",
+        "lucide:scan-eye",
+        "lucide:search",
+        "lucide:server",
+        "lucide:settings",
+        "lucide:shield",
+        "lucide:smartphone",
+        "lucide:table",
+        "lucide:terminal",
+        "lucide:truck",
+        "lucide:user",
+        "lucide:users",
+        "lucide:webhook",
+        "lucide:wifi",
+        "lucide:workflow"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "nonblank": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 500
+    },
+    "fields": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/$defs/label"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/nonblank"
+      }
+    },
+    "shape": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonblank"
+        },
+        {
+          "$ref": "#/$defs/fields",
+          "minProperties": 1
+        }
+      ]
+    },
+    "notes": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "source": {
+          "$ref": "#/$defs/text"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "errors": {
+          "$ref": "#/$defs/fields"
+        },
+        "sections": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "text"
+            ],
+            "properties": {
+              "title": {
+                "$ref": "#/$defs/label"
+              },
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 2000
+              }
+            }
+          }
+        }
+      }
+    },
+    "contract": {
+      "$ref": "#/$defs/notes",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/shape"
+        },
+        "output": {
+          "$ref": "#/$defs/shape"
+        }
+      }
+    },
+    "function": {
+      "$ref": "#/$defs/contract",
+      "unevaluatedProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        }
+      }
+    },
+    "details": {
+      "$ref": "#/$defs/notes",
+      "properties": {
+        "protocol": {
+          "$ref": "#/$defs/text"
+        },
+        "method": {
+          "$ref": "#/$defs/text"
+        },
+        "endpoint": {
+          "$ref": "#/$defs/text"
+        },
+        "authentication": {
+          "$ref": "#/$defs/text"
+        },
+        "mode": {
+          "enum": [
+            "sync",
+            "async"
+          ]
+        },
+        "targetFunction": {
+          "$ref": "#/$defs/id"
+        },
+        "request": {
+          "$ref": "#/$defs/shape"
+        },
+        "response": {
+          "$ref": "#/$defs/shape"
+        }
+      }
+    },
+    "node": {
+      "$ref": "#/$defs/contract",
+      "unevaluatedProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "responsibilities": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        },
+        "configuration": {
+          "$ref": "#/$defs/fields"
+        },
+        "functions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/function"
+          }
+        },
+        "endpoints": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/details",
+            "required": [
+              "endpoint"
+            ],
+            "unevaluatedProperties": false,
+            "properties": {
+              "endpoint": {
+                "$ref": "#/$defs/nonblank"
+              },
+              "change": {
+                "$ref": "#/$defs/change"
+              }
+            }
+          }
+        },
+        "internals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nodes",
+            "connections"
+          ],
+          "properties": {
+            "nodes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/node"
+              }
+            },
+            "connections": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/connection"
+              }
+            }
+          }
+        }
+      }
+    },
+    "message": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "label"
+      ],
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "description": {
+          "$ref": "#/$defs/description"
+        },
+        "details": {
+          "$ref": "#/$defs/details",
+          "unevaluatedProperties": false
+        }
+      }
+    },
+    "connection": {
+      "$ref": "#/$defs/message",
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "evidenceItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "symbol": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "line": {
+          "$ref": "#/$defs/line"
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "inferred",
+            "proposed"
+          ]
+        },
+        "reason": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "applicability": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "required": [
+        "file",
+        "basis"
+      ],
+      "if": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "inferred"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reason"
+        ]
+      }
+    },
+    "bool": {
+      "type": "boolean"
+    },
+    "line": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "component": {
+      "$ref": "#/$defs/contract",
+      "unevaluatedProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        },
+        "responsibilities": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        },
+        "configuration": {
+          "$ref": "#/$defs/fields"
+        },
+        "functions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/function"
+          }
+        },
+        "endpoints": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/details",
+            "required": [
+              "endpoint"
+            ],
+            "unevaluatedProperties": false,
+            "properties": {
+              "endpoint": {
+                "$ref": "#/$defs/nonblank"
+              },
+              "change": {
+                "$ref": "#/$defs/change"
+              }
+            }
+          }
+        },
+        "internals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "nodes",
+            "connections"
+          ],
+          "properties": {
+            "nodes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "$ref": "#/$defs/node"
+              }
+            },
+            "connections": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/connection"
+              }
+            }
+          }
+        },
+        "role": {
+          "$ref": "#/$defs/label"
+        },
+        "responsibility": {
+          "$ref": "#/$defs/label"
+        },
+        "technology": {
+          "$ref": "#/$defs/label"
+        },
+        "identifiers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        }
+      }
+    },
+    "operation": {
+      "$ref": "#/$defs/message",
+      "unevaluatedProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "call",
+            "reply",
+            "event",
+            "data"
+          ]
+        },
+        "outcome": {
+          "$ref": "#/$defs/label"
+        },
+        "primary": {
+          "$ref": "#/$defs/bool"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "enum": [
+            "physical",
+            "logical"
+          ]
+        },
+        "parent": {
+          "$ref": "#/$defs/id"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "collapsed": {
+          "$ref": "#/$defs/bool"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "members"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "enum": [
+            "application",
+            "infrastructure",
+            "module",
+            "domain",
+            "code",
+            "review"
+          ]
+        },
+        "environment": {
+          "$ref": "#/$defs/label"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1
+        },
+        "connections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "primaryPath": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "nodes",
+        "connections"
+      ],
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "infrastructure"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "environment"
+        ]
+      }
+    },
+    "vertex": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "start",
+            "end",
+            "interaction",
+            "action",
+            "wait",
+            "decision",
+            "fork",
+            "join",
+            "merge"
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/label"
+        },
+        "component": {
+          "$ref": "#/$defs/id"
+        },
+        "targetFunction": {
+          "$ref": "#/$defs/id"
+        },
+        "operation": {
+          "$ref": "#/$defs/id"
+        },
+        "message": {
+          "$ref": "#/$defs/message",
+          "unevaluatedProperties": false
+        },
+        "condition": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "sync": {
+          "enum": [
+            "all",
+            "any",
+            "independent"
+          ]
+        },
+        "ongoing": {
+          "$ref": "#/$defs/bool"
+        },
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "interaction"
+          }
+        }
+      },
+      "then": {
+        "oneOf": [
+          {
+            "required": [
+              "message"
+            ]
+          },
+          {
+            "required": [
+              "operation"
+            ]
+          }
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "targetFunction"
+              ]
+            },
+            {
+              "required": [
+                "component"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "message"
+              ]
+            },
+            {
+              "required": [
+                "operation"
+              ]
+            },
+            {
+              "required": [
+                "condition"
+              ]
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "decision",
+                  "action",
+                  "wait"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "label"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fork",
+                  "join"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sync"
+            ]
+          }
+        }
+      ]
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "from": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/id"
+        },
+        "outcome": {
+          "$ref": "#/$defs/label"
+        },
+        "primary": {
+          "$ref": "#/$defs/bool"
+        },
+        "retry": {
+          "$ref": "#/$defs/bool"
+        },
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ]
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "change": {
+          "$ref": "#/$defs/change"
+        },
+        "applicability": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "vertices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/vertex"
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transition"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceItem"
+          }
+        },
+        "dependsOn": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nonblank"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "vertices",
+        "transitions"
+      ]
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "target": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "scope": {
+          "$ref": "#/$defs/nonblank"
+        },
+        "limitation": {
+          "$ref": "#/$defs/nonblank"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "base",
+            "target",
+            "scope"
+          ]
+        },
+        {
+          "required": [
+            "limitation"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "base"
+                ]
+              },
+              {
+                "required": [
+                  "target"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

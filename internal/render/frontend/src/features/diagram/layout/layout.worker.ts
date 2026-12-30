@@ -1,11 +1,12 @@
+import { layoutArchitecture } from '../../architecture/graph-layout.ts'
 import type { LayoutRequest, LayoutResponse } from './layout-client.ts'
 import { layoutDiagram } from './elk-layout.ts'
 
 self.onmessage = async ({ data }: MessageEvent<LayoutRequest>) => {
-  const { view, widths, direction } = data
   let response: LayoutResponse
   try {
-    response = { layout: await layoutDiagram(view, (text) => widths.get(text) ?? 0, direction) }
+    response = { layout: data.kind === 'architecture' ? await layoutArchitecture(data)
+      : await layoutDiagram(data.view, (text) => data.widths.get(text) ?? 0, data.direction) }
   } catch (error) {
     response = { error: error instanceof Error ? error.message : 'Diagram layout failed' }
   }

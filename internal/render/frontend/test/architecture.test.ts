@@ -11,7 +11,7 @@ test('participant order follows first contact across both branches and replies',
   assert.deepEqual(participants(workflows[1]), ['browser', 'api', 'search', 'model', 'index'])
 })
 
-const payment: Diagram = JSON.parse(readFileSync(new URL('./payment-api.json', fixture), 'utf8'))
+const payment: Diagram & { schemaVersion: 1 } = JSON.parse(readFileSync(new URL('./payment-api.json', fixture), 'utf8'))
 
 test('projected directed edges preserve authored operations with identical labels', () => {
   const [submit, create, refund] = payment.connections

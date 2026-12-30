@@ -12,7 +12,7 @@ import { Button } from '../../ui/button'
 import { ChangeBadge } from './change-badge'
 import {
   changeText, interaction, participants, routeName, type Component, type Details,
-  type Method, type Notes, type Selection, type Shape, type View, type Workflow,
+  type EvidenceSet, type Method, type Notes, type Selection, type Shape, type View, type Workflow,
 } from './model'
 
 type Navigate = (selection: Selection) => void
@@ -33,6 +33,12 @@ function Fields({ title, data }: { title: string; data?: Shape }) {
       <dl className="arch-fields">{Object.entries(data).map(([field, value]) =>
         <div key={field}><dt>{field}</dt><dd>{value}</dd></div>)}</dl>}
   </DetailSection>
+}
+
+function Evidence({ evidence }: EvidenceSet) {
+  return evidence?.map((e, i) => <p key={i}>
+    {[e.basis, e.file + (e.line ? ':' + e.line : ''), e.symbol, e.applicability, e.reason].filter(Boolean).join(' · ')}
+  </p>)
 }
 
 function References({ notes }: { notes: Notes }) {
@@ -80,6 +86,9 @@ function ComponentDetails({ node, view, flows, navigate, drill }: {
   const incoming = links.filter(m => m.to === node.id && m.details?.endpoint)
   const count = incoming.length + (node.endpoints?.length ?? 0)
   return <>
+    <p>{[node.id, node.role, node.technology, ...node.identifiers ?? []].filter(Boolean).join(' · ')}</p>
+    {node.responsibility && <p>{node.responsibility}</p>}
+    <Evidence {...node} />
     {node.internals && <Button className="my-2 w-full text-xs" variant="outline" size="sm" onClick={drill}><Boxes />Explore inside</Button>}
     <DetailSections type="multiple" defaultValue={['overview', 'methods', 'endpoints', 'related']}>
       {node.description && <DetailSection title="Overview" value="overview"><p>{node.description}</p></DetailSection>}
@@ -139,10 +148,10 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
       {method ? <Implementation method={method} /> : <Operation details={endpoint!} target={node} navigate={navigate} />}
     </> : <ComponentDetails node={node} view={view} flows={flows} navigate={navigate} drill={() => drill(node)} />
   } else {
-    const { messages, step } = page
+    const { messages, step, occurrence, workflow } = page
     const from = nodes.get(messages[0].from)!, to = nodes.get(messages[0].to)!
-    key = step ? 'step:' + step : 'edge:' + view.connections.indexOf(messages[0])
-    label = step ? 'Workflow step ' + step : 'Connection'
+    key = occurrence ?? 'edge:' + view.connections.indexOf(messages[0])
+    label = step ? 'Workflow step ' + step : workflow ? 'Interaction · ' + occurrence : 'Connection'
     title = from.name + ' → ' + to.name
     content = <>
       <List aria-label="Connection endpoints" className="mb-1">
@@ -150,10 +159,11 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
         <EndpointRow side="to" name={to.name} icon={symbol(to)} onClick={() => navigate({ node: to })} />
       </List>
       <DetailSections type="multiple" defaultValue={['0']}>
-        {messages.map((m, i) => !m.details && !m.description && !m.branch && !m.condition
+        {messages.map((m, i) => !m.details && !m.description && !m.branch && !m.condition && !m.evidence?.length
           ? <p key={i}>{m.label}<ChangeBadge change={m.change} /></p>
           : <DetailSection key={i} value={String(i)} title={<span>{m.label}<ChangeBadge change={m.change} />
           {m.details && routeName(m.details) && <code>{routeName(m.details)}</code>}</span>}>
+          <Evidence {...m} />
           {m.branch && <p>Branch · {m.branch}</p>}
           {m.condition && <p>Condition · {m.condition}</p>}
           {m.description && <p>{m.description}</p>}

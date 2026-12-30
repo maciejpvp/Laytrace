@@ -1,3 +1,4 @@
+import type { Vertex, Transition } from './workflow.ts'
 import type { Graph, GraphEdge } from '../../lib/graph.types.ts'
 import { normalizeSearch, searchRank, searchWords } from '../../lib/fuzzy-search.ts'
 import { changeIndicators } from '../../lib/graph-view.ts'
@@ -5,7 +6,13 @@ import { changeIndicators } from '../../lib/graph-view.ts'
 export const changeKind = {
   created: 'create', modified: 'update', deleted: 'delete', unchanged: 'unchanged', 'not-modified': 'unchanged',
 } as const
-export type Status = { change?: keyof typeof changeKind }
+type Evidence = { file: string; symbol?: string; line?: number; basis: string; reason?: string; applicability?: string }
+export type EvidenceSet = { evidence?: Evidence[]; dependsOn?: string[] }
+export type Status = EvidenceSet & { change?: keyof typeof changeKind }
+
+export function qualification({ evidence }: EvidenceSet) {
+  return [...new Set(evidence?.filter(e => e.basis !== 'observed').map(e => e.basis))].join(', ')
+}
 
 export function changeText(change: Status['change']) {
   if (!change) return ''
@@ -36,6 +43,10 @@ export type Details = Notes & {
 export type Component = Contract & {
   id: string
   name: string
+  role?: string
+  responsibility?: string
+  technology?: string
+  identifiers?: string[]
   icon?: string
   functions?: Method[]
   responsibilities?: string[]
@@ -45,6 +56,7 @@ export type Component = Contract & {
 }
 export type Message = Status & {
   from: string; to: string; label: string; description?: string; details?: Details
+  kind?: string; outcome?: string; primary?: boolean
   condition?: string; branch?: string
 }
 export type Connection = Omit<Message, 'condition' | 'branch'> & { id?: string }
@@ -52,19 +64,38 @@ type Call = Message | { operation: string; condition?: string }
 type Decision<T> = { decision: string; yes: T[]; no: T[] }
 export type Workflow<T = Message> = Status & { id: string; name: string; steps: (T | Decision<T>)[] }
 export type View = { nodes: Component[]; connections: Connection[] }
-export type Diagram = View & { schemaVersion: 1; title: string; source?: string; workflows?: Workflow<Call>[] }
+export type Group = { id: string; name: string; kind: string; parent?: string; members: string[]; collapsed?: boolean }
+export type Scope = EvidenceSet & {
+  id: string; name: string; kind: string; environment?: string; nodes: string[]; connections: string[]; groups?: Group[]; primaryPath?: string[]
+}
+type Catalog = {
+  schemaVersion: 2; defaultView: string; views: Scope[]
+  workflows: (Status & { id: string; name: string; applicability?: string; vertices: Vertex[]; transitions: Transition[] })[]
+  comparison?: { base?: string; target?: string; scope?: string; limitation?: string }
+}
+export type Diagram = View & { title: string; source?: string } & (
+  | { schemaVersion: 1; workflows?: Workflow<Call>[] }
+  | Catalog
+)
+export type Flow = Workflow & { applicability?: string; vertices?: Vertex[]; transitions?: Transition[] }
 
 export type Selection =
-  | { node: Component; method?: Method; endpoint?: Details & Status }
-  | { messages: Message[]; step?: number; workflow?: string }
+  | { occurrence?: string; node: Component; method?: Method; endpoint?: Details & Status }
+  | { occurrence?: string; messages: Message[]; step?: number; workflow?: string }
 
-export function workflows(doc: Diagram): Workflow[] {
+export function workflows(doc: Diagram): Flow[] {
   const operations = new Map(doc.connections.map(c => [c.id, c]))
   const resolve = (call: Call): Message => 'operation' in call
     ? { ...operations.get(call.operation)!, condition: call.condition } : call
   function branch(step: Decision<Call>, key: 'yes' | 'no') {
     return step[key].map(call => ({ ...resolve(call), branch: step.decision + ' ' + key }))
   }
+  if (doc.schemaVersion === 2) return doc.workflows.map(flow => {
+    const vertices = flow.vertices.map(v => v.kind !== 'interaction' ? v : {
+      ...v, message: resolve(v.operation ? { operation: v.operation, condition: v.condition } : { ...v.message!, condition: v.condition }),
+    })
+    return { ...flow, vertices, steps: vertices.flatMap(v => v.message ?? []) }
+  })
   return (doc.workflows ?? []).map(flow => ({
     ...flow,
     steps: flow.steps.map(step => 'decision' in step
@@ -76,7 +107,8 @@ function calls(flow: Workflow) {
   return flow.steps.flatMap(step => 'decision' in step ? [...step.yes, ...step.no] : [step])
 }
 
-export function participants(flow: Workflow) {
+export function participants(flow: Flow) {
+  if (flow.vertices) return [...new Set(flow.vertices.flatMap(v => v.message ? [v.message.from, v.message.to] : v.component ?? []))]
   return [...new Set(calls(flow).flatMap(message => [message.from, message.to]))]
 }
 
@@ -129,7 +161,7 @@ export function search(doc: Diagram, text: string) {
       if (Number.isFinite(rank)) results.push({ name, context: [...trail, context].join(' / '), path, selection, rank })
     }
     for (const node of view.nodes) {
-      add(node.name, 'Component', { node })
+      add(node.name, [node.role ?? 'Component', node.id, node.technology, ...node.identifiers ?? []].filter(Boolean).join(' · '), { node })
       for (const method of node.functions ?? []) add(method.name, node.name, { node, method })
       for (const endpoint of node.endpoints ?? []) add(routeName(endpoint), node.name, { node, endpoint })
       if (node.internals) visit(node.internals, path ? path + '/' + node.id : node.id, [...trail, node.name])
@@ -140,9 +172,11 @@ export function search(doc: Diagram, text: string) {
     }
     if (view === doc) {
       for (const flow of workflows(doc)) {
+        const interactions = flow.vertices?.filter(v => v.message)
         calls(flow).forEach((m, index) => {
+          const occurrence = flow.id + ':' + (interactions?.[index].id ?? index + 1)
           if (!('id' in m)) {
-            add(m.details?.endpoint ? routeName(m.details) : m.label, flow.name, { messages: [m], step: index + 1, workflow: flow.id })
+            add(m.details?.endpoint ? routeName(m.details) : m.label, flow.name, { messages: [m], occurrence, step: flow.vertices ? undefined : index + 1, workflow: flow.id })
           }
         })
       }

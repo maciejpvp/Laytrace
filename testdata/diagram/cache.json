@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "title": "Checkout · read-through cache",
+  "defaultView": "view:review",
+  "comparison": {
+    "base": "checkout/app.py · before",
+    "target": "checkout/app.py · after",
+    "scope": "Lookup behavior only"
+  },
+  "nodes": [
+    {"id":"lookup","name":"Lookup","role":"Handler","change":"modified","evidence":[{"basis":"observed","file":"checkout/app.py","symbol":"after"}]},
+    {"id":"cache","name":"Lookup cache","role":"Cache","change":"created"},
+    {"id":"db","name":"Records","role":"Store","change":"unchanged"},
+    {"id":"provider","name":"Payment Provider","role":"Local simulator","change":"unchanged"},
+    {"id":"payment","name":"Payment worker","role":"Worker","change":"unchanged"}
+  ],
+  "connections": [
+    {"id":"always","from":"lookup","to":"db","label":"Read on every lookup","change":"deleted","evidence":[{"basis":"observed","file":"checkout/app.py","symbol":"before"}]},
+    {"id":"get","from":"lookup","to":"cache","label":"Look up key","change":"created","primary":true},
+    {"id":"read","from":"lookup","to":"db","label":"Read on miss","change":"modified"},
+    {"id":"put","from":"lookup","to":"cache","label":"Cache value","change":"created"},
+    {"id":"authorize","from":"payment","to":"provider","label":"Authorize","change":"unchanged"}
+  ],
+  "views": [
+    {"id":"review","kind":"review","name":"Change Review","nodes":["lookup","cache","db"],"connections":["get","always","read","put"]},
+    {"id":"app","kind":"application","name":"Full application","nodes":["lookup","cache","db","payment","provider"],"connections":["get","read","put","authorize"]}
+  ],
+  "workflows": [
+    {
+      "id":"lookup","name":"Lookup","change":"modified",
+      "vertices":[
+        {"id":"s","kind":"start"},
+        {"id":"get","kind":"interaction","operation":"get"},
+        {"id":"hit","kind":"decision","label":"Found in cache?","change":"created"},
+        {"id":"cached","kind":"end","label":"Return cached value"},
+        {"id":"miss","kind":"interaction","operation":"read"},
+        {"id":"put","kind":"interaction","operation":"put"},
+        {"id":"loaded","kind":"end","label":"Return stored value"}
+      ],
+      "transitions":[
+        {"id":"begin","from":"s","to":"get"},
+        {"id":"check","from":"get","to":"hit"},
+        {"id":"found","from":"hit","to":"cached","outcome":"Hit","primary":true,"change":"created"},
+        {"id":"load","from":"hit","to":"miss","outcome":"Miss","change":"modified"},
+        {"id":"fill","from":"miss","to":"put"},
+        {"id":"finish","from":"put","to":"loaded"}
+      ]
+    }
+  ]
+}

@@ -156,3 +156,7 @@ The script installs the bundled skills for Codex and Claude Code under `~/.agent
 For a manual installation, extract the full [diagram skill package](https://maciejpvp.github.io/Laytrace/skills/laytrace-diagram.tar.gz) into the client's skills directory so the schema stays with the instructions.
 
 Start a fresh session to discover it. Try [a desktop or workflow prompt](../skills/laytrace-diagram/example-prompt.md).
+
+### Verify diagram support
+
+Check `laytrace snapshot --help` for `--view` and run `laytrace knowledge --help`. Keep both JSON schemas and `references/knowledge.md` with the installed diagram skill. Use the same release of the CLI, embedded viewer and skill. To roll back, restore the previous matching release and keep v2 definitions for a compatible reader. Existing HTML keeps its embedded viewer. Regenerate from JSON to update it.
