@@ -67,8 +67,8 @@ func TestDiagramRoundTrip(t *testing.T) {
 	}
 }
 
-func TestLegacyBearerDescription(t *testing.T) {
-	const definition = `{"schemaVersion":1,"title":"Login","nodes":[{"id":"a","name":"API"}],
+func TestLegacyAuthenticationDescriptions(t *testing.T) {
+	const definition = `{"schemaVersion":1,"title":"Login","nodes":[{"id":"a","name":"API","errors":{"INVALID_TOKEN":"The session has expired"}}],
 		"connections":[{"from":"a","to":"a","label":"Validate","details":{"authentication":"Bearer authentication required"}}]}`
 	dir := t.TempDir()
 	input, report := filepath.Join(dir, "login.json"), filepath.Join(dir, "login.html")
@@ -81,6 +81,9 @@ func TestLegacyBearerDescription(t *testing.T) {
 	doc, err := readDiagram(report, report+".png", true)
 	if err != nil || doc.Connections[0].Details.Authentication != "Bearer authentication required" {
 		t.Fatal("lost authentication description during snapshot validation", err)
+	}
+	if doc.Nodes[0].Errors["INVALID_TOKEN"] != "The session has expired" {
+		t.Fatal("lost error description during snapshot validation")
 	}
 }
 

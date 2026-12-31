@@ -46,6 +46,7 @@ type snapshot struct {
 	Review
 	old, current   manifest
 	raw, candidate []byte
+	deleted        bool
 }
 
 func hashJSON(v any) string {
@@ -298,6 +299,20 @@ func catalog(data []byte) (*diagram.Catalog, error) {
 	return doc.V2, nil
 }
 
+// A branch with no definition history can start fresh. Keep staged and local deletions protected.
+func (p *Project) neverTrackedDefinition(head string) bool {
+	const path = ".laytrace/" + shared
+	index, err := p.runGit("ls-files", "-z", "--", path)
+	if err != nil || len(index) != 0 {
+		return false
+	}
+	if head == digest(nil) { // A new repository has an index but no commits.
+		return true
+	}
+	history, err := p.runGit("rev-list", "-1", "HEAD", "--", path)
+	return err == nil && len(history) == 0
+}
+
 func (p *Project) scan(dir *os.Root, path string) (snapshot, error) {
 	var s snapshot
 	var err error
@@ -338,6 +353,13 @@ func (p *Project) scan(dir *os.Root, path string) (snapshot, error) {
 		s.Reason = "incomplete-inventory"
 	case c == nil:
 		s.Reason = "missing-definition"
+		s.deleted = s.old.Version != 0 && (!p.git || s.old.Branch == "" || s.old.Branch == s.current.Branch)
+		if !s.deleted && p.git {
+			s.deleted = !p.neverTrackedDefinition(s.current.Head)
+		}
+		if !s.deleted {
+			s.old = manifest{}
+		}
 	case s.old.Version == 0:
 		s.Reason = "missing-or-invalid-cache"
 	case s.old.Definition != s.current.Definition:
@@ -350,7 +372,7 @@ func (p *Project) scan(dir *os.Root, path string) (snapshot, error) {
 		return snapshot{}, errors.New("unsafe evidence paths")
 	}
 	if err == nil {
-		s.Revision = hashJSON([]any{s.current, digest(data), digest(s.candidate)})
+		s.Revision = hashJSON([]any{s.current, s.deleted, digest(data), digest(s.candidate)})
 	}
 	return s, nil
 }

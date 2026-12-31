@@ -54,7 +54,7 @@ func fingerprints(id string, r record) map[string]string {
 }
 
 // A moved source needs continuity beyond the spelling of a resource name.
-func (s *snapshot) sameIdentity(a, b record) bool {
+func (s *snapshot) sameIdentity(a, b record, protectEdits bool) bool {
 	if prior, ok := a["identifiers"].([]any); ok && len(prior) > 0 {
 		current, _ := b["identifiers"].([]any)
 		ids := make(map[any]bool, len(current))
@@ -64,6 +64,7 @@ func (s *snapshot) sameIdentity(a, b record) bool {
 		if !slices.ContainsFunc(prior, func(id any) bool { return ids[id] }) {
 			return false
 		}
+		protectEdits = false
 	}
 	old, _ := a["evidence"].([]any)
 	next, _ := b["evidence"].([]any)
@@ -72,16 +73,22 @@ func (s *snapshot) sameIdentity(a, b record) bool {
 	}
 	type source struct{ file, symbol string }
 	paths, removed := map[source]bool{}, map[source]bool{}
-	hasSymbol := false
+	hasSymbol, changed := false, false
 	for _, e := range old {
 		prev := e.(record)["file"].(string)
 		symbol, _ := e.(record)["symbol"].(string)
 		hasSymbol = hasSymbol || symbol != ""
 		paths[source{prev, symbol}] = true
+		hash, _, _ := strings.Cut(s.old.Files[prev], ":")
 		if missing(s.current.Files[prev]) && !missing(s.old.Files[prev]) {
-			hash, _, _ := strings.Cut(s.old.Files[prev], ":")
 			removed[source{hash, symbol}] = true
+		} else if current, _, _ := strings.Cut(s.current.Files[prev], ":"); current != hash {
+			changed = true
 		}
+	}
+	// A path alone cannot carry manual annotations across a rewrite.
+	if protectEdits && !hasSymbol && changed {
+		return false
 	}
 	for _, f := range next {
 		now := f.(record)["file"].(string)
@@ -108,7 +115,7 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 	if s.old.Version == 0 && existing != nil && hashJSON(existing["document"]) != hashJSON(next["document"]) {
 		return nil, []string{"missing-base"}
 	}
-	if existing == nil && s.old.Version != 0 {
+	if s.deleted {
 		return nil, []string{"missing-definition"}
 	}
 	s.current.Fields = map[string]map[string]string{}
@@ -137,10 +144,8 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 			}
 			continue
 		}
-		if !s.sameIdentity(old, r) {
-			conflicts = append(conflicts, id+".evidence")
-			continue
-		}
+		rerouted := strings.HasPrefix(id, "connection:") && (fresh["from"] != base["from"] || fresh["to"] != base["to"])
+		carryEdits := false
 		fields := maps.Clone(base)
 		maps.Copy(fields, user)
 		for field := range fields {
@@ -157,11 +162,11 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 				continue
 			}
 			// A previous override remains protected even if copied into a later candidate.
-			if fresh[field] != base[field] && fresh[field] != user[field] {
+			if fresh[field] != user[field] && (rerouted || fresh[field] != base[field]) {
 				conflicts = append(conflicts, id+"."+field)
 				continue
 			}
-			overridden = overridden || fresh[field] != user[field]
+			carryEdits = carryEdits || fresh[field] != user[field]
 			if user[field] == "" {
 				delete(r, field)
 			} else {
@@ -173,6 +178,10 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 				fresh[field] = base[field]
 			}
 		}
+		if !s.sameIdentity(old, r, carryEdits) {
+			conflicts = append(conflicts, id+".evidence")
+		}
+		overridden = overridden || carryEdits
 	}
 	if len(conflicts) > 0 {
 		slices.Sort(conflicts)

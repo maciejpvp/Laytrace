@@ -13,9 +13,11 @@ import (
 const credential = `(?:password|passwd|(?:client[_-]?)?secret|(?:api|private|secret[_-]?access)[_-]?key|(?:access|refresh|id)?[_-]?token)`
 
 var sensitive = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|` + credential + `["']?\s*[:=]\s*\S+|` +
-	`(?:Bearer|Authorization\s*:\s*Basic)\s+[a-z0-9._~+/-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|` +
+	`Authorization\s*:\s*(?:Basic|Bearer)\s+\S+|Bearer\s+[a-z0-9._~+/-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|` +
 	`(?:gh[pousr]_|github_pat_|sk-live-|sk_live_|xox[baprs]-)[\w-]{8,}|://[^/?#\s]+@`)
 var secretKey = regexp.MustCompile(`(?i)(?:^|[_. -])` + credential + `$`)
+var camelBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+var errorCode = regexp.MustCompile(`(?i)(?:^|[_. -])(?:invalid|missing|expired|revoked|incorrect|wrong|bad|malformed|unknown|unsupported)[_. -]`)
 var bearerDescription = regexp.MustCompile(`(?i)\bbearer\s+authentication(\s|[.!?]?$)`)
 
 // Safe rejects recognizable credentials before publication. Review public text separately.
@@ -55,7 +57,12 @@ func inspectJSON(data []byte) (jsontext.Pointer, error) {
 		if key && value == "change" && !one(ptr.Parent().LastToken(), "input", "output", "configuration", "errors", "request", "response") {
 			change = ptr
 		}
-		secret := !key && secretKey.MatchString(ptr.LastToken())
+		field := camelBoundary.ReplaceAllString(ptr.LastToken(), "${1}_${2}")
+		secret := !key && secretKey.MatchString(field)
+		// INVALID_TOKEN is an error code. Still scan descriptions and direct credential fields.
+		if secret && ptr.Parent().LastToken() == "errors" && errorCode.MatchString(field) {
+			secret = false
+		}
 		if secret && one(ptr.Parent().LastToken(), "input", "output", "request", "response") && one(value, "string", "String", "JWT", "token", "AccessToken", "JWT access token") {
 			secret = false
 		}

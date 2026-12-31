@@ -23,46 +23,160 @@ func get(t *testing.T, path string) []byte {
 
 func TestIdentity(t *testing.T) {
 	var snap snapshot
-	if snap.sameIdentity(record{"identifiers": []any{"primary-db"}}, record{"identifiers": []any{"primary-db-copy"}}) {
+	if snap.sameIdentity(record{"identifiers": []any{"primary-db"}}, record{"identifiers": []any{"primary-db-copy"}}, true) {
 		t.Fatal("distinct storage reused an ID")
 	}
 	snap.old.Files = map[string]string{"old.go": "abc:", "other.go": "abc:"}
 	snap.current.Files = map[string]string{"other.go": "abc:"}
 	before := record{"evidence": []any{record{"file": "old.go"}}}
 	after := record{"evidence": []any{record{"file": "other.go"}}}
-	if snap.sameIdentity(before, after) {
+	if snap.sameIdentity(before, after, true) {
 		t.Fatal("mistook a preexisting duplicate for a rename")
 	}
 	snap.current.Files["moved.go"] = "abc:"
 	moved := record{"evidence": []any{record{"file": "moved.go", "symbol": "chargeCard"}}}
 	original := record{"evidence": []any{record{"file": "old.go", "symbol": "chargeCard"}}}
-	if !snap.sameIdentity(original, moved) || !snap.sameIdentity(moved, moved) {
+	if !snap.sameIdentity(original, moved, true) || !snap.sameIdentity(moved, moved, true) {
 		t.Fatal("lost a matching symbol after a move")
 	}
-	if snap.sameIdentity(original, before) {
+	if snap.sameIdentity(original, before, true) {
 		t.Fatal("accepted a missing symbol based on filename alone")
 	}
 }
 
 func TestReplacementInSameFilePreservesManualWork(t *testing.T) {
+	for _, tc := range []struct {
+		name, base, replacement string
+		conflict                bool
+	}{
+		{"path only", sample, "Email sender", true},
+		{"changed symbol", strings.Replace(sample, `"file":"consumer.go"`,
+			`"file":"api.go","basis":"observed"},{"file":"consumer.go","symbol":"chargeCard"`, 1), "Email sender", true},
+		{"stable identifier", strings.Replace(sample, `"id":"b"`, `"id":"b","identifiers":["billing-worker"]`, 1), "Billing worker", false},
+		{"stable symbol", strings.Replace(sample, `"file":"consumer.go"`, `"file":"consumer.go","symbol":"chargeCard"`, 1), "Billing worker", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := project(t, false)
+			dir := filepath.Join(p.root, ".laytrace")
+			candidate := filepath.Join(dir, "local", "candidate.json")
+			write(t, p.root, "consumer.go", "func chargeCard() {}")
+			write(t, dir, "local/candidate.json", tc.base)
+			if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
+				t.Fatal(err)
+			}
+			edited := strings.Replace(tc.base, `"name":"Consumer"`, `"name":"Consumer","description":"Charges credit cards"`, 1)
+			write(t, dir, shared, edited)
+			next := strings.Replace(tc.base, "Consumer", tc.replacement, 1)
+			if tc.conflict {
+				write(t, p.root, "consumer.go", "func sendEmail() {}")
+				next = strings.Replace(next, "chargeCard", "sendEmail", 1)
+			} else {
+				write(t, p.root, "consumer.go", "func chargeCard() { charge() }")
+			}
+			write(t, dir, "local/candidate.json", next)
+			r, err := p.Publish(candidate, check(t, p, candidate).Revision)
+			got := string(get(t, filepath.Join(dir, shared)))
+			if tc.conflict {
+				if err == nil || !slices.Equal(r.Conflicts, []string{"node:b.evidence"}) || got != edited {
+					t.Fatalf("unverified annotation transferred: %v %v", r, err)
+				}
+			} else if err != nil || !strings.Contains(got, "Charges credit cards") || !strings.Contains(got, tc.replacement) {
+				t.Fatalf("lost compatible annotation: %v %v", r, err)
+			}
+		})
+	}
+}
+
+func TestPublicationOnBranchWithoutDefinition(t *testing.T) {
+	p := project(t, true)
+	dir := filepath.Join(p.root, ".laytrace")
+	candidate := filepath.Join(dir, "local", "candidate.json")
+	write(t, dir, "local/candidate.json", sample)
+	commit := func() {
+		git(t, p.root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture")
+	}
+	git(t, p.root, "add", "api.go")
+	commit()
+	git(t, p.root, "branch", "without-diagram")
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
+		t.Fatal(err)
+	}
+	git(t, p.root, "add", ".laytrace/architecture.json", ".laytrace/.gitignore")
+	commit()
+	before := check(t, p, candidate)
+	git(t, p.root, "switch", "-qc", "removed")
+	if err := os.Remove(filepath.Join(dir, shared)); err != nil {
+		t.Fatal(err)
+	}
+	assertDeleted := func() {
+		t.Helper()
+		r, err := p.Publish(candidate, check(t, p, candidate).Revision)
+		if err == nil || !slices.Equal(r.Conflicts, []string{"missing-definition"}) {
+			t.Fatalf("recreated deleted file: %v %v", r, err)
+		}
+	}
+	assertDeleted()
+	git(t, p.root, "add", "-u", ".laytrace/architecture.json")
+	assertDeleted()
+	commit()
+	assertDeleted()
+	git(t, p.root, "switch", "-q", "without-diagram")
+	if _, err := p.Publish(candidate, before.Revision); err == nil {
+		t.Fatal("accepted review from another branch")
+	}
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
+		t.Fatal(err)
+	}
+	if string(get(t, filepath.Join(dir, shared))) != sample || len(check(t, p, "").Reused) != 6 {
+		t.Fatal("did not establish a fresh base")
+	}
+	if err := os.Remove(filepath.Join(dir, shared)); err != nil {
+		t.Fatal(err)
+	}
+	assertDeleted()
+}
+
+func TestDeletionWithoutCache(t *testing.T) {
+	p := project(t, true)
+	dir := filepath.Join(p.root, ".laytrace")
+	candidate := filepath.Join(dir, "local", "candidate.json")
+	write(t, dir, shared, sample)
+	git(t, p.root, "add", ".laytrace/architecture.json")
+	if err := os.Rename(filepath.Join(dir, shared), candidate); err != nil {
+		t.Fatal(err)
+	}
+	for _, stage := range []string{"unstaged", "staged"} {
+		if stage == "staged" {
+			git(t, p.root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture")
+			git(t, p.root, "add", "-u", ".laytrace/architecture.json")
+			write(t, dir, cache, "invalid")
+		}
+		r, err := p.Publish(candidate, check(t, p, candidate).Revision)
+		if err == nil || !slices.Equal(r.Conflicts, []string{"missing-definition"}) {
+			t.Fatalf("ignored %s deletion: %v %v", stage, r, err)
+		}
+	}
+}
+
+func TestReroutedConnectionRequiresLabelReview(t *testing.T) {
 	p := project(t, false)
 	dir := filepath.Join(p.root, ".laytrace")
 	candidate := filepath.Join(dir, "local", "candidate.json")
-	base := strings.Replace(sample, `{"file":"consumer.go","basis":"observed"}`,
-		`{"file":"api.go","basis":"observed"},{"file":"consumer.go","symbol":"chargeCard","basis":"observed"}`, 1)
-	write(t, p.root, "consumer.go", "func chargeCard() {}")
+	base := strings.Replace(sample, `"file":"event.proto"`, `"file":"event.proto","symbol":"Item"`, 1)
 	write(t, dir, "local/candidate.json", base)
 	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
 		t.Fatal(err)
 	}
-	edited := strings.Replace(base, `"name":"Consumer"`, `"name":"Consumer","description":"Charges credit cards"`, 1)
+	edited := strings.Replace(base, `"label":"Item"`, `"label":"Debit account"`, 1)
 	write(t, dir, shared, edited)
-	write(t, p.root, "consumer.go", "func sendEmail() {}")
-	replacement := strings.NewReplacer("Consumer", "Email sender", "chargeCard", "sendEmail").Replace(base)
-	write(t, dir, "local/candidate.json", replacement)
+	write(t, dir, "local/candidate.json", strings.Replace(base, `"to":"b"`, `"to":"c"`, 1))
 	r, err := p.Publish(candidate, check(t, p, candidate).Revision)
-	if err == nil || !slices.Equal(r.Conflicts, []string{"node:b.evidence"}) || string(get(t, filepath.Join(dir, shared))) != edited {
-		t.Fatalf("reused annotations across unrelated symbols: %v %v", r, err)
+	if err == nil || !slices.Equal(r.Conflicts, []string{"connection:publish.label"}) || string(get(t, filepath.Join(dir, shared))) != edited {
+		t.Fatalf("copied manual label onto a different route: %v %v", r, err)
+	}
+	write(t, dir, "local/candidate.json", strings.Replace(edited, `"to":"b"`, `"to":"c"`, 1))
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
+		t.Fatal(err)
 	}
 }
 

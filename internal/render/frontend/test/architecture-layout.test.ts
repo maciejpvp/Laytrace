@@ -41,6 +41,14 @@ test('compound boundaries, reverse calls and self loops preserve measured labels
   assert.equal(result.layout.positions.get('api')!.depth, 2)
 })
 
+test('legacy exports keep separate multiline labels for repeated self calls', async () => {
+  const labels = ['Validate incoming request', 'Check payment method', 'Calculate payment total', 'Verify account balance', 'Record payment result']
+  for (const count of [2, 3, 5]) await check({
+    ...base, nodes: [{ ...node('api'), width: 176, height: 66 }],
+    edges: labels.slice(0, count).map(label => ({ ...edge('api', 'api', label), width: 154, height: 38 })),
+  })
+})
+
 test('parallel calls leave room for every 12px arrowhead on compact cards', async () => {
   const { routes } = await check({
     ...base, compact: true, nodes: ['client', 'api'].map(id => ({ ...node(id), height: 40 })),

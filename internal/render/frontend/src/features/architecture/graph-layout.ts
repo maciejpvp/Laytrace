@@ -37,13 +37,18 @@ async function arrange(request: ArchitectureRequest, direction: string, gap: num
   const pad = compact ? 10 : 24
   const margin = compact ? 3 : 5
   const edgeGap = compact ? '12' : '20'
+  let portGap = compact ? 13 : 16
+  // On wider retries, leave room for the innermost caption between concentric self loops.
+  if (gap > 24) for (const edge of edges) {
+    if (edge.from === edge.to) portGap = Math.max(portGap, edge.width / 2 + margin + 8)
+  }
   const byID = new Map(nodes.map(node => [node.id, node]))
   const options = {
     ...elkOptions, 'elk.direction': direction, 'elk.aspectRatio': String(aspect),
     'elk.spacing.nodeNode': String(gap + (compact ? 4 : 12)), 'elk.layered.spacing.nodeNodeBetweenLayers': String(gap),
     'elk.spacing.edgeNode': edgeGap, 'elk.layered.spacing.edgeNodeBetweenLayers': edgeGap,
     'elk.spacing.edgeLabel': '7', 'elk.spacing.edgeEdge': compact ? '14' : '22',
-    'elk.spacing.portPort': compact ? '13' : '16',
+    'elk.spacing.portPort': String(portGap),
     'elk.layered.wrapping.strategy': wrap ? 'MULTI_EDGE' : 'OFF',
   }
   const tree = new Map<string | undefined, ElkNode[]>([[undefined, []]])
@@ -57,6 +62,7 @@ async function arrange(request: ArchitectureRequest, direction: string, gap: num
       'elk.nodeSize.constraints': 'MINIMUM_SIZE',
       'elk.nodeSize.minimum': '(' + n.width + ',' + (n.height + 48) + ')',
     } : {
+      'elk.layered.edgeRouting.selfLoopDistribution': 'EQUALLY',
       'elk.nodeSize.constraints': '[PORTS, MINIMUM_SIZE]',
       'elk.nodeSize.minimum': '(' + n.width + ',' + n.height + ')',
     },
