@@ -44,8 +44,8 @@ type manifest struct {
 
 type snapshot struct {
 	Review
-	old, current manifest
-	raw          []byte
+	old, current   manifest
+	raw, candidate []byte
 }
 
 func hashJSON(v any) string {
@@ -298,18 +298,20 @@ func catalog(data []byte) (*diagram.Catalog, error) {
 	return doc.V2, nil
 }
 
-func readCandidate(path string) ([]byte, *diagram.Catalog, error) {
-	b, err := read(path, diagram.MaxBytes)
-	if err != nil {
-		return nil, nil, errors.New("cannot read knowledge candidate")
-	}
-	c, err := catalog(b)
-	return b, c, err
-}
-
-func (p *Project) scan(dir *os.Root, candidate *diagram.Catalog) (snapshot, error) {
+func (p *Project) scan(dir *os.Root, path string) (snapshot, error) {
 	var s snapshot
 	var err error
+	var candidate *diagram.Catalog
+	if path != "" {
+		s.candidate, err = read(path, diagram.MaxBytes)
+		if err != nil {
+			return s, errors.New("cannot read knowledge candidate")
+		}
+		candidate, err = catalog(s.candidate)
+		if err != nil {
+			return s, err
+		}
+	}
 	s.raw, err = read(filepath.Join(dir.Name(), shared), diagram.MaxBytes)
 	var c *diagram.Catalog
 	if err == nil {
@@ -348,7 +350,7 @@ func (p *Project) scan(dir *os.Root, candidate *diagram.Catalog) (snapshot, erro
 		return snapshot{}, errors.New("unsafe evidence paths")
 	}
 	if err == nil {
-		s.Revision = hashJSON([]any{s.current, digest(data)})
+		s.Revision = hashJSON([]any{s.current, digest(data), digest(s.candidate)})
 	}
 	return s, nil
 }
@@ -359,12 +361,6 @@ func (p *Project) Check(path string) (Review, error) {
 		return Review{}, err
 	}
 	defer dir.Close()
-	var candidate *diagram.Catalog
-	if path != "" {
-		if _, candidate, err = readCandidate(path); err != nil {
-			return Review{}, err
-		}
-	}
-	s, err := p.scan(dir, candidate)
+	s, err := p.scan(dir, path)
 	return s.Review, err
 }

@@ -56,9 +56,9 @@ func project(t *testing.T, withGit bool) *Project {
 	}
 	return p
 }
-func check(t *testing.T, p *Project) Review {
+func check(t *testing.T, p *Project, path string) Review {
 	t.Helper()
-	r, err := p.Check("")
+	r, err := p.Check(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestMissingIgnoreAfterBranchSwitch(t *testing.T) {
 		t.Fatal("expected ignore file to be absent on the base commit")
 	}
 	git(t, p.root, "check-ignore", "-q", "--", ".laytrace/local/candidate.json")
-	if r := check(t, p); r.Revision == "" {
+	if r := check(t, p, ""); r.Revision == "" {
 		t.Fatal(r)
 	}
 	git(t, p.root, "switch", "-q", "knowledge")
@@ -118,7 +118,7 @@ func TestCorruptCache(t *testing.T) {
 	write(t, p.root, ".laytrace/"+shared, sample)
 	for _, invalid := range []string{"null", `{"Version":1,"Files":`, `{"Version":1,"Files":{},"Fields":{},"Checksum":"wrong"}`} {
 		write(t, p.root, ".laytrace/"+cache, invalid)
-		if r := check(t, p); r.Reason != "missing-or-invalid-cache" || len(r.Reused) != 0 || len(r.Affected) != 6 {
+		if r := check(t, p, ""); r.Reason != "missing-or-invalid-cache" || len(r.Reused) != 0 || len(r.Affected) != 6 {
 			t.Fatal(r)
 		}
 	}
@@ -141,7 +141,7 @@ func TestInventory(t *testing.T) {
 			git(t, p.root, "add", "api.go")
 			git(t, p.root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "fixture")
 		}
-		if got := check(t, p); got.Reason != "missing-or-invalid-cache" || len(got.Affected) != 6 {
+		if got := check(t, p, ""); got.Reason != "missing-or-invalid-cache" || len(got.Affected) != 6 {
 			t.Fatal(got)
 		}
 		m, err := p.inventory(nil)
@@ -155,7 +155,7 @@ func TestInventory(t *testing.T) {
 		write(t, p.root, ".laytrace/"+cache, string(data))
 		write(t, p.root, ".env", "VALUE_CANARY")
 		write(t, p.root, "report.png", "ignore")
-		if got := check(t, p); got.Reason != "" || len(got.Reused) != 6 {
+		if got := check(t, p, ""); got.Reason != "" || len(got.Reused) != 6 {
 			t.Fatal(got)
 		}
 		path := filepath.Join(p.root, "isolated.go")
@@ -164,12 +164,12 @@ func TestInventory(t *testing.T) {
 		if err := os.Chtimes(path, st.ModTime(), st.ModTime()); err != nil {
 			t.Fatal(err)
 		}
-		if got := check(t, p); !slices.Equal(got.Affected, []string{"node:c", "view:app"}) || len(got.Reused) != 4 {
+		if got := check(t, p, ""); !slices.Equal(got.Affected, []string{"node:c", "view:app"}) || len(got.Reused) != 4 {
 			t.Fatal(got)
 		}
 		write(t, p.root, "isolated.go", "abc")
 		write(t, p.root, "event.proto", "def")
-		if got := check(t, p); !slices.Equal(got.Reused, []string{"node:c"}) || len(got.Affected) != 5 {
+		if got := check(t, p, ""); !slices.Equal(got.Reused, []string{"node:c"}) || len(got.Affected) != 5 {
 			t.Fatal(got)
 		}
 		write(t, p.root, "event.proto", "abc")
@@ -177,26 +177,26 @@ func TestInventory(t *testing.T) {
 			write(t, p.root, "api.go", "staged")
 			git(t, p.root, "add", "api.go")
 			write(t, p.root, "api.go", "abc")
-			if got := check(t, p); !slices.Equal(got.Changed, []string{"api.go"}) {
+			if got := check(t, p, ""); !slices.Equal(got.Changed, []string{"api.go"}) {
 				t.Fatal(got)
 			}
 			git(t, p.root, "switch", "-qc", "branch")
-			if got := check(t, p); got.Reason != "revision-changed" {
+			if got := check(t, p, ""); got.Reason != "revision-changed" {
 				t.Fatal(got)
 			}
 		}
 		if err := os.Rename(path, path+".new"); err != nil {
 			t.Fatal(err)
 		}
-		if got := check(t, p); len(got.Reused) != 0 || !slices.Contains(got.Changed, "isolated.go.new") || !slices.Contains(got.Changed, "isolated.go") {
+		if got := check(t, p, ""); len(got.Reused) != 0 || !slices.Contains(got.Changed, "isolated.go.new") || !slices.Contains(got.Changed, "isolated.go") {
 			t.Fatal(got)
 		}
 		write(t, p.root, ".laytrace/"+cache, `{"Version":1}`)
-		if got := check(t, p); got.Reason != "missing-or-invalid-cache" {
+		if got := check(t, p, ""); got.Reason != "missing-or-invalid-cache" {
 			t.Fatal(got)
 		}
 		if os.Symlink(path+".new", path) == nil {
-			if got := check(t, p); got.Reason != "incomplete-inventory" || got.Revision != "" {
+			if got := check(t, p, ""); got.Reason != "incomplete-inventory" || got.Revision != "" {
 				t.Fatal(got)
 			}
 		}

@@ -16,6 +16,7 @@ var sensitive = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|` 
 	`(?:Bearer|Authorization\s*:\s*Basic)\s+[a-z0-9._~+/-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|` +
 	`(?:gh[pousr]_|github_pat_|sk-live-|sk_live_|xox[baprs]-)[\w-]{8,}|://[^/?#\s]+@`)
 var secretKey = regexp.MustCompile(`(?i)(?:^|[_. -])` + credential + `$`)
+var bearerDescription = regexp.MustCompile(`(?i)\bbearer\s+authentication(\s|[.!?]?$)`)
 
 // Safe rejects recognizable credentials before publication. Review public text separately.
 func Safe(data []byte) error {
@@ -58,10 +59,15 @@ func inspectJSON(data []byte) (jsontext.Pointer, error) {
 		if secret && one(ptr.Parent().LastToken(), "input", "output", "request", "response") && one(value, "string", "String", "JWT", "token", "AccessToken", "JWT access token") {
 			secret = false
 		}
-		if !key && strings.EqualFold(ptr.LastToken(), "authorization") {
+		header := !key && strings.EqualFold(ptr.LastToken(), "authorization")
+		if header {
 			value = "Authorization: " + value
 		}
-		if secret || sensitive.MatchString(value) && !strings.EqualFold(value, "Bearer authentication") {
+		if secret || sensitive.MatchString(value) {
+			// A description may also contain credentials outside the phrase.
+			if !secret && !key && !header && !sensitive.MatchString(bearerDescription.ReplaceAllString(value, "authentication$1")) {
+				continue
+			}
 			if key {
 				ptr = ptr.Parent()
 			}

@@ -122,7 +122,7 @@ testdata/                          fixture’y do testów
 
 Pakiet `internal/diagram` sprawdza dokumenty v1 i v2 przed zapisem. Raport zawiera jeden dokument autorski. Widok w przeglądarce przekształca kroki v1 i procesy v2 we wspólny graf. Osobne żądanie do workera ELK uwzględnia wymiary kart i etykiet. Eksport odczytuje z HTML wyłącznie dokument JSON i tworzy stronę z lokalnej wersji aplikacji.
 
-Polecenia `knowledge` przechowują zgodę poza repozytorium. Po jej udzieleniu plik `.laytrace/architecture.json` można udostępnić zespołowi. Katalog `.laytrace/local/` zawiera lokalne dane o aktualności i kopie poprzednich wersji. Zapis wymaga aktualnej rewizji z `knowledge check`.
+Polecenia `knowledge` przechowują zgodę poza repozytorium. Po jej udzieleniu plik `.laytrace/architecture.json` można udostępnić zespołowi. Katalog `.laytrace/local/` zawiera lokalne dane o aktualności i kopie poprzednich wersji. Zapis wymaga rewizji z `knowledge check --candidate PLIK`. Po każdej zmianie pliku trzeba powtórzyć sprawdzenie.
 
 ## Praca lokalna
 

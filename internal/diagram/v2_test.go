@@ -115,6 +115,8 @@ func TestCredentialFields(t *testing.T) {
 		`{"sections":[{"text":"api_key=DummyCanary"}]}`,
 		`{"source":"https://me:dummyCanary@host"}`,
 		`{"code":"Authorization: Bearer dummyCanary"}`,
+		`{"authentication":"Bearer authentication required. Bearer dummyCanary"}`,
+		`{"authentication":"Bearer authentication.dummyCanary"}`,
 		`{"code":"Authorization: Basic dummyCanary"}`,
 		`{"code":"{\"password\":\"dummyCanary\"}"}`,
 		`{"description":"-----BEGIN PKCS8 PRIVATE KEY----- dummyCanary"}`,
@@ -124,6 +126,31 @@ func TestCredentialFields(t *testing.T) {
 		}
 	}
 	if err := Safe([]byte(`{"label":"JWT access token","authentication":"Bearer authentication","response":{"token":"string","refreshToken":"JWT","password":"String"}}`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNestedExitBeforeRequiredJoin(t *testing.T) {
+	w := Process{
+		Vertices: []Vertex{
+			{ID: "start", Kind: "start"}, {ID: "outer", Kind: "fork", Sync: "all"},
+			{ID: "pay", Kind: "decision", Label: "Paid?"}, {ID: "reserve", Kind: "action", Label: "Reserve"},
+			{ID: "join", Kind: "join", Sync: "all"}, {ID: "done", Kind: "end"},
+			{ID: "abort", Kind: "fork", Sync: "independent"}, {ID: "refund", Kind: "end"}, {ID: "notify", Kind: "end"},
+		},
+		Transitions: []Transition{
+			{ID: "1", From: "start", To: "outer"}, {ID: "2", From: "outer", To: "pay"},
+			{ID: "3", From: "outer", To: "reserve"}, {ID: "4", From: "reserve", To: "join"},
+			{ID: "5", From: "pay", To: "join", Outcome: "Yes"}, {ID: "6", From: "pay", To: "abort", Outcome: "No"},
+			{ID: "7", From: "abort", To: "refund"}, {ID: "8", From: "abort", To: "notify"},
+			{ID: "9", From: "join", To: "done"},
+		},
+	}
+	if err := w.validate(newReferences(), nil); err == nil || !strings.Contains(err.Error(), "exits before join") {
+		t.Fatalf("nested fork bypassed required join: %v", err)
+	}
+	w.Vertices[1].Sync, w.Vertices[4].Sync = "any", "any"
+	if err := w.validate(newReferences(), nil); err != nil {
 		t.Fatal(err)
 	}
 }

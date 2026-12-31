@@ -9,7 +9,7 @@ import (
 	"laytrace/internal/diagram/knowledge"
 )
 
-const knowledgeUsage = "laytrace knowledge status | consent --decision yes|no | check [--candidate FILE] | publish --candidate FILE --revision DIGEST [--root DIR]"
+const knowledgeUsage = "laytrace knowledge status | consent --decision yes|no | check [--candidate FILE] | publish --candidate FILE --revision DIGEST [--root DIR]\nPublish requires the revision from check --candidate FILE for the same content."
 
 func (c *CLI) knowledge(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
@@ -24,7 +24,7 @@ func (c *CLI) knowledge(args []string) error {
 	case "check", "publish":
 		flags.StringVar(&candidate, "candidate", "", "validated definition")
 		if args[0] == "publish" {
-			flags.StringVar(&revision, "revision", "", "knowledge check revision")
+			flags.StringVar(&revision, "revision", "", "revision from knowledge check --candidate FILE")
 		}
 	case "consent":
 		flags.StringVar(&decision, "decision", "", "yes or no")

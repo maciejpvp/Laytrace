@@ -33,6 +33,37 @@ func TestIdentity(t *testing.T) {
 	if snap.sameIdentity(before, after) {
 		t.Fatal("mistook a preexisting duplicate for a rename")
 	}
+	snap.current.Files["moved.go"] = "abc:"
+	moved := record{"evidence": []any{record{"file": "moved.go", "symbol": "chargeCard"}}}
+	original := record{"evidence": []any{record{"file": "old.go", "symbol": "chargeCard"}}}
+	if !snap.sameIdentity(original, moved) || !snap.sameIdentity(moved, moved) {
+		t.Fatal("lost a matching symbol after a move")
+	}
+	if snap.sameIdentity(original, before) {
+		t.Fatal("accepted a missing symbol based on filename alone")
+	}
+}
+
+func TestReplacementInSameFilePreservesManualWork(t *testing.T) {
+	p := project(t, false)
+	dir := filepath.Join(p.root, ".laytrace")
+	candidate := filepath.Join(dir, "local", "candidate.json")
+	base := strings.Replace(sample, `{"file":"consumer.go","basis":"observed"}`,
+		`{"file":"api.go","basis":"observed"},{"file":"consumer.go","symbol":"chargeCard","basis":"observed"}`, 1)
+	write(t, p.root, "consumer.go", "func chargeCard() {}")
+	write(t, dir, "local/candidate.json", base)
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(base, `"name":"Consumer"`, `"name":"Consumer","description":"Charges credit cards"`, 1)
+	write(t, dir, shared, edited)
+	write(t, p.root, "consumer.go", "func sendEmail() {}")
+	replacement := strings.NewReplacer("Consumer", "Email sender", "chargeCard", "sendEmail").Replace(base)
+	write(t, dir, "local/candidate.json", replacement)
+	r, err := p.Publish(candidate, check(t, p, candidate).Revision)
+	if err == nil || !slices.Equal(r.Conflicts, []string{"node:b.evidence"}) || string(get(t, filepath.Join(dir, shared))) != edited {
+		t.Fatalf("reused annotations across unrelated symbols: %v %v", r, err)
+	}
 }
 
 func TestConflictingRoute(t *testing.T) {
@@ -40,16 +71,16 @@ func TestConflictingRoute(t *testing.T) {
 	dir := filepath.Join(p.root, ".laytrace")
 	candidate := filepath.Join(dir, "local", "candidate.json")
 	write(t, dir, "local/candidate.json", sample)
-	if _, err := p.Publish(candidate, check(t, p).Revision); err != nil {
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
 		t.Fatal(err)
 	}
 	edited := strings.Replace(sample, `"to":"b"`, `"to":"c"`, 1)
 	write(t, dir, shared, edited)
-	r, err := p.Publish(candidate, check(t, p).Revision)
+	r, err := p.Publish(candidate, check(t, p, candidate).Revision)
 	if err == nil || !slices.Equal(r.Conflicts, []string{"connection:publish.to"}) {
 		t.Fatalf("marked an unsupported endpoint verified: %v %v", r, err)
 	}
-	if string(get(t, filepath.Join(dir, shared))) != edited || check(t, p).Reason != "definition-changed" {
+	if string(get(t, filepath.Join(dir, shared))) != edited || check(t, p, "").Reason != "definition-changed" {
 		t.Fatal("shared edit or unverified state lost")
 	}
 }
@@ -59,7 +90,7 @@ func TestNewIgnoredEvidence(t *testing.T) {
 	write(t, p.root, ".gitignore", "event.proto\n")
 	candidate := filepath.Join(p.root, ".laytrace", "local", "candidate.json")
 	write(t, p.root, ".laytrace/local/candidate.json", sample)
-	initial := check(t, p)
+	initial := check(t, p, "")
 	if slices.Contains(initial.Changed, "event.proto") {
 		t.Fatal("included undeclared ignored path")
 	}
@@ -81,11 +112,11 @@ func TestNewIgnoredEvidence(t *testing.T) {
 	if _, err := p.Publish(candidate, review.Revision); err != nil {
 		t.Fatal(err)
 	}
-	if r := check(t, p); len(r.Reused) != 6 {
+	if r := check(t, p, ""); len(r.Reused) != 6 {
 		t.Fatal(r)
 	}
 	write(t, p.root, "event.proto", "updated")
-	if r := check(t, p); !slices.Equal(r.Reused, []string{"node:c"}) {
+	if r := check(t, p, ""); !slices.Equal(r.Reused, []string{"node:c"}) {
 		t.Fatal(r)
 	}
 }
@@ -115,14 +146,14 @@ func TestPublication(t *testing.T) {
 	publish := func(doc string, wantConflict bool) {
 		t.Helper()
 		write(t, dir, "local/candidate.json", doc)
-		review := check(t, p)
+		review := check(t, p, candidate)
 		r, err := p.Publish(candidate, review.Revision)
 		if (err != nil) != wantConflict || wantConflict && len(r.Conflicts) == 0 {
 			t.Fatal(review, r, err)
 		}
 	}
 	publish(sample, false)
-	if got := check(t, p); len(got.Reused) != 6 {
+	if got := check(t, p, ""); len(got.Reused) != 6 {
 		t.Fatal(got)
 	}
 	override := strings.Replace(sample, "Consumer", "Curated name", 1)
@@ -136,12 +167,12 @@ func TestPublication(t *testing.T) {
 	if string(get(t, path)) != override {
 		t.Fatal("conflict overwrote manual work")
 	}
-	before := check(t, p)
+	before := check(t, p, candidate)
 	write(t, p.root, "consumer.go", "xyz")
 	if _, err := p.Publish(candidate, before.Revision); err == nil {
 		t.Fatal("accepted stale source")
 	}
-	before = check(t, p)
+	before = check(t, p, candidate)
 	write(t, dir, shared, override+"\n")
 	if _, err := p.Publish(candidate, before.Revision); err == nil {
 		t.Fatal("accepted stale definition")
@@ -176,27 +207,31 @@ func TestPublication(t *testing.T) {
 	clone := project(t, false)
 	write(t, clone.root, "worker.go", "abc")
 	write(t, clone.root, ".laytrace/"+shared, string(saved))
-	r := check(t, clone)
+	r := check(t, clone, candidate)
 	if r.Reason != "missing-or-invalid-cache" {
 		t.Fatal(r)
 	}
 	if _, err := clone.Publish(candidate, r.Revision); err != nil {
 		t.Fatal(err)
 	}
-	if got := check(t, clone); len(got.Reused) != 6 {
+	if got := check(t, clone, ""); len(got.Reused) != 6 {
 		t.Fatal(got)
 	}
 }
 
 func TestConcurrentPublish(t *testing.T) {
 	p := project(t, false)
-	revision := check(t, p).Revision
+	revisions := map[string]string{}
 	dir := t.TempDir()
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for _, name := range []string{"left", "right"} {
 		write(t, dir, name, strings.Replace(sample, "Consumer", name, 1))
-		wg.Go(func() { _, err := p.Publish(filepath.Join(dir, name), revision); results <- err })
+		path := filepath.Join(dir, name)
+		revisions[path] = check(t, p, path).Revision
+	}
+	for path, revision := range revisions {
+		wg.Go(func() { _, err := p.Publish(path, revision); results <- err })
 	}
 	wg.Wait()
 	if (<-results == nil) == (<-results == nil) {
@@ -210,7 +245,7 @@ func TestUnsafeCandidateAndCacheFailure(t *testing.T) {
 	input := t.TempDir()
 	source := filepath.Join(input, "candidate")
 	write(t, input, "candidate", strings.Replace(sample, "API", "password=CANARY_NOT_FOR_OUTPUT", 1))
-	if _, err := p.Publish(source, check(t, p).Revision); err == nil || strings.Contains(err.Error(), "CANARY") {
+	if _, err := p.Publish(source, check(t, p, "").Revision); err == nil || strings.Contains(err.Error(), "CANARY") {
 		t.Fatal("unsafe publication or diagnostic")
 	}
 	if _, err := os.Stat(filepath.Join(dir, shared)); !os.IsNotExist(err) {
@@ -221,11 +256,11 @@ func TestUnsafeCandidateAndCacheFailure(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, cache), 0700); err != nil {
 		t.Fatal(err)
 	}
-	result, err := p.Publish(source, check(t, p).Revision)
+	result, err := p.Publish(source, check(t, p, source).Revision)
 	if err != nil || result.Warning == "" {
 		t.Fatal(result, err)
 	}
-	if got := check(t, p); got.Reason != "missing-or-invalid-cache" {
+	if got := check(t, p, ""); got.Reason != "missing-or-invalid-cache" {
 		t.Fatal(got)
 	}
 	if bytes.Contains(get(t, filepath.Join(dir, shared)), []byte("CANARY")) {
@@ -239,7 +274,7 @@ func TestBackupAndDeletedEvidence(t *testing.T) {
 	path := filepath.Join(dir, shared)
 	candidate := filepath.Join(dir, "local", "candidate.json")
 	write(t, dir, "local/candidate.json", sample)
-	if _, err := p.Publish(candidate, check(t, p).Revision); err != nil {
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
 		t.Fatal(err)
 	}
 	before := get(t, path)
@@ -248,7 +283,7 @@ func TestBackupAndDeletedEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, dir, "local/candidate.json", strings.Replace(sample, "Consumer", "Worker", 1))
-	if _, err := p.Publish(candidate, check(t, p).Revision); err == nil || !bytes.Equal(before, get(t, path)) {
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err == nil || !bytes.Equal(before, get(t, path)) {
 		t.Fatal("replaced without recovery copy")
 	}
 	if err := os.Remove(blocked); err != nil {
@@ -257,7 +292,7 @@ func TestBackupAndDeletedEvidence(t *testing.T) {
 	if err := os.Remove(filepath.Join(p.root, "event.proto")); err != nil {
 		t.Fatal(err)
 	}
-	r := check(t, p)
+	r := check(t, p, candidate)
 	if !slices.Contains(r.Affected, "connection:publish") {
 		t.Fatal(r)
 	}
@@ -266,7 +301,7 @@ func TestBackupAndDeletedEvidence(t *testing.T) {
 	}
 	replacement := `{"schemaVersion":2,"title":"Test","defaultView":"view:app","nodes":[{"id":"c","name":"Isolated","evidence":[{"file":"isolated.go","basis":"observed"}]}],"connections":[],"views":[{"id":"app","kind":"application","name":"Application","nodes":["c"],"connections":[]}],"workflows":[]}`
 	write(t, dir, "local/candidate.json", replacement)
-	if _, err := p.Publish(candidate, r.Revision); err != nil {
+	if _, err := p.Publish(candidate, check(t, p, candidate).Revision); err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(get(t, path), []byte("publish")) {

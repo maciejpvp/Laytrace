@@ -70,19 +70,31 @@ func (s *snapshot) sameIdentity(a, b record) bool {
 	if len(old) == 0 {
 		return true
 	}
-	paths, removed := map[string]bool{}, map[string]bool{}
+	type source struct{ file, symbol string }
+	paths, removed := map[source]bool{}, map[source]bool{}
+	hasSymbol := false
 	for _, e := range old {
 		prev := e.(record)["file"].(string)
-		paths[prev] = true
+		symbol, _ := e.(record)["symbol"].(string)
+		hasSymbol = hasSymbol || symbol != ""
+		paths[source{prev, symbol}] = true
 		if missing(s.current.Files[prev]) && !missing(s.old.Files[prev]) {
 			hash, _, _ := strings.Cut(s.old.Files[prev], ":")
-			removed[hash] = true
+			removed[source{hash, symbol}] = true
 		}
 	}
 	for _, f := range next {
 		now := f.(record)["file"].(string)
+		// Once a symbol is known, a shared file alone cannot establish continuity.
+		var symbol string
+		if hasSymbol {
+			symbol, _ = f.(record)["symbol"].(string)
+			if symbol == "" {
+				continue
+			}
+		}
 		hash, _, _ := strings.Cut(s.current.Files[now], ":")
-		if paths[now] || missing(s.old.Files[now]) && removed[hash] {
+		if paths[source{now, symbol}] || missing(s.old.Files[now]) && removed[source{hash, symbol}] {
 			return true
 		}
 	}
@@ -205,18 +217,14 @@ func (p *Project) Publish(path, revision string) (Publication, error) {
 		return result, errors.New("cannot acquire local publication lock")
 	}
 	defer local.Remove("publish.lock")
-	candidate, draft, err := readCandidate(path)
+	s, err := p.scan(dir, path)
 	if err != nil {
 		return result, err
 	}
-	s, err := p.scan(dir, draft)
-	if err != nil {
-		return result, err
-	}
-	if revision == "" || s.Revision != revision {
+	if s.candidate == nil || revision == "" || s.Revision != revision {
 		return result, errors.New("stale or incomplete review; run knowledge check --candidate FILE again")
 	}
-	merged, conflicts := s.merge(candidate)
+	merged, conflicts := s.merge(s.candidate)
 	if len(conflicts) > 0 {
 		return Publication{Conflicts: conflicts}, errors.New("manual review required; shared file preserved")
 	}
@@ -236,7 +244,7 @@ func (p *Project) Publish(path, revision string) (Publication, error) {
 		}
 	}
 	// Recheck evidence before consent and user edits, since inventory can take time.
-	if current, err := p.scan(dir, draft); err != nil || current.Revision != revision {
+	if current, err := p.scan(dir, path); err != nil || current.Revision != revision {
 		return result, errors.New("review changed during publication")
 	}
 	latest, err := Status(p.root)

@@ -83,15 +83,23 @@ func TestKnowledgeCLI(t *testing.T) {
 	}
 	invoke(1, "check")
 	invoke(0, "consent", "--decision", "yes")
-	revision := invoke(0, "check")["revision"].(string)
+	inventory := invoke(0, "check")["revision"].(string)
 	candidate := filepath.Join(root, ".laytrace", "local", "candidate.json")
 	definition := `{"schemaVersion":2,"title":"Project","nodes":[{"id":"api","name":"API"}],"connections":[],"views":[{"id":"app","name":"App","kind":"application","nodes":["api"],"connections":[]}],"workflows":[],"defaultView":"view:app"}`
 	if err := os.WriteFile(candidate, []byte(definition), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := invoke(0, "check", "--candidate", candidate); got["revision"] != revision {
-		t.Fatal(got)
+	invoke(1, "publish", "--candidate", candidate, "--revision", inventory)
+	revision := invoke(0, "check", "--candidate", candidate)["revision"].(string)
+	changed := bytes.Replace([]byte(definition), []byte("Project"), []byte("Updated"), 1)
+	if err := os.WriteFile(candidate, changed, 0600); err != nil {
+		t.Fatal(err)
 	}
+	invoke(1, "publish", "--candidate", candidate, "--revision", revision)
+	if _, err := os.Stat(filepath.Join(root, ".laytrace", "architecture.json")); !os.IsNotExist(err) {
+		t.Fatal("published an unreviewed candidate")
+	}
+	revision = invoke(0, "check", "--candidate", candidate)["revision"].(string)
 	invoke(0, "publish", "--candidate", candidate, "--revision", revision)
 	invoke(1, "publish", "--candidate", candidate, "--revision", revision)
 	if got := invoke(0, "check"); len(got["reused"].([]any)) != 2 {

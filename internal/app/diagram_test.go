@@ -67,6 +67,23 @@ func TestDiagramRoundTrip(t *testing.T) {
 	}
 }
 
+func TestLegacyBearerDescription(t *testing.T) {
+	const definition = `{"schemaVersion":1,"title":"Login","nodes":[{"id":"a","name":"API"}],
+		"connections":[{"from":"a","to":"a","label":"Validate","details":{"authentication":"Bearer authentication required"}}]}`
+	dir := t.TempDir()
+	input, report := filepath.Join(dir, "login.json"), filepath.Join(dir, "login.html")
+	if err := os.WriteFile(input, []byte(definition), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := new(App).Diagram(input, report); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := readDiagram(report, report+".png", true)
+	if err != nil || doc.Connections[0].Details.Authentication != "Bearer authentication required" {
+		t.Fatal("lost authentication description during snapshot validation", err)
+	}
+}
+
 func TestRejectAmbiguousReport(t *testing.T) {
 	const script = `<script id="laytrace-diagram" type="application/json">{}</script>`
 	for _, bad := range []string{script + script, strings.TrimSuffix(script, "</script>"), strings.Replace(script, "application/json", "text/javascript", 1)} {

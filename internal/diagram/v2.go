@@ -465,8 +465,9 @@ func (w Process) validate(refs references, history map[string]bool) error {
 	// A branch carries its own frame until the matching join. A merge cannot
 	// synchronize siblings, and an exclusive decision cannot supply two join inputs.
 	type branch struct {
-		fork   string
-		parent *branch
+		fork         string
+		parent       *branch
+		requiresJoin bool
 	}
 	active := map[string]*branch{}
 	arrivals := map[string][]*branch{}
@@ -494,7 +495,7 @@ func (w Process) validate(refs references, history map[string]bool) error {
 			frame = frame.parent
 			active[id] = frame
 		}
-		if (v.Kind == "end" || v.Ongoing) && frame != nil && controls[frame.fork].Sync == "all" {
+		if (v.Kind == "end" || v.Ongoing) && frame != nil && frame.requiresJoin {
 			return fmt.Errorf("vertices: branch exits before join")
 		}
 		if v.Kind == "fork" && len(acyclic[id]) != len(next[id]) {
@@ -503,7 +504,7 @@ func (w Process) validate(refs references, history map[string]bool) error {
 		for _, target := range acyclic[id] {
 			child := frame
 			if v.Kind == "fork" {
-				child = &branch{id, frame}
+				child = &branch{fork: id, parent: frame, requiresJoin: v.Sync == "all" || frame != nil && frame.requiresJoin}
 			}
 			if other, found := active[target]; found && other != child && controls[target].Kind != "join" {
 				return fmt.Errorf("vertices: parallel branches require a join")
