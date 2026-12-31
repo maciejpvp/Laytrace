@@ -25,7 +25,7 @@ import (
 )
 
 type SnapshotOptions struct {
-	Workflow, Theme, Size string
+	View, Workflow, Theme, Size string
 }
 
 const maxDimension = 4096
@@ -50,6 +50,10 @@ func (a *App) Snapshot(ctx context.Context, input, output string, options Snapsh
 	if err != nil {
 		return "", err
 	}
+	if options.View != "" && options.Workflow != "" {
+		return "", errors.New("choose --workflow or --view")
+	}
+	fragment := ""
 	view := "overview"
 	if options.Workflow != "" {
 		var ids []string
@@ -63,6 +67,18 @@ func (a *App) Snapshot(ctx context.Context, input, output string, options Snapsh
 			return "", fmt.Errorf("unknown workflow; available IDs: %s", strings.Join(ids, ", "))
 		}
 		view = options.Workflow
+		fragment = "workflow=" + view
+	} else if options.View != "" || doc.V2 != nil {
+		view = options.View
+		if view == "" {
+			view = doc.V2.DefaultView
+		}
+		if !slices.Contains(doc.Selectors(), view) {
+			return "", errors.New("unknown --view selector for this diagram")
+		}
+		if doc.V2 != nil || view != "view:overview" {
+			fragment = "view=" + view
+		}
 	}
 	page, cleanup, err := fileio.CreateScratch("laytrace-snapshot-*.html")
 	if err != nil {
@@ -83,7 +99,10 @@ func (a *App) Snapshot(ctx context.Context, input, output string, options Snapsh
 		Scheme:   "file",
 		Path:     "/" + strings.TrimPrefix(filepath.ToSlash(path), "/"),
 		RawQuery: "export=" + options.Theme,
-		Fragment: "workflow=" + options.Workflow,
+		Fragment: fragment,
+	}
+	if width > 0 {
+		target.RawQuery += fmt.Sprintf("&aspect=%.6f", float64(width)/float64(height))
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -95,7 +114,7 @@ func (a *App) Snapshot(ctx context.Context, input, output string, options Snapsh
 		return "", ctx.Err()
 	}
 	if err != nil {
-		return "", fmt.Errorf("snapshot: %w", err)
+		return "", fmt.Errorf("snapshot %s: %w", view, err)
 	}
 	return view, fileio.WriteAtomic(output, func(w io.Writer) error { _, err := w.Write(image); return err })
 }

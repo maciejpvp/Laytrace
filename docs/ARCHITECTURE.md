@@ -118,6 +118,12 @@ scripts/check_html.py              test offline desktop/mobile
 testdata/                          fixture’y do testów
 ```
 
+## Diagramy aplikacji
+
+Pakiet `internal/diagram` sprawdza dokumenty v1 i v2 przed zapisem. Raport zawiera jeden dokument autorski. Widok w przeglądarce przekształca kroki v1 i procesy v2 we wspólny graf. Osobne żądanie do workera ELK uwzględnia wymiary kart i etykiet. Eksport odczytuje z HTML wyłącznie dokument JSON i tworzy stronę z lokalnej wersji aplikacji.
+
+Polecenia `knowledge` przechowują zgodę poza repozytorium. Po jej udzieleniu plik `.laytrace/architecture.json` można udostępnić zespołowi. Katalog `.laytrace/local/` zawiera lokalne dane o aktualności i kopie poprzednich wersji. Zapis wymaga rewizji z `knowledge check --candidate PLIK`. Po każdej zmianie pliku trzeba powtórzyć sprawdzenie.
+
 ## Praca lokalna
 
 Po zmianach we frontendzie przebuduj osadzany pakiet przed uruchomieniem testów Go lub generowaniem raportów.
@@ -139,7 +145,9 @@ python3 scripts/check_html.py .cache/flow.html "$CHROMIUM"
 go run ./cmd/laytrace diagram docs/examples/architecture.example.json -o .cache/architecture.html
 go run ./cmd/laytrace diagram docs/examples/payment-api.json -o .cache/payment.html
 go run ./cmd/laytrace diagram docs/examples/changes.json -o .cache/changes.html
-node scripts/check_diagram.mjs .cache/architecture.html "$CHROMIUM" .cache/payment.html .cache/changes.html
+go run ./cmd/laytrace diagram docs/examples/architecture-v2.json -o .cache/catalog.html
+go run ./cmd/laytrace diagram testdata/diagram/cache.json -o .cache/cache.html
+node scripts/check_diagram.mjs .cache/architecture.html "$CHROMIUM" .cache/payment.html .cache/changes.html .cache/catalog.html .cache/cache.html
 LAYTRACE_BROWSER="$CHROMIUM" go test -count=1 -run TestSnapshot ./internal/app
 ```
 

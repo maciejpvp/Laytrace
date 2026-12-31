@@ -7,15 +7,41 @@ import { Icon } from '../../ui/icon'
 import { DropdownMenu } from 'radix-ui'
 import { DiagramSearch } from '../diagram/resource-search'
 import { ChangeBadge } from './change-badge'
-import { search, type Diagram, type Selection, type Workflow } from './model'
+import { hashFor, type Location } from './projection'
+import { search, type Diagram, type SearchSelection, type Flow, type Workflow, type Scope } from './model'
 
-export function ViewPicker({ flows, flow, parent }: { flows: Workflow[]; flow?: Workflow; parent?: () => void }) {
+export function ViewPicker({ flows, current, parent, views, expand }: {
+  flows: Workflow[]; current: Location; parent?: () => void; views?: Scope[]; expand: () => void
+}) {
+  const { flow, focus, scope, selector } = current
   return <div role="group" aria-label="Diagram views" className={segmentedControlClass}>
     {parent && <Button variant="ghost" size="icon-xs" aria-label="Parent diagram" title="Parent diagram"
       onClick={parent}><Icon icon={ArrowLeft} /></Button>}
-    <SegmentButton group="diagram-mode" pressed={!flow && !parent} size="sm" onClick={() => { location.hash = '' }}>
+    {views ? !!views.length && <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <SegmentButton group="diagram-mode" pressed={!!scope} size="sm" aria-label="Views" className="max-w-[min(31vw,18rem)] gap-1">
+          <span className="truncate">{focus?.name ?? scope?.name ?? 'Views'}</span><Icon icon={ChevronDown} />
+        </SegmentButton>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content aria-label="Views" className={menuPanelClass} sideOffset={4} collisionPadding={12} loop
+          style={{ maxHeight: 'min(22rem, var(--radix-dropdown-menu-content-available-height))' }}>
+          {!!scope?.groups?.length && <DropdownMenu.Item className={menuItemClass} onSelect={expand}>Expand all</DropdownMenu.Item>}
+          <DropdownMenu.RadioGroup value={selector} onValueChange={value => { location.hash = hashFor(value) }}>
+            {views.map(v => <DropdownMenu.RadioItem key={v.id} value={'view:' + v.id} className={menuItemClass}>
+              {[v.name, v.environment].filter(Boolean).join(' · ')}
+              <DropdownMenu.ItemIndicator><Icon icon={Check} /></DropdownMenu.ItemIndicator>
+            </DropdownMenu.RadioItem>)}
+            {scope?.groups?.map(g => <DropdownMenu.RadioItem key={'group:' + g.id} value={'group:' + scope.id + '/' + g.id} className={menuItemClass}>
+              Group · {g.name}
+              <DropdownMenu.ItemIndicator><Icon icon={Check} /></DropdownMenu.ItemIndicator>
+            </DropdownMenu.RadioItem>)}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root> : <SegmentButton group="diagram-mode" pressed={!flow && !parent} size="sm" onClick={() => { location.hash = '' }}>
       Overview
-    </SegmentButton>
+    </SegmentButton>}
     {!!flows.length && <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
         <SegmentButton group="diagram-mode" pressed={!!flow} size="sm" title={flow?.name ?? 'Workflows'}
@@ -43,13 +69,13 @@ export function ViewPicker({ flows, flow, parent }: { flows: Workflow[]; flow?: 
 
 const pageSize = 50
 
-export function ArchitectureSearch({ doc, select }: { doc: Diagram; select: (path: string, selection: Selection) => void }) {
+export function ArchitectureSearch({ doc, flows, select }: { doc: Diagram; flows: Flow[]; select: (path: string, selection: SearchSelection) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(0)
-  const matches = useMemo(() => query.trim() ? search(doc, query) : [], [doc, query])
+  const matches = useMemo(() => query.trim() ? search(doc, query, flows) : [], [doc, query, flows])
   const offset = page * pageSize
 
   useEffect(() => {

@@ -1,0 +1,21 @@
+[compose]
+gateway = "local-proxy"
+routes = { "/checkouts" = "checkout" }
+storage = "postgres-local"
+[kubernetes]
+gateway = "kong"
+routes = { "/checkouts" = "checkout" }
+storage = "postgres-cluster"
+delivery = ["Git", "Argo CD"]
+backup = "archive"
+[shared]
+workers = ["stock", "payment"]
+provider = "simulator"
+identity = "keycloak"
+broker = "nats"
+orchestrator = "temporal"
+
+[kubernetes.delivery_targets]
+checkout = "Argo CD"
+[kubernetes.backups]
+postgres-cluster = "archive"

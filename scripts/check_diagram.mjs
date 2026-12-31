@@ -1,4 +1,4 @@
-// Pass the architecture HTML, Chromium executable and optionally the Payment API and change report HTML.
+// Pass the architecture HTML, Chromium executable and optionally the Payment API, change, catalog and cache report HTML.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -8,6 +8,7 @@ const url = pathToFileURL(process.argv[2]).href
 const browser = await chromium.launch({ executablePath: process.argv[3], chromiumSandbox: true })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, offline: true })
+  page.setDefaultTimeout(7000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('request', request => {
@@ -49,30 +50,32 @@ try {
   await page.getByRole('menuitemradio', { name: 'Image processing' }).press('Enter')
   await page.waitForURL(url + '#workflow=image-processing')
   await page.reload()
-  await ready('sequence')
-  assert.equal(await page.locator('.arch-message').count(), 10)
-  assert.deepEqual(await page.locator('.arch-message b').allTextContents(), Array.from({ length: 10 }, (_, i) => String(i + 1)))
-  assert.equal(await page.locator('[data-branch=yes] .arch-message').count(), 1)
-  assert.match(await page.locator('[data-branch=yes]').innerText(), /Delete image/)
-  assert.match(await page.locator('[data-branch=no]').innerText(), /Index metadata and vector/)
+  await ready('workflow')
+  assert.equal(await page.locator('.arch-label').count(), 10)
+  assert.equal(await page.locator('[data-kind=end]').count(), 2)
+  assert.equal(await page.locator('[data-kind=decision]').count(), 1)
+  assert.deepEqual((await page.locator('.arch-label').allTextContents()).map(s => s.split(' · ').at(-1)),
+    ['Upload image','s3:ObjectCreated','Moderate image','Moderation result','Delete image','Detect labels',
+      'Metadata','Get Titan embedding','1024-dimensional vector','Index metadata and vector'])
+  for (const arm of ['yes','no']) assert.ok((await page.locator('.arch-control').allTextContents()).includes(arm))
   await page.getByRole('button', { name: 'Overview', exact: true }).click()
   await ready('overview')
   assert.equal(await page.locator('[data-component]').count(), 8)
   await page.goBack()
-  await ready('sequence')
+  await ready('workflow')
   await picker.click()
   assert.equal(await page.getByRole('menuitemradio', { checked: true }).innerText(), 'Image processing')
   await page.keyboard.press('Escape')
   await page.goto(url + '?export=dark#workflow=search')
-  await ready('sequence')
+  await ready('workflow')
   assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).colorScheme), 'dark')
   assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
-  assert.equal(await page.locator('.arch-message').count(), 8)
+  assert.equal(await page.locator('.arch-label').count(), 8)
   const longName = 'W'.repeat(48)
   await page.setContent((await readFile(process.argv[2], 'utf8')).replaceAll('User / Browser', longName))
-  await ready('sequence')
+  await ready('workflow')
   const name = page.getByText(longName, { exact: true })
-  assert.ok(await name.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'PNG clipped the participant name')
+  assert.ok(await name.evaluateAll(els => els.length && els.every(el => el.scrollHeight <= el.clientHeight + 1)), 'PNG clipped the participant name')
   if (process.argv[4]) {
     const payment = pathToFileURL(process.argv[4]).href
     await page.goto(payment)
@@ -118,8 +121,8 @@ try {
     await page.keyboard.press('Escape')
     await picker.click()
     await page.getByRole('menuitemradio', { name: 'Authorize a payment' }).click()
-    await ready('sequence')
-    const steps = page.locator('.arch-message')
+    await ready('workflow')
+    const steps = page.locator('.arch-label')
     assert.equal(await steps.count(), 9)
     await steps.nth(1).press('Enter')
     assert.match(await panel.innerText(), /Valid session/)
@@ -127,7 +130,7 @@ try {
     await steps.nth(3).click()
     assert.match(await panel.innerText(), /Only after a timeout/)
     assert.equal(await steps.nth(3).getAttribute('aria-pressed'), 'true')
-    await page.locator('[data-branch=no] .arch-message').click()
+    await steps.filter({ hasText: '402 Declined' }).click()
     assert.match(await panel.innerText(), /Approved[?] no/)
     await page.keyboard.press('Escape')
     await page.keyboard.press('/')
@@ -158,18 +161,22 @@ try {
     await page.locator('[data-component=repo]').waitFor()
     // A tall workflow can start above the usual 64x fit zoom on mobile.
     await page.goto(payment + '#workflow=checkout')
-    await ready('sequence')
-    await page.addStyleTag({ content: '[data-layout="sequence"] { min-height: 90000px }' })
+    await ready('workflow')
+    await page.addStyleTag({ content: '[data-layout="workflow"] { min-height: 90000px }' })
     await page.waitForFunction(() => parseInt(document.querySelector('#zoom-label').textContent) > 6400)
     const zoom = parseInt(await page.locator('#zoom-label').textContent())
     await page.locator('#zoom-in').click()
     assert.ok(parseInt(await page.locator('#zoom-label').textContent()) > zoom)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(payment + '?export=light#workflow=checkout')
-    await ready('sequence')
+    await ready('workflow')
     assert.doesNotMatch(await steps.nth(2).innerText(), /timeout/)
     assert.match(await steps.nth(3).innerText(), /Only after a timeout/)
     assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
+    await page.goto(payment + '?export=dark')
+    await ready('overview')
+    const labels = await page.locator('.arch-label').allTextContents()
+    assert.ok(labels.includes('Create payment') && labels.includes('Refund payment'))
     console.log('Payment API operations, contracts, drill-down, search and repeated calls passed')
   }
   if (process.argv[5]) {
@@ -183,14 +190,107 @@ try {
     assert.match(await page.getByRole('dialog').innerText(), /signLegacyRequest\(\)\s*− deleted/)
     await page.keyboard.press('Escape')
     await page.locator('#change-summary > button:focus').waitFor()
-    await page.getByText('= − 2 operations').click()
+    await page.locator('.arch-label').filter({ hasText: 'Poll legacy status' }).click()
     assert.match(await page.getByRole('dialog').innerText(), /Poll legacy status\s*− deleted/)
     await page.keyboard.press('Escape')
     await picker.click()
     await page.getByRole('menuitemradio', { name: /Checkout after migration/ }).click()
-    await ready('sequence')
-    assert.match(await page.locator('.arch-message').nth(1).innerText(), /\+ created/)
+    await ready('workflow')
+    assert.match(await page.locator('.arch-label').nth(1).innerText(), /\+ created/)
     console.log('Component changes, merged operations and workflow statuses passed')
+  }
+  if (process.argv[6]) {
+    const catalog = pathToFileURL(process.argv[6]).href
+    await page.goto(catalog)
+    await ready('overview')
+    const members = () => page.locator('[data-component]').evaluateAll(cards => cards.map(c => c.dataset.component).sort())
+    const app = ['client','auth','gateway','api','engine','payment','stock','provider','db','broker'].sort()
+    assert.deepEqual(await members(), app)
+    await page.getByRole('button', { name: 'Evidence', exact: true }).click()
+    assert.match(await page.getByRole('dialog').innerText(), /routes\.toml/)
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await page.locator('[data-group-toggle=workers]').press('Enter')
+    await page.locator('article[data-ready] [data-group-toggle=workers][aria-expanded=false]').waitFor()
+    assert.ok(!(await members()).includes('payment'))
+    await page.keyboard.press('/')
+    await page.getByRole('searchbox').fill('Payment worker')
+    await page.keyboard.press('Enter')
+    await page.locator('[data-component=payment][aria-pressed=true]').waitFor()
+    await page.keyboard.press('Escape')
+    assert.deepEqual(await members(), app)
+    await page.goto(catalog + '#view=view:compose')
+    await page.locator('[data-component=local]').waitFor()
+    await ready('overview')
+    await page.locator('[data-component=payment]').click()
+    const details = page.getByRole('dialog')
+    await details.getByText('Dependencies', { exact: true }).click()
+    assert.match(await details.innerText(), /Local records/)
+    assert.doesNotMatch(await details.innerText(), /Payment records/)
+    await page.keyboard.press('Escape')
+    for (const [view, expected] of [
+      ['view:compose', app.map(id => ({gateway:'proxy',db:'local'})[id] ?? id).sort()],
+      ['view:kube', [...app,'git','argo','archive'].sort()], ['group:app/billing', ['db','engine','payment','provider']],
+      ['view:payments', ['db','engine','payment','provider']],
+    ]) {
+      await page.goto(catalog + '?export=light#view=' + encodeURIComponent(view))
+      await page.waitForFunction(ids => !!window.laytraceExport?.length &&
+        JSON.stringify([...document.querySelectorAll('[data-component]')].map(c => c.dataset.component).sort()) === JSON.stringify(ids), expected)
+      assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
+      if (view.startsWith('group:')) assert.match(await page.locator('.arch-heading').innerText(), /Group · Application Overview/i)
+      assert.ok(await page.locator('.arch-caption').evaluateAll(labels => labels.every(el =>
+        el.offsetLeft >= 0 && el.offsetTop >= 0 && el.offsetLeft + el.offsetWidth <= el.parentElement.offsetWidth + 1 &&
+        el.offsetTop + el.offsetHeight <= el.parentElement.offsetHeight + 1)))
+    }
+    await page.goto(catalog + '?export=dark#workflow=auth')
+    await ready('workflow')
+    assert.equal(await page.locator('[data-kind=end]').count(), 2)
+    assert.match(await page.locator('[data-layout]').innerText(), /401\s*Rejected/)
+    assert.deepEqual(await page.locator('.arch-label').allTextContents(),
+      ['Request token', 'Reply · Access token', 'Submit checkout', 'POST /checkouts', 'Start purchase'])
+    await page.setViewportSize({width:800,height:450})
+    await page.waitForFunction(() => document.documentElement.dataset.viewport === '800x450')
+    for (const theme of ['light', 'dark']) for (const [view, cards, labels] of [
+      ['view:app', 10, 10], ['view:kube', 13, 13], ['workflow:auth', 7, 8], ['workflow:purchase', 9, 11],
+    ]) {
+      await page.goto(catalog + '?export=' + theme + '&aspect=1.777778#view=' + view)
+      await ready(view.startsWith('workflow:') ? 'workflow' : 'overview')
+      await page.waitForFunction(() => document.documentElement.dataset.viewport === '800x450')
+      for (const [selector, count] of [['.node-name', cards], ['.arch-caption', labels]]) {
+        const sizes = await page.locator(selector).evaluateAll(elements => {
+          const scale = new DOMMatrix(getComputedStyle(document.querySelector('article')).transform).a
+          return elements.map(el => parseFloat(getComputedStyle(el).fontSize) * scale)
+        })
+        assert.equal(sizes.length, count)
+        const min = Math.min(...sizes)
+        assert.ok(min >= 11, view + ' ' + theme + ' ' + selector + ' too small at ' + min + 'px')
+        console.log(view, theme, selector, min.toFixed(2) + 'px at 800×450')
+      }
+    }
+    await page.goto(catalog + '#workflow=purchase')
+    await ready('workflow')
+    assert.equal(await page.locator('[data-kind=fork], [data-kind=join]').count(), 2)
+    console.log('Catalog scopes, hidden search, token rejection, parallel flow and resize passed')
+  }
+  if (process.argv[7]) {
+    const cache = pathToFileURL(process.argv[7]).href
+    await page.goto(cache)
+    await ready('overview')
+    assert.equal(await page.locator('[data-component]').count(), 3)
+    await page.locator('.arch-label').filter({ hasText: 'Read on every lookup' }).waitFor()
+    await page.goto(cache + '#view=view%3Aapp')
+    await page.locator('[data-component=provider]').waitFor()
+    await ready('overview')
+    assert.doesNotMatch(await page.locator('[data-layout]').innerText(), /Read on every lookup/)
+    await page.goto(cache + '#workflow=lookup')
+    await ready('workflow')
+    assert.equal(await page.locator('[data-kind=end]').count(), 2)
+    assert.doesNotMatch(await page.locator('[data-layout]').innerText(), /Read on every lookup/)
+    await page.goto(cache + '?export=light#view=workflow:direct')
+    await ready('workflow')
+    assert.match(await page.locator('.arch-heading').innerText(), /Historical workflow/)
+    assert.match(await page.locator('.arch-label').innerText(), /deleted · Read on every lookup/)
+    console.log('Change review, current application and cache paths passed')
   }
   assert.deepEqual(errors, [])
   console.log('Offline overview, stable positions, controls, branch isolation and export passed')

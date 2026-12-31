@@ -1,11 +1,18 @@
-import type { Graph, GraphEdge } from '../../lib/graph.types.ts'
+import type { Vertex, Transition } from './workflow.ts'
+import type { Resource } from '../../lib/graph.types.ts'
 import { normalizeSearch, searchRank, searchWords } from '../../lib/fuzzy-search.ts'
 import { changeIndicators } from '../../lib/graph-view.ts'
 
 export const changeKind = {
   created: 'create', modified: 'update', deleted: 'delete', unchanged: 'unchanged', 'not-modified': 'unchanged',
 } as const
-export type Status = { change?: keyof typeof changeKind }
+type Evidence = { file: string; symbol?: string; line?: number; basis: string; reason?: string; applicability?: string }
+export type EvidenceSet = { evidence?: Evidence[]; dependsOn?: string[] }
+export type Status = EvidenceSet & { change?: keyof typeof changeKind }
+
+export function qualification({ evidence }: EvidenceSet) {
+  return [...new Set(evidence?.filter(e => e.basis !== 'observed').map(e => e.basis))].join(', ')
+}
 
 export function changeText(change: Status['change']) {
   if (!change) return ''
@@ -36,6 +43,10 @@ export type Details = Notes & {
 export type Component = Contract & {
   id: string
   name: string
+  role?: string
+  responsibility?: string
+  technology?: string
+  identifiers?: string[]
   icon?: string
   functions?: Method[]
   responsibilities?: string[]
@@ -45,6 +56,7 @@ export type Component = Contract & {
 }
 export type Message = Status & {
   from: string; to: string; label: string; description?: string; details?: Details
+  kind?: string; outcome?: string; primary?: boolean
   condition?: string; branch?: string
 }
 export type Connection = Omit<Message, 'condition' | 'branch'> & { id?: string }
@@ -52,16 +64,65 @@ type Call = Message | { operation: string; condition?: string }
 type Decision<T> = { decision: string; yes: T[]; no: T[] }
 export type Workflow<T = Message> = Status & { id: string; name: string; steps: (T | Decision<T>)[] }
 export type View = { nodes: Component[]; connections: Connection[] }
-export type Diagram = View & { schemaVersion: 1; title: string; source?: string; workflows?: Workflow<Call>[] }
+export type Group = { id: string; name: string; kind: string; parent?: string; members: string[]; collapsed?: boolean }
+export type Scope = EvidenceSet & {
+  id: string; name: string; kind: string; environment?: string; nodes: string[]; connections: string[]; groups?: Group[]; primaryPath?: string[]
+}
+type Catalog = {
+  schemaVersion: 2; defaultView: string; views: Scope[]
+  workflows: (Status & { id: string; name: string; applicability?: string; vertices: Vertex[]; transitions: Transition[] })[]
+  comparison?: { base?: string; target?: string; scope?: string; limitation?: string }
+}
+export type Diagram = View & { title: string; source?: string } & (
+  | { schemaVersion: 1; workflows?: Workflow<Call>[] }
+  | Catalog
+)
+export type Flow = Workflow & { applicability?: string; vertices?: Vertex[]; transitions?: Transition[] }
 
-export type Selection =
-  | { node: Component; method?: Method; endpoint?: Details & Status }
-  | { messages: Message[]; step?: number; workflow?: string }
+export type SearchSelection =
+  | { occurrence?: string; node: Component; method?: Method; endpoint?: Details & Status; vertex?: Vertex }
+  | { occurrence?: string; messages: Message[]; step?: number; workflow?: string }
+export type Selection = SearchSelection | { occurrence: string; control: string; evidence: EvidenceSet['evidence'] }
 
-export function workflows(doc: Diagram): Workflow[] {
+// Legacy definitions can remove a handler or participant without marking every call.
+function markHistory<T extends Message>(m: T, components: Map<string, Component>): T {
+  const target = components.get(m.to)
+  const removed = components.get(m.from)?.change === 'deleted' || target?.change === 'deleted' ||
+    (m.details?.targetFunction && target?.functions?.some(fn => fn.id === m.details?.targetFunction && fn.change === 'deleted'))
+  return removed && m.change !== 'deleted' ? { ...m, change: 'deleted' } : m
+}
+
+// Resolve identity and history before narrowing the catalog for display or search.
+export function prepareView<T extends View>(view: T): T {
+  const components = new Map(view.nodes.map(n => [n.id, n]))
+  const seen = new Set<string>(), repeated = new Set<string>()
+  for (const { name } of view.nodes) {
+    if (seen.has(name)) repeated.add(name)
+    seen.add(name)
+  }
+  return { ...view, connections: view.connections.map(m => markHistory(m, components)), nodes: view.nodes.map(n => ({
+    ...n, name: repeated.has(n.name) ? n.name + ' · ' + n.id : n.name,
+    internals: n.internals && prepareView(n.internals),
+  })) }
+}
+
+export function workflows(doc: Diagram): Flow[] {
   const operations = new Map(doc.connections.map(c => [c.id, c]))
-  const resolve = (call: Call): Message => 'operation' in call
-    ? { ...operations.get(call.operation)!, condition: call.condition } : call
+  if (doc.schemaVersion === 2) return doc.workflows.map(flow => {
+    const vertices = flow.vertices.map(v => {
+      if (v.kind !== 'interaction') return v
+      const m = v.operation ? operations.get(v.operation)! : v.message!
+      return { ...v, message: {
+        ...m, condition: v.condition, label: [v.label, m.label].filter(Boolean).join(' · '),
+        change: flow.change === 'deleted' ? 'deleted' as const : v.change ?? m.change,
+        evidence: v.evidence ? [...m.evidence ?? [], ...v.evidence] : m.evidence,
+      } }
+    })
+    return { ...flow, vertices, steps: vertices.flatMap(v => v.message ?? []) }
+  })
+  const components = new Map(doc.nodes.map(n => [n.id, n]))
+  const resolve = (call: Call): Message => markHistory('operation' in call
+    ? { ...operations.get(call.operation)!, condition: call.condition } : call, components)
   function branch(step: Decision<Call>, key: 'yes' | 'no') {
     return step[key].map(call => ({ ...resolve(call), branch: step.decision + ' ' + key }))
   }
@@ -76,7 +137,22 @@ function calls(flow: Workflow) {
   return flow.steps.flatMap(step => 'decision' in step ? [...step.yes, ...step.no] : [step])
 }
 
-export function participants(flow: Workflow) {
+export function comparisonNotice(doc: Diagram, flows: Flow[], scope?: Scope) {
+  if (doc.schemaVersion === 2) {
+    const c = doc.comparison
+    if (!c) return scope?.kind === 'review' ? 'No comparison baseline · changes unavailable' : ''
+    return [c.base && c.base + ' → ' + c.target, c.scope, c.limitation].filter(Boolean).join(' · ')
+  }
+  function changes(view: View): boolean {
+    return view.connections.some(m => m.change) || view.nodes.some(n => n.change ||
+      n.functions?.some(f => f.change) || n.endpoints?.some(e => e.change) || n.internals && changes(n.internals))
+  }
+  return changes(doc) || flows.some(f => f.change || calls(f).some(m => m.change))
+    ? 'Authored changes · baseline unspecified' : ''
+}
+
+export function participants(flow: Flow) {
+  if (flow.vertices) return [...new Set(flow.vertices.flatMap(v => v.message ? [v.message.from, v.message.to] : v.component ?? []))]
   return [...new Set(calls(flow).flatMap(message => [message.from, message.to]))]
 }
 
@@ -93,59 +169,45 @@ export function interaction(target: Component, details: Details = {}) {
 
 export const routeName = (details: Details) => [details.method, details.endpoint].filter(Boolean).join(' ')
 
-// Graph evidence can deduplicate identical labels. Keep the authored operations in order.
-export function overview(view: View, root?: Graph) {
-  const pairs = new Map<string, Connection[]>()
-  for (const m of view.connections) {
-    const key = m.from + ':' + m.to
-    const group = pairs.get(key)
-    if (group) group.push(m)
-    else pairs.set(key, [m])
-  }
-  const edges: GraphEdge[] = root?.edges ?? [...pairs.values()].map(([{ from, to }]) =>
-    ({ from, to, kind: 'connects_to', evidence: [] }))
-  const operations = edges.map(e => pairs.get(e.from + ':' + e.to)!)
-  const graph: Graph = {
-    nodes: root?.nodes ?? view.nodes.map(({ id, name, change }) => ({ id, name, type: 'component', change: change && changeKind[change] })),
-    edges: edges.map((edge, i) => {
-      const group = operations[i]
-      const label = group.length === 1 ? group[0].label : group.length + ' operations'
-      const symbols = new Set(group.flatMap(m => m.change ? [changeIndicators[changeKind[m.change]].symbol] : []))
-      const prefix = symbols.size ? [...symbols].join(' ') + ' ' : ''
-      return { ...edge, evidence: [{ source: 'diagram', label: prefix + label }] }
-    }),
-  }
-  return { graph, operations }
+export function componentResource({ id, name, change, icon }: Component): Resource {
+  const service = icon?.startsWith('aws:') ? icon.slice(4) : undefined
+  return { id, name, type: 'component', change: change && changeKind[change], provider: service && 'aws', service }
 }
 
-export function search(doc: Diagram, text: string) {
+export function search(doc: Diagram, text: string, flows = workflows(doc)) {
   const query = normalizeSearch(text)
   const terms = searchWords(text)
-  const results: { name: string; context: string; path: string; selection: Selection; rank: number }[] = []
+  const results: { name: string; context: string; path: string; selection: SearchSelection; rank: number }[] = []
   function visit(view: View, path: string, trail: string[]) {
-    function add(name: string, context: string, selection: Selection) {
+    function add(name: string, context: string, selection: SearchSelection) {
       const label = 'messages' in selection ? selection.messages[0].label : ''
       const rank = searchRank({ name: normalizeSearch(name), fields: [searchWords(name + ' ' + label), searchWords(context)] }, query, terms)
       if (Number.isFinite(rank)) results.push({ name, context: [...trail, context].join(' / '), path, selection, rank })
     }
     for (const node of view.nodes) {
-      add(node.name, 'Component', { node })
+      add(node.name, [node.role ?? 'Component', node.id, node.technology, ...node.identifiers ?? []].filter(Boolean).join(' · '), { node })
       for (const method of node.functions ?? []) add(method.name, node.name, { node, method })
       for (const endpoint of node.endpoints ?? []) add(routeName(endpoint), node.name, { node, endpoint })
       if (node.internals) visit(node.internals, path ? path + '/' + node.id : node.id, [...trail, node.name])
     }
-    for (const m of view.connections) {
-      const target = view.nodes.find(n => n.id === m.to)!
-      add(m.details?.endpoint ? routeName(m.details) : m.label, target.name, { messages: [m] })
-    }
+    const nodes = new Map(view.nodes.map(n => [n.id, n]))
+    const workflowOnly = new Set<string>()
     if (view === doc) {
-      for (const flow of workflows(doc)) {
+      const visible = doc.schemaVersion === 2 ? new Set(doc.views.flatMap(v => v.connections)) : undefined
+      for (const flow of flows) {
+        const interactions = flow.vertices?.filter(v => v.message)
         calls(flow).forEach((m, index) => {
-          if (!('id' in m)) {
-            add(m.details?.endpoint ? routeName(m.details) : m.label, flow.name, { messages: [m], step: index + 1, workflow: flow.id })
-          }
+          const v = interactions?.[index]
+          if (v?.operation && !visible?.has(v.operation)) workflowOnly.add(v.operation)
+          else if ('id' in m && !v?.label) return
+          const occurrence = flow.id + ':' + (v?.id ?? index + 1)
+          add(m.details?.endpoint ? routeName(m.details) : m.label, flow.name, { messages: [m], occurrence, step: flow.vertices ? undefined : index + 1, workflow: flow.id })
         })
       }
+    }
+    for (const m of view.connections) {
+      if (m.id && workflowOnly.has(m.id)) continue
+      add(m.details?.endpoint ? routeName(m.details) : m.label, nodes.get(m.to)!.name, { messages: [m] })
     }
   }
   visit(doc, '', [])

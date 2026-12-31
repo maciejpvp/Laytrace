@@ -87,3 +87,73 @@ func TestDiagramCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogSelectorsAndPublication(t *testing.T) {
+	dir := t.TempDir()
+	html := filepath.Join(dir, "view.html")
+	png := filepath.Join(dir, "view.png")
+	var out, logs bytes.Buffer
+	cli := newTestCLI(&out, &logs, nil)
+	if cli.Run([]string{"diagram", "../../docs/examples/architecture-v2.json", "-o", html}) != 0 || !strings.Contains(out.String(), "group:app/billing") {
+		t.Fatal(out.String(), logs.String())
+	}
+	if err := os.WriteFile(png, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LAYTRACE_BROWSER", filepath.Join(dir, "unavailable"))
+	for _, tc := range []struct{ args, want string }{
+		{"--view view:missing", "unknown --view"}, {"--view group:compose/billing", "unknown --view"}, {"--view component:api", "unknown --view"},
+		{"--view workflow:auth --workflow auth", "invalid flags"}, {"--view view:app --view view:kube", "invalid flags"},
+		{"--size 239x240", "--size"}, {"--size 240x4097", "--size"}, {"--size 240x4096 --view group:app/billing", "LAYTRACE_BROWSER"},
+		{"--view workflow:auth", "LAYTRACE_BROWSER"}, {"--view view:payments", "LAYTRACE_BROWSER"},
+	} {
+		logs.Reset()
+		if cli.Run(append([]string{"snapshot", html, "-o", png}, strings.Fields(tc.args)...)) == 0 || !strings.Contains(logs.String(), tc.want) {
+			t.Errorf("%s: %s", tc.args, logs.String())
+		}
+	}
+	original, _ := os.ReadFile(html)
+	input := filepath.Join(dir, "private.json")
+	for _, text := range []string{"password=privateCanary", "Bearer privateCanary", "-----BEGIN PRIVATE KEY-----privateCanary", "https://me:privateCanary@example.org"} {
+		doc := `{"schemaVersion":1,"title":"Title","nodes":[{"id":"a","name":"API","description":"` + text + `"}],"connections":[]}`
+		if err := os.WriteFile(input, []byte(doc), 0600); err != nil {
+			t.Fatal(err)
+		}
+		logs.Reset()
+		if cli.Run([]string{"diagram", input, "-o", html}) == 0 || strings.Contains(logs.String(), "privateCanary") || !strings.Contains(logs.String(), "/nodes/0/description") {
+			t.Fatal("unsafe publication or diagnostic")
+		}
+		tampered := filepath.Join(dir, "untrusted.html")
+		if err := os.WriteFile(tampered, []byte(`<script>throw 1</script><script id="laytrace-diagram" type="application/json">`+doc+`</script>`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		logs.Reset()
+		if cli.Run([]string{"snapshot", tampered, "-o", png}) == 0 || !strings.Contains(logs.String(), "unsafe credential") {
+			t.Fatal("unsafe snapshot")
+		}
+	}
+	if data, _ := os.ReadFile(html); !bytes.Equal(original, data) {
+		t.Fatal("replaced report")
+	}
+	if data, _ := os.ReadFile(png); string(data) != "original" {
+		t.Fatal("replaced PNG")
+	}
+}
+
+func TestHistoricalWorkflowExport(t *testing.T) {
+	dir := t.TempDir()
+	input := "../../testdata/diagram/cache.json"
+	report := filepath.Join(dir, "cache.html")
+	var out, logs bytes.Buffer
+	cli := newTestCLI(&out, &logs, nil)
+	if cli.Run([]string{"diagram", input, "-o", report}) != 0 || !strings.Contains(out.String(), "workflow:direct") {
+		t.Fatal(out.String(), logs.String())
+	}
+	t.Setenv("LAYTRACE_BROWSER", filepath.Join(dir, "missing"))
+	for _, args := range [][]string{{"--workflow", "direct"}, {"--view", "workflow:direct"}} {
+		logs.Reset()
+		if cli.Run(append([]string{"snapshot", report, "-o", filepath.Join(dir, "out.png")}, args...)) == 0 || !strings.Contains(logs.String(), "LAYTRACE_BROWSER") {
+			t.Fatal(logs.String())
+		}
+	}
+}

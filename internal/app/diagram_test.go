@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +64,26 @@ func TestDiagramRoundTrip(t *testing.T) {
 	decoded, err := diagram.Read(bytes.NewReader(data), render.DiagramIcons())
 	if err != nil || decoded.Title != doc.Title {
 		t.Fatal("title round trip failed", err)
+	}
+}
+
+func TestLegacyAuthenticationDescriptions(t *testing.T) {
+	const definition = `{"schemaVersion":1,"title":"Login","nodes":[{"id":"a","name":"API","errors":{"INVALID_TOKEN":"The session has expired"}}],
+		"connections":[{"from":"a","to":"a","label":"Validate","details":{"authentication":"Bearer authentication required"}}]}`
+	dir := t.TempDir()
+	input, report := filepath.Join(dir, "login.json"), filepath.Join(dir, "login.html")
+	if err := os.WriteFile(input, []byte(definition), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := new(App).Diagram(input, report); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := readDiagram(report, report+".png", true)
+	if err != nil || doc.Connections[0].Details.Authentication != "Bearer authentication required" {
+		t.Fatal("lost authentication description during snapshot validation", err)
+	}
+	if doc.Nodes[0].Errors["INVALID_TOKEN"] != "The session has expired" {
+		t.Fatal("lost error description during snapshot validation")
 	}
 }
 
@@ -193,5 +215,36 @@ func TestPaymentDiagramRoundTrip(t *testing.T) {
 	details := decoded.Connections[1].Details
 	if details.Errors == nil || details.Source == nil || *details.Source != "" {
 		t.Fatal("lost explicit overrides for handler errors or source")
+	}
+}
+
+func TestCatalogRoundTrip(t *testing.T) {
+	input := "../../docs/examples/architecture-v2.json"
+	output := filepath.Join(t.TempDir(), "app.html")
+	doc, err := new(App).Diagram(input, output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := readDiagram(output, output+".png", true)
+	if err != nil || !reflect.DeepEqual(decoded.V2, doc.V2) {
+		t.Fatal("catalog changed", err)
+	}
+	// HTML escaping can make a valid document several times larger.
+	for i := range 230 {
+		id := fmt.Sprintf("extra%d", i)
+		doc.V2.Nodes = append(doc.V2.Nodes, diagram.Component{Node: diagram.Node{
+			Identity: diagram.Identity{ID: id, Name: id}, Contract: diagram.Contract{Notes: diagram.Notes{Code: strings.Repeat("<", 4000)}},
+		}})
+	}
+	var page bytes.Buffer
+	if err := render.Diagram(&page, doc); err != nil {
+		t.Fatal(err)
+	}
+	payload, err := embeddedDiagram(&page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := diagram.Read(bytes.NewReader(payload), render.DiagramIcons()); err != nil {
+		t.Fatal(err)
 	}
 }

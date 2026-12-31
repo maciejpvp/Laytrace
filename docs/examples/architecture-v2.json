@@ -1,0 +1,816 @@
+{
+  "schemaVersion": 2,
+  "title": "Checkout \u00b7 Kubernetes application",
+  "defaultView": "view:app",
+  "nodes": [
+    {
+      "id": "client",
+      "name": "Client",
+      "role": "Test client",
+      "identifiers": [
+        "buyer"
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "buyer"
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "name": "Keycloak",
+      "role": "Identity provider",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "name": "Kong",
+      "role": "Gateway",
+      "description": "Routes /checkouts only to checkout. Legacy notes incorrectly suggest a direct payment route.",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "name": "Checkout API",
+      "role": "Service",
+      "responsibility": "Validates the token",
+      "functions": [
+        {
+          "id": "checkout",
+          "name": "checkout",
+          "source": "testdata/diagram/checkout/app.py"
+        }
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "checkout"
+        }
+      ]
+    },
+    {
+      "id": "engine",
+      "name": "Temporal",
+      "role": "Orchestrator",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "payment",
+      "name": "Payment worker",
+      "role": "Worker",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "charge"
+        }
+      ]
+    },
+    {
+      "id": "stock",
+      "name": "Stock worker",
+      "role": "Worker",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "provider",
+      "name": "Payment Provider",
+      "role": "Local simulator",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "name": "Payment records",
+      "role": "PostgreSQL",
+      "identifiers": [
+        "postgres-cluster"
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "broker",
+      "name": "NATS",
+      "role": "Event broker",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "proxy",
+      "name": "Local proxy",
+      "role": "Gateway",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "local",
+      "name": "Local records",
+      "role": "PostgreSQL",
+      "identifiers": [
+        "postgres-local"
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "role": "Configuration source",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "argo",
+      "name": "Argo CD",
+      "role": "Delivery",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "archive",
+      "name": "Backup archive",
+      "role": "Storage",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "token",
+      "from": "client",
+      "to": "auth",
+      "label": "Request token",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "buyer"
+        }
+      ]
+    },
+    {
+      "id": "tokenReturn",
+      "from": "auth",
+      "to": "client",
+      "label": "Access token",
+      "kind": "reply",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "buyer"
+        }
+      ]
+    },
+    {
+      "id": "post",
+      "from": "client",
+      "to": "gateway",
+      "label": "Submit checkout",
+      "primary": true,
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "buyer"
+        }
+      ]
+    },
+    {
+      "id": "route",
+      "from": "gateway",
+      "to": "api",
+      "label": "POST /checkouts",
+      "primary": true,
+      "details": {
+        "targetFunction": "checkout"
+      },
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "start",
+      "from": "api",
+      "to": "engine",
+      "label": "Start purchase",
+      "primary": true,
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "checkout"
+        }
+      ]
+    },
+    {
+      "id": "charge",
+      "from": "engine",
+      "to": "payment",
+      "label": "Charge",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "purchase"
+        }
+      ]
+    },
+    {
+      "id": "reserve",
+      "from": "engine",
+      "to": "stock",
+      "label": "Reserve stock",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "purchase"
+        }
+      ]
+    },
+    {
+      "id": "authorize",
+      "from": "payment",
+      "to": "provider",
+      "label": "Authorize",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "charge"
+        }
+      ]
+    },
+    {
+      "id": "save",
+      "from": "payment",
+      "to": "db",
+      "label": "Save result",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "charge"
+        }
+      ]
+    },
+    {
+      "id": "publish",
+      "from": "engine",
+      "to": "broker",
+      "label": "Purchased",
+      "kind": "event",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "purchase"
+        }
+      ]
+    },
+    {
+      "id": "localPost",
+      "from": "client",
+      "to": "proxy",
+      "label": "Submit checkout",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "buyer"
+        }
+      ]
+    },
+    {
+      "id": "localRoute",
+      "from": "proxy",
+      "to": "api",
+      "label": "POST /checkouts",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "localSave",
+      "from": "payment",
+      "to": "local",
+      "label": "Save result",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed",
+          "symbol": "charge"
+        }
+      ]
+    },
+    {
+      "id": "sync",
+      "from": "git",
+      "to": "argo",
+      "label": "Sync manifests",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "deploy",
+      "from": "argo",
+      "to": "api",
+      "label": "Deploy checkout",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "backup",
+      "from": "db",
+      "to": "archive",
+      "label": "Back up records",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "app",
+      "name": "Application Overview",
+      "kind": "application",
+      "nodes": [
+        "client",
+        "auth",
+        "gateway",
+        "api",
+        "engine",
+        "payment",
+        "stock",
+        "provider",
+        "db",
+        "broker"
+      ],
+      "connections": [
+        "token",
+        "tokenReturn",
+        "post",
+        "route",
+        "start",
+        "charge",
+        "reserve",
+        "authorize",
+        "save",
+        "publish"
+      ],
+      "primaryPath": [
+        "post",
+        "route",
+        "start"
+      ],
+      "groups": [
+        {
+          "id": "workers",
+          "name": "Fulfillment",
+          "kind": "logical",
+          "members": [
+            "stock"
+          ]
+        },
+        {
+          "id": "billing",
+          "parent": "workers",
+          "name": "Payments",
+          "kind": "logical",
+          "members": [
+            "payment",
+            "db"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "kube",
+      "name": "Kubernetes",
+      "kind": "infrastructure",
+      "nodes": [
+        "client",
+        "auth",
+        "gateway",
+        "api",
+        "engine",
+        "payment",
+        "stock",
+        "provider",
+        "db",
+        "broker",
+        "git",
+        "argo",
+        "archive"
+      ],
+      "connections": [
+        "token",
+        "tokenReturn",
+        "post",
+        "route",
+        "start",
+        "charge",
+        "reserve",
+        "authorize",
+        "save",
+        "publish",
+        "sync",
+        "deploy",
+        "backup"
+      ],
+      "environment": "Kubernetes",
+      "groups": [
+        {
+          "id": "cluster",
+          "name": "Cluster",
+          "kind": "physical",
+          "members": [
+            "gateway",
+            "api",
+            "stock",
+            "payment"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "compose",
+      "name": "Compose",
+      "kind": "infrastructure",
+      "nodes": [
+        "client",
+        "auth",
+        "api",
+        "engine",
+        "payment",
+        "stock",
+        "provider",
+        "broker",
+        "proxy",
+        "local"
+      ],
+      "connections": [
+        "token",
+        "tokenReturn",
+        "start",
+        "charge",
+        "reserve",
+        "authorize",
+        "publish",
+        "localPost",
+        "localRoute",
+        "localSave"
+      ],
+      "environment": "Compose",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "payments",
+      "name": "Payments",
+      "kind": "module",
+      "nodes": [
+        "engine",
+        "payment",
+        "provider",
+        "db"
+      ],
+      "connections": [
+        "charge",
+        "authorize",
+        "save"
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "entry",
+      "name": "Checkout entry",
+      "kind": "domain",
+      "nodes": [
+        "client",
+        "gateway",
+        "api",
+        "engine"
+      ],
+      "connections": [
+        "post",
+        "route",
+        "start"
+      ],
+      "primaryPath": [
+        "post",
+        "route",
+        "start"
+      ],
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/routes.toml",
+          "basis": "observed"
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "auth",
+      "name": "Authentication",
+      "vertices": [
+        {
+          "id": "s",
+          "kind": "start"
+        },
+        {
+          "id": "a",
+          "kind": "interaction",
+          "operation": "token"
+        },
+        {
+          "id": "b",
+          "kind": "interaction",
+          "operation": "tokenReturn"
+        },
+        {
+          "id": "c",
+          "kind": "interaction",
+          "operation": "post"
+        },
+        {
+          "id": "d",
+          "kind": "interaction",
+          "operation": "route"
+        },
+        {
+          "id": "valid",
+          "kind": "decision",
+          "label": "Token valid?"
+        },
+        {
+          "id": "ok",
+          "kind": "interaction",
+          "operation": "start"
+        },
+        {
+          "id": "done",
+          "kind": "end",
+          "label": "Started"
+        },
+        {
+          "id": "deny",
+          "kind": "end",
+          "label": "401 Rejected"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "t0",
+          "from": "s",
+          "to": "a"
+        },
+        {
+          "id": "t1",
+          "from": "a",
+          "to": "b"
+        },
+        {
+          "id": "t2",
+          "from": "b",
+          "to": "c"
+        },
+        {
+          "id": "t3",
+          "from": "c",
+          "to": "d"
+        },
+        {
+          "id": "t4",
+          "from": "d",
+          "to": "valid"
+        },
+        {
+          "id": "t5",
+          "from": "valid",
+          "to": "ok",
+          "outcome": "Valid",
+          "primary": true
+        },
+        {
+          "id": "t6",
+          "from": "ok",
+          "to": "done"
+        },
+        {
+          "id": "t7",
+          "from": "valid",
+          "to": "deny",
+          "outcome": "Invalid",
+          "primary": false
+        }
+      ],
+      "applicability": "Kubernetes",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed"
+        }
+      ]
+    },
+    {
+      "id": "purchase",
+      "name": "Purchase",
+      "vertices": [
+        {
+          "id": "s",
+          "kind": "start"
+        },
+        {
+          "id": "f",
+          "kind": "fork",
+          "sync": "all"
+        },
+        {
+          "id": "a",
+          "kind": "interaction",
+          "operation": "charge"
+        },
+        {
+          "id": "b",
+          "kind": "interaction",
+          "operation": "authorize"
+        },
+        {
+          "id": "c",
+          "kind": "interaction",
+          "operation": "save"
+        },
+        {
+          "id": "d",
+          "kind": "interaction",
+          "operation": "reserve"
+        },
+        {
+          "id": "j",
+          "kind": "join",
+          "sync": "all"
+        },
+        {
+          "id": "e",
+          "kind": "interaction",
+          "operation": "publish"
+        },
+        {
+          "id": "end",
+          "kind": "end"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "t0",
+          "from": "s",
+          "to": "f"
+        },
+        {
+          "id": "t1",
+          "from": "f",
+          "to": "a"
+        },
+        {
+          "id": "t2",
+          "from": "f",
+          "to": "d"
+        },
+        {
+          "id": "t3",
+          "from": "a",
+          "to": "b"
+        },
+        {
+          "id": "t4",
+          "from": "b",
+          "to": "c"
+        },
+        {
+          "id": "t5",
+          "from": "c",
+          "to": "j"
+        },
+        {
+          "id": "t6",
+          "from": "d",
+          "to": "j"
+        },
+        {
+          "id": "t7",
+          "from": "j",
+          "to": "e"
+        },
+        {
+          "id": "t8",
+          "from": "e",
+          "to": "end"
+        }
+      ],
+      "applicability": "Kubernetes",
+      "evidence": [
+        {
+          "file": "testdata/diagram/checkout/app.py",
+          "basis": "observed"
+        }
+      ]
+    }
+  ]
+}

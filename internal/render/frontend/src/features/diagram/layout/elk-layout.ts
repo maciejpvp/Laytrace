@@ -19,7 +19,7 @@ const elkSpacing = {
   'elk.spacing.portPort': '16',
 }
 
-const elkOptions = {
+export const elkOptions = {
   ...elkSpacing,
   'elk.algorithm': 'layered',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
@@ -35,7 +35,7 @@ const elkGroupOptions = {
   'elk.padding': `[top=${GROUP_HEADER_HEIGHT + 28},left=28,bottom=28,right=28]`,
 }
 
-const elk = new ELK()
+export const elk = new ELK()
 const nodeId = (id: string) => `node:${id}`
 
 const toElkNode = (view: GraphView, id: string): ElkNode => {
@@ -51,7 +51,7 @@ const round = (value: number) => Math.round(value * 1e5) / 1e5
 const toPoint = ({ x, y }: ElkPoint) => ({ x: round(x), y: round(y) })
 const samePoint = (a: ElkPoint, b: ElkPoint) => a.x === b.x && a.y === b.y
 
-const toRoute = (edge: ElkExtendedEdge, text: string, reversed: boolean): Route | null => {
+export const toRoute = (edge: ElkExtendedEdge, text: string, reversed: boolean): Route | null => {
   const sections = edge.sections ?? []
   let section = sections.find((entry) => !entry.incomingSections?.length)
   if (!section) return null

@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "title": "Record an event",
+  "defaultView": "workflow:receive",
+  "nodes": [
+    {"id":"queue","name":"Inbox","role":"Queue"},
+    {"id":"worker","name":"Ledger worker","functions":[{"id":"receive","name":"receive","source":"events.mjs:1"}]},
+    {"id":"journal","name":"Journal","role":"Store"},
+    {"id":"notify","name":"Notifications","role":"Publisher"}
+  ],
+  "connections": [
+    {"id":"seen","from":"worker","to":"journal","label":"Check event ID"},
+    {"id":"save","from":"worker","to":"journal","label":"Save order"},
+    {"id":"reverse","from":"worker","to":"journal","label":"Reverse charge"},
+    {"id":"publish","from":"worker","to":"notify","kind":"event","label":"Recorded"}
+  ],
+  "views": [],
+  "workflows": [{
+    "id":"receive","name":"Handle next event",
+    "evidence":[{"file":"events.mjs","symbol":"receive","line":1,"basis":"observed"}],
+    "vertices":[
+      {"id":"start","kind":"start"},
+      {"id":"next","kind":"wait","label":"Next event","component":"queue"},
+      {"id":"kind","kind":"decision","label":"Event type?","component":"worker","targetFunction":"receive"},
+      {"id":"seen","kind":"interaction","operation":"seen"},
+      {"id":"duplicate","kind":"decision","label":"Already recorded?"},
+      {"id":"save","kind":"interaction","operation":"save"},
+      {"id":"reverse","kind":"interaction","operation":"reverse"},
+      {"id":"merged","kind":"merge"},
+      {"id":"publish","kind":"interaction","operation":"publish"},
+      {"id":"done","kind":"end","label":"Recorded"},
+      {"id":"halt","kind":"end","label":"Stopped"},
+      {"id":"error","kind":"end","label":"Unsupported event"}
+    ],
+    "transitions":[
+      {"id":"begin","from":"start","to":"next"},
+      {"id":"dispatch","from":"next","to":"kind"},
+      {"id":"order","from":"kind","to":"seen","outcome":"Order","primary":true},
+      {"id":"refund","from":"kind","to":"reverse","outcome":"Refund"},
+      {"id":"stop","from":"kind","to":"halt","outcome":"Stop"},
+      {"id":"invalid","from":"kind","to":"error","outcome":"Other"},
+      {"id":"check","from":"seen","to":"duplicate"},
+      {"id":"skip","from":"duplicate","to":"next","outcome":"Duplicate","retry":true},
+      {"id":"new","from":"duplicate","to":"save","outcome":"New","primary":true},
+      {"id":"saved","from":"save","to":"merged"},
+      {"id":"reversed","from":"reverse","to":"merged"},
+      {"id":"emit","from":"merged","to":"publish"},
+      {"id":"finish","from":"publish","to":"done"}
+    ]
+  }]
+}
