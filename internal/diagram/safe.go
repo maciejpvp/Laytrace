@@ -7,10 +7,15 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
 )
 
-var sensitive = regexp.MustCompile(`(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:password|passwd|secret|api[_-]?key|access[_-]?token|token)\s*[:=]\s*\S+|Bearer\s+[a-z0-9._~+/-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|(?:gh[pousr]_|github_pat_|sk-live-|sk_live_|xox[baprs]-)[\w-]{8,}|://[^/\s]+:[^/\s]+@`)
-var secretKey = regexp.MustCompile(`(?i)^(?:password|passwd|secret|api[_-]?key|private[_-]?key|access[_-]?token|token|client[_-]?secret)$`)
+const credential = `(?:password|passwd|(?:client[_-]?)?secret|(?:api|private|secret[_-]?access)[_-]?key|(?:access|refresh|id)?[_-]?token)`
+
+var sensitive = regexp.MustCompile(`(?i)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|` + credential + `["']?\s*[:=]\s*\S+|` +
+	`(?:Bearer|Authorization\s*:\s*Basic)\s+[a-z0-9._~+/-]{8,}|(?:AKIA|ASIA)[A-Z0-9]{16}|eyJ[\w-]+\.[\w-]+\.[\w-]+|` +
+	`(?:gh[pousr]_|github_pat_|sk-live-|sk_live_|xox[baprs]-)[\w-]{8,}|://[^/?#\s]+@`)
+var secretKey = regexp.MustCompile(`(?i)(?:^|[_. -])` + credential + `$`)
 
 // Safe rejects recognizable credentials before publication. Review public text separately.
 func Safe(data []byte) error {
@@ -45,14 +50,18 @@ func inspectJSON(data []byte) (jsontext.Pointer, error) {
 		ptr := d.StackPointer()
 		kind, count := d.StackIndex(d.StackDepth())
 		key := kind == '{' && count%2 == 1
-		if key && t.String() == "change" && !one(ptr.Parent().LastToken(), "input", "output", "configuration", "errors", "request", "response") {
+		value := t.String()
+		if key && value == "change" && !one(ptr.Parent().LastToken(), "input", "output", "configuration", "errors", "request", "response") {
 			change = ptr
 		}
 		secret := !key && secretKey.MatchString(ptr.LastToken())
-		if secret && one(ptr.Parent().LastToken(), "input", "output", "request", "response") && one(t.String(), "string", "String", "JWT", "token", "AccessToken") {
+		if secret && one(ptr.Parent().LastToken(), "input", "output", "request", "response") && one(value, "string", "String", "JWT", "token", "AccessToken", "JWT access token") {
 			secret = false
 		}
-		if sensitive.MatchString(t.String()) || secret {
+		if !key && strings.EqualFold(ptr.LastToken(), "authorization") {
+			value = "Authorization: " + value
+		}
+		if secret || sensitive.MatchString(value) && !strings.EqualFold(value, "Bearer authentication") {
 			if key {
 				ptr = ptr.Parent()
 			}

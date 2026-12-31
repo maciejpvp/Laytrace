@@ -89,6 +89,9 @@ func TestKnowledgeCLI(t *testing.T) {
 	if err := os.WriteFile(candidate, []byte(definition), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if got := invoke(0, "check", "--candidate", candidate); got["revision"] != revision {
+		t.Fatal(got)
+	}
 	invoke(0, "publish", "--candidate", candidate, "--revision", revision)
 	invoke(1, "publish", "--candidate", candidate, "--revision", revision)
 	if got := invoke(0, "check"); len(got["reused"].([]any)) != 2 {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -55,36 +57,43 @@ func fingerprints(id string, r record) map[string]string {
 func (s *snapshot) sameIdentity(a, b record) bool {
 	if prior, ok := a["identifiers"].([]any); ok && len(prior) > 0 {
 		current, _ := b["identifiers"].([]any)
-		if !slices.ContainsFunc(prior, func(id any) bool { return slices.Contains(current, id) }) {
+		ids := make(map[any]bool, len(current))
+		for _, id := range current {
+			ids[id] = true
+		}
+		if !slices.ContainsFunc(prior, func(id any) bool { return ids[id] }) {
 			return false
 		}
-	}
-	if hashJSON(a["evidence"]) == hashJSON(b["evidence"]) {
-		return true
 	}
 	old, _ := a["evidence"].([]any)
 	next, _ := b["evidence"].([]any)
 	if len(old) == 0 {
 		return true
 	}
+	paths, removed := map[string]bool{}, map[string]bool{}
 	for _, e := range old {
 		prev := e.(record)["file"].(string)
-		for _, f := range next {
-			now := f.(record)["file"].(string)
-			before, _, _ := strings.Cut(s.old.Files[prev], ":")
-			after, _, _ := strings.Cut(s.current.Files[now], ":")
-			if prev == now || before != "" && before == after && (s.current.Files[prev] == "" || strings.HasPrefix(s.current.Files[prev], "missing:")) {
-				return true
-			}
+		paths[prev] = true
+		if missing(s.current.Files[prev]) && !missing(s.old.Files[prev]) {
+			hash, _, _ := strings.Cut(s.old.Files[prev], ":")
+			removed[hash] = true
+		}
+	}
+	for _, f := range next {
+		now := f.(record)["file"].(string)
+		hash, _, _ := strings.Cut(s.current.Files[now], ":")
+		if paths[now] || missing(s.old.Files[now]) && removed[hash] {
+			return true
 		}
 	}
 	return false
 }
 
+func missing(hash string) bool { return hash == "" || strings.HasPrefix(hash, "missing:") }
+
 func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 	existing, next := records(s.raw), records(candidate)
-	same := hashJSON(existing["document"]) == hashJSON(next["document"])
-	if s.old.Version == 0 && existing != nil && !same {
+	if s.old.Version == 0 && existing != nil && hashJSON(existing["document"]) != hashJSON(next["document"]) {
 		return nil, []string{"missing-base"}
 	}
 	if existing == nil && s.old.Version != 0 {
@@ -92,6 +101,7 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 	}
 	s.current.Fields = map[string]map[string]string{}
 	var conflicts []string
+	overridden := false
 	for id, r := range existing {
 		if next[id] == nil && !maps.Equal(fingerprints(id, r), s.old.Fields[id]) {
 			conflicts = append(conflicts, id)
@@ -125,11 +135,21 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 			if user[field] == base[field] {
 				continue
 			}
+			// A reviewed candidate must explicitly confirm edits to behavior or evidence.
+			switch field {
+			case "name", "title", "description", "role", "responsibility", "responsibilities", "groups", "sections", "label", "icon", "primary", "primaryPath", "defaultView":
+			default:
+				if fresh[field] != user[field] {
+					conflicts = append(conflicts, id+"."+field)
+				}
+				continue
+			}
 			// A previous override remains protected even if copied into a later candidate.
 			if fresh[field] != base[field] && fresh[field] != user[field] {
 				conflicts = append(conflicts, id+"."+field)
 				continue
 			}
+			overridden = overridden || fresh[field] != user[field]
 			if user[field] == "" {
 				delete(r, field)
 			} else {
@@ -149,7 +169,7 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 	if hashJSON(existing["document"]) == hashJSON(next["document"]) {
 		return s.raw, nil
 	}
-	if len(existing) == 0 {
+	if !overridden {
 		return candidate, nil
 	}
 	var buf bytes.Buffer
@@ -158,6 +178,13 @@ func (s *snapshot) merge(candidate []byte) ([]byte, []string) {
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(next["document"]); err != nil {
 		return nil, []string{"encoding"}
+	}
+	if buf.Len() > diagram.MaxBytes {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, buf.Bytes()); err != nil {
+			return nil, []string{"encoding"}
+		}
+		return compact.Bytes(), nil
 	}
 	return buf.Bytes(), nil
 }
@@ -178,19 +205,16 @@ func (p *Project) Publish(path, revision string) (Publication, error) {
 		return result, errors.New("cannot acquire local publication lock")
 	}
 	defer local.Remove("publish.lock")
-	candidate, err := read(path, diagram.MaxBytes)
+	candidate, draft, err := readCandidate(path)
 	if err != nil {
-		return result, errors.New("cannot read knowledge candidate")
-	}
-	if _, err := catalog(candidate); err != nil {
 		return result, err
 	}
-	s, err := p.scan(dir)
+	s, err := p.scan(dir, draft)
 	if err != nil {
 		return result, err
 	}
 	if revision == "" || s.Revision != revision {
-		return result, errors.New("stale or incomplete review; run knowledge check again")
+		return result, errors.New("stale or incomplete review; run knowledge check --candidate FILE again")
 	}
 	merged, conflicts := s.merge(candidate)
 	if len(conflicts) > 0 {
@@ -201,7 +225,7 @@ func (p *Project) Publish(path, revision string) (Publication, error) {
 		return result, errors.New("merged architecture failed validation; shared file preserved")
 	}
 	for file := range index(c).owners {
-		if hash := s.current.Files[file]; hash == "" || strings.HasPrefix(hash, "missing:") {
+		if missing(s.current.Files[file]) {
 			return result, errors.New("unverified evidence in candidate")
 		}
 	}
@@ -211,7 +235,10 @@ func (p *Project) Publish(path, revision string) (Publication, error) {
 			return result, errors.New("cannot preserve prior architecture")
 		}
 	}
-	// Check consent, evidence and user edits again after reconciliation and backup.
+	// Recheck evidence before consent and user edits, since inventory can take time.
+	if current, err := p.scan(dir, draft); err != nil || current.Revision != revision {
+		return result, errors.New("review changed during publication")
+	}
 	latest, err := Status(p.root)
 	if err != nil || latest.Preference != "enabled" || latest.root != p.root {
 		return result, errors.New("knowledge consent changed")
@@ -219,8 +246,9 @@ func (p *Project) Publish(path, revision string) (Publication, error) {
 	if err := p.local(dir, false); err != nil {
 		return result, err
 	}
-	if current, err := p.scan(dir); err != nil || current.Revision != revision {
-		return result, errors.New("review changed during publication")
+	current, err := read(filepath.Join(dir.Name(), shared), diagram.MaxBytes)
+	if (s.raw == nil && !errors.Is(err, os.ErrNotExist)) || (s.raw != nil && (err != nil || !bytes.Equal(current, s.raw))) {
+		return result, errors.New("shared architecture changed during publication")
 	}
 	if changed {
 		if err := replace(dir, shared, merged); err != nil {

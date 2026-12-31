@@ -17,7 +17,15 @@ Baseline Go suite and 68 frontend tests passed. Saved pre-change desktop HTML ou
 
 Pre-change offline Brave smoke passed on architecture.example, payment-api (contracts, repeated calls, drill-down) and changes (merged statuses). Existing README images under docs/examples/laytrace are the visual baseline.
 
-## Integrated verification
+## Review recheck
+
+After corrections, all 164 top-level Go tests passed with Brave enabled, including the hostile-input snapshot. Vet, race checks for the diagram, knowledge and CLI packages, 89 frontend tests, TypeScript, both checkout tests and the three v2 schema examples passed. The repeat build matched all four viewer assets. The site build and skill archive matched the checked examples and skill sources. Linux and Windows amd64 cross-builds passed.
+
+Offline Brave confirmed the active and historical paths, separate environment details and group exports. With a deleted legacy handler, search and dependencies showed the removed call and an exported deleted component retained its history. Exporting the PNG workflow from the pre-branch Laytrace HTML and the new HTML gave identical PNG files.
+
+The measurements below describe the earlier build. After layout fixes the ledger starts on the left. At 800×450 in both themes, the minimum measured name and caption sizes were 11.91px for the application, 11.16px for Kubernetes, 12.50px for authentication and 11.11px for purchase. Use a focused view or presentation size for longer workflows. These checks do not establish timed comprehension. Fresh host exercises, reader trials and native Windows execution remain open.
+
+## Initial integrated verification
 
 The checkout example is deliberately small. The workload in events.mjs is independent. Ask “How does the ledger handle the next event?” Stop and unknown types end separately. A duplicate order goes back to the queue. A new order writes the journal, a refund reverses a charge and both publish Recorded after the merge. There is no publish after stop, failure or duplicate. The payment trace in the checkout resolves to charge in app.py. The independent v1 payment example is illustrative and its synthetic source paths do not identify project files.
 

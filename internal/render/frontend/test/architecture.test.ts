@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { interaction, overview, participants, search, workflows as resolve, type Diagram, type Workflow } from '../src/features/architecture/model.ts'
+import { componentResource, interaction, participants, search, workflows as resolve, type Diagram, type Workflow } from '../src/features/architecture/model.ts'
+import { project } from '../src/features/architecture/projection.ts'
 
 const fixture = new URL('../../../../docs/examples/architecture.example.json', import.meta.url)
 const { workflows }: { workflows: Workflow[] } = JSON.parse(readFileSync(fixture, 'utf8'))
@@ -17,9 +18,9 @@ test('projected directed edges preserve authored operations with identical label
   const [submit, create, refund] = payment.connections
   const connections = [submit, create, { ...refund, label: create.label }, { ...submit, from: 'api', to: 'web' }]
   const view = { ...payment, connections }
-  const { graph } = overview(view)
-  assert.equal(graph.edges.length, 3)
-  const { operations } = overview(view, { ...graph, edges: graph.edges.reverse() })
+  const { edges } = project(view)
+  assert.equal(edges.length, 3)
+  const operations = edges.reverse().map(e => e.messages)
   assert.deepEqual(operations[1].map(m => m.details?.targetFunction), ['create-payment', 'refund'])
   assert.deepEqual(operations[0], [connections[3]])
   assert.deepEqual(operations[2], [submit])
@@ -85,10 +86,12 @@ test('search locates inline endpoints on a branch without duplicating reused ope
 
 test('change markers survive grouped calls, nested views and operation references', () => {
   const doc: Diagram = JSON.parse(readFileSync(new URL('./changes.json', fixture), 'utf8'))
-  const { graph, operations } = overview(doc)
-  assert.equal(graph.edges[0].evidence[0].label, '= − 2 operations')
-  assert.deepEqual(operations[0].map(m => m.change), ['unchanged', 'deleted'])
-  assert.deepEqual(overview(doc.nodes[1].internals!).graph.nodes.map(n => n.change), ['update', 'create', 'delete'])
+  const { edges } = project(doc)
+  assert.deepEqual(edges.slice(0, 2).map(e => e.label), ['= unchanged · Submit order', '− deleted · Poll legacy status'])
+  assert.deepEqual(edges.slice(0, 2).flatMap(e => e.messages.map(m => m.change)), ['unchanged', 'deleted'])
+  assert.deepEqual(doc.nodes[1].internals!.nodes.map(componentResource).map(n => n.change), ['update', 'create', 'delete'])
+  assert.deepEqual(componentResource({ id: 'data', name: 'Data', icon: 'aws:s3', change: 'created' }),
+    { id: 'data', name: 'Data', type: 'component', provider: 'aws', service: 's3', change: 'create' })
   const [flow] = resolve(doc)
   assert.equal(flow.change, 'modified')
   assert.deepEqual(flow.steps.map(s => 'decision' in s ? undefined : s.change), ['unchanged', 'created', 'created', 'unchanged'])

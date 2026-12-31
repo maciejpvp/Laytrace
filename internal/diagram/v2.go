@@ -124,12 +124,12 @@ func (c *Catalog) document(icons []string) (*Document, error) {
 	d := &Document{SchemaVersion: 2, V2: c, Title: c.Title, Source: c.Source}
 	refs := newReferences()
 	catalog := View{Connections: []Connection{}}
-	records := map[string]bool{}
 	dependencies := map[string][]string{}
 	historical := map[string]bool{}
 	register := func(key string, change *string, ev []EvidenceItem, deps []string) error {
-		records[key] = true
-		historical[key] = deleted(change)
+		if deleted(change) {
+			historical[key] = true
+		}
 		dependencies[key] = deps
 		if err := checkEvidence(ev); err != nil {
 			return fmt.Errorf("%s.%w", key, err)
@@ -146,11 +146,6 @@ func (c *Catalog) document(icons []string) (*Document, error) {
 			}
 		}
 		catalog.Nodes = append(catalog.Nodes, n.Node)
-		for _, f := range n.Functions {
-			if deleted(f.Change) {
-				historical["function:"+n.ID+"/"+f.ID] = true
-			}
-		}
 		if !idPattern.MatchString(n.ID) {
 			return nil, fmt.Errorf("nodes[%d].id: invalid id", i)
 		}
@@ -163,9 +158,6 @@ func (c *Catalog) document(icons []string) (*Document, error) {
 		if m.ID == nil || !idPattern.MatchString(*m.ID) || !one(m.Kind, "", "call", "reply", "event", "data") || !optional(m.Outcome, 96) {
 			return nil, fmt.Errorf("connections[%d]: expected id and valid kind and outcome", i)
 		}
-		if !deleted(m.Change) && historicalEndpoint(m.Message, historical) {
-			return nil, fmt.Errorf("connections[%d]: historical endpoint", i)
-		}
 		operations[*m.ID] = m
 		catalog.Connections = append(catalog.Connections, m.Connection)
 		if err := register("connection:"+*m.ID, m.Change, m.Evidence, m.DependsOn); err != nil {
@@ -174,6 +166,9 @@ func (c *Catalog) document(icons []string) (*Document, error) {
 	}
 	// Only the catalog has no v1 per-view caps. Its internals retain v1 limits.
 	if err := catalog.validate("", icons, refs, -1); err != nil {
+		return nil, err
+	}
+	if err := catalog.checkHistory(historical); err != nil {
 		return nil, err
 	}
 	d.Nodes = catalog.Nodes
@@ -206,7 +201,7 @@ func (c *Catalog) document(icons []string) (*Document, error) {
 	}
 	for key, deps := range dependencies {
 		for _, dep := range deps {
-			if !records[dep] {
+			if _, ok := dependencies[dep]; !ok {
 				return nil, fmt.Errorf("%s.dependsOn: unknown typed reference", key)
 			}
 		}
@@ -289,6 +284,36 @@ func (v Scope) validate(refs references, ops map[string]Operation, history map[s
 		}
 		for k := range seen {
 			done[k] = true
+		}
+	}
+	return nil
+}
+
+func (v View) checkHistory(history map[string]bool) error {
+	for i, n := range v.Nodes {
+		if deleted(n.Change) {
+			history["node:"+n.ID] = true
+			continue
+		}
+		for _, f := range n.Functions {
+			if deleted(f.Change) {
+				history["function:"+n.ID+"/"+f.ID] = true
+			}
+		}
+		for j, e := range n.Endpoints {
+			if !deleted(e.Change) && e.TargetFunction != nil && history["function:"+n.ID+"/"+*e.TargetFunction] {
+				return fmt.Errorf("nodes[%d].endpoints[%d]: historical targetFunction", i, j)
+			}
+		}
+		if n.Internals != nil {
+			if err := n.Internals.checkHistory(map[string]bool{}); err != nil {
+				return fmt.Errorf("nodes[%d].internals.%w", i, err)
+			}
+		}
+	}
+	for i, m := range v.Connections {
+		if !deleted(m.Change) && historicalEndpoint(m.Message, history) {
+			return fmt.Errorf("connections[%d]: historical endpoint", i)
 		}
 	}
 	return nil
@@ -467,6 +492,7 @@ func (w Process) validate(refs references, history map[string]bool) error {
 			}
 			joined[frame.fork] = id
 			frame = frame.parent
+			active[id] = frame
 		}
 		if (v.Kind == "end" || v.Ongoing) && frame != nil && controls[frame.fork].Sync == "all" {
 			return fmt.Errorf("vertices: branch exits before join")
@@ -476,7 +502,7 @@ func (w Process) validate(refs references, history map[string]bool) error {
 		}
 		for _, target := range acyclic[id] {
 			child := frame
-			if v.Kind == "fork" && v.Sync != "independent" {
+			if v.Kind == "fork" {
 				child = &branch{id, frame}
 			}
 			if other, found := active[target]; found && other != child && controls[target].Kind != "join" {

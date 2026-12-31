@@ -173,6 +173,10 @@ try {
     assert.doesNotMatch(await steps.nth(2).innerText(), /timeout/)
     assert.match(await steps.nth(3).innerText(), /Only after a timeout/)
     assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
+    await page.goto(payment + '?export=dark')
+    await ready('overview')
+    const labels = await page.locator('.arch-label').allTextContents()
+    assert.ok(labels.includes('Create payment') && labels.includes('Refund payment'))
     console.log('Payment API operations, contracts, drill-down, search and repeated calls passed')
   }
   if (process.argv[5]) {
@@ -202,6 +206,9 @@ try {
     const members = () => page.locator('[data-component]').evaluateAll(cards => cards.map(c => c.dataset.component).sort())
     const app = ['client','auth','gateway','api','engine','payment','stock','provider','db','broker'].sort()
     assert.deepEqual(await members(), app)
+    await page.getByRole('button', { name: 'Evidence', exact: true }).click()
+    assert.match(await page.getByRole('dialog').innerText(), /routes\.toml/)
+    await page.keyboard.press('Escape')
     await page.locator('[data-group-toggle=workers]').press('Enter')
     await ready('overview')
     assert.ok(!(await members()).includes('payment'))
@@ -211,6 +218,15 @@ try {
     await page.locator('[data-component=payment][aria-pressed=true]').waitFor()
     await page.keyboard.press('Escape')
     assert.deepEqual(await members(), app)
+    await page.goto(catalog + '#view=view:compose')
+    await page.locator('[data-component=local]').waitFor()
+    await ready('overview')
+    await page.locator('[data-component=payment]').click()
+    const details = page.getByRole('dialog')
+    await details.getByText('Dependencies', { exact: true }).click()
+    assert.match(await details.innerText(), /Local records/)
+    assert.doesNotMatch(await details.innerText(), /Payment records/)
+    await page.keyboard.press('Escape')
     for (const [view, expected] of [
       ['view:compose', app.map(id => ({gateway:'proxy',db:'local'})[id] ?? id).sort()],
       ['view:kube', [...app,'git','argo','archive'].sort()], ['group:app/billing', ['db','engine','payment','provider']],
@@ -220,6 +236,7 @@ try {
       await page.waitForFunction(ids => !!window.laytraceExport?.length &&
         JSON.stringify([...document.querySelectorAll('[data-component]')].map(c => c.dataset.component).sort()) === JSON.stringify(ids), expected)
       assert.equal(await page.locator('.report-toolbar, .report-status, [role=dialog]').count(), 0)
+      if (view.startsWith('group:')) assert.match(await page.locator('.arch-heading').innerText(), /Group · Application Overview/i)
       assert.ok(await page.locator('.arch-caption').evaluateAll(labels => labels.every(el =>
         el.offsetLeft >= 0 && el.offsetTop >= 0 && el.offsetLeft + el.offsetWidth <= el.parentElement.offsetWidth + 1 &&
         el.offsetTop + el.offsetHeight <= el.parentElement.offsetHeight + 1)))
@@ -228,12 +245,17 @@ try {
     await ready('workflow')
     assert.equal(await page.locator('[data-kind=end]').count(), 2)
     assert.match(await page.locator('[data-layout]').innerText(), /401\s*Rejected/)
+    assert.deepEqual(await page.locator('.arch-label').allTextContents(),
+      ['Request token', 'Reply · Access token', 'Submit checkout', 'POST /checkouts', 'Start purchase'])
     await page.setViewportSize({width:800,height:450})
     await page.waitForFunction(() => document.documentElement.dataset.viewport === '800x450')
-    for (const theme of ['light', 'dark']) for (const [view, count] of [['app', 10], ['kube', 13]]) {
-      await page.goto(catalog + '?export=' + theme + '&aspect=1.777778#view=view:' + view)
+    for (const theme of ['light', 'dark']) for (const [view, cards, labels] of [
+      ['view:app', 10, 10], ['view:kube', 13, 13], ['workflow:auth', 7, 8], ['workflow:purchase', 9, 11],
+    ]) {
+      await page.goto(catalog + '?export=' + theme + '&aspect=1.777778#view=' + view)
+      await ready(view.startsWith('workflow:') ? 'workflow' : 'overview')
       await page.waitForFunction(() => document.documentElement.dataset.viewport === '800x450')
-      for (const selector of ['.node-name', '.arch-caption']) {
+      for (const [selector, count] of [['.node-name', cards], ['.arch-caption', labels]]) {
         const sizes = await page.locator(selector).evaluateAll(elements => {
           const scale = new DOMMatrix(getComputedStyle(document.querySelector('article')).transform).a
           return elements.map(el => parseFloat(getComputedStyle(el).fontSize) * scale)
@@ -262,6 +284,11 @@ try {
     await page.goto(cache + '#workflow=lookup')
     await ready('workflow')
     assert.equal(await page.locator('[data-kind=end]').count(), 2)
+    assert.doesNotMatch(await page.locator('[data-layout]').innerText(), /Read on every lookup/)
+    await page.goto(cache + '?export=light#view=workflow:direct')
+    await ready('workflow')
+    assert.match(await page.locator('.arch-heading').innerText(), /Historical workflow/)
+    assert.match(await page.locator('.arch-label').innerText(), /deleted · Read on every lookup/)
     console.log('Change review, current application and cache paths passed')
   }
   assert.deepEqual(errors, [])

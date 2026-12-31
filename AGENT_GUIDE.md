@@ -31,7 +31,7 @@ laytrace snapshot architecture.html -o overview.png
 laytrace snapshot architecture.html --view workflow:auth -o auth.png
 ```
 
-Choose the requested view from the returned workflow IDs. Inspect and link the editable JSON, offline HTML and requested PNGs. If local Chromium is unavailable, keep the generated files and explain the PNG dependency.
+Use a returned v2 selector with `--view` or a workflow ID with `--workflow`. Inspect and link the editable JSON, offline HTML and requested PNGs. If local Chromium is unavailable, keep the generated files and explain the PNG dependency.
 
 ### Report the effect of a change
 

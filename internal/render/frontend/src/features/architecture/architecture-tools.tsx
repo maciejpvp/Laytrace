@@ -8,7 +8,7 @@ import { DropdownMenu } from 'radix-ui'
 import { DiagramSearch } from '../diagram/resource-search'
 import { ChangeBadge } from './change-badge'
 import { hashFor, type Location } from './projection'
-import { search, type Diagram, type Selection, type Workflow, type Scope } from './model'
+import { search, type Diagram, type SearchSelection, type Flow, type Workflow, type Scope } from './model'
 
 export function ViewPicker({ flows, current, parent, views, expand }: {
   flows: Workflow[]; current: Location; parent?: () => void; views?: Scope[]; expand: () => void
@@ -69,13 +69,13 @@ export function ViewPicker({ flows, current, parent, views, expand }: {
 
 const pageSize = 50
 
-export function ArchitectureSearch({ doc, select }: { doc: Diagram; select: (path: string, selection: Selection) => void }) {
+export function ArchitectureSearch({ doc, flows, select }: { doc: Diagram; flows: Flow[]; select: (path: string, selection: SearchSelection) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(0)
-  const matches = useMemo(() => query.trim() ? search(doc, query) : [], [doc, query])
+  const matches = useMemo(() => query.trim() ? search(doc, query, flows) : [], [doc, query, flows])
   const offset = page * pageSize
 
   useEffect(() => {

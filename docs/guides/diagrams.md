@@ -12,8 +12,9 @@ Paste this into a regular chat with your coding agent.
 Set up Laytrace diagrams for this coding agent. Follow the official guide
 https://github.com/maciejpvp/Laytrace/blob/main/docs/INSTALL.md
 
-Check whether the Laytrace CLI supports "diagram --list-icons". Install
-or update it if needed. Install the full laytrace-diagram skill from
+Check "laytrace diagram --list-icons", "laytrace knowledge --help" and
+"laytrace snapshot --help" with --view support. Install or update the CLI
+if needed. Install the full laytrace-diagram skill from
 https://maciejpvp.github.io/Laytrace/skills/laytrace-diagram.tar.gz
 under ~/.agents/skills for Codex or ~/.claude/skills for Claude Code.
 Keep both schemas and the knowledge guide with the skill. Verify the CLI and skill files,

@@ -138,7 +138,12 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
     closeButton.current?.focus({ preventScroll: true })
   }, [page])
   let key: string, title: string, label: string, content: ReactNode
-  if ('node' in page) {
+  if ('control' in page) {
+    key = page.occurrence
+    title = page.control
+    label = 'Evidence'
+    content = <Evidence {...page} />
+  } else if ('node' in page) {
     const { node, method, endpoint } = page
     key = 'component:' + node.id
     title = method?.name ?? (endpoint ? routeName(endpoint) : node.name)
@@ -183,7 +188,10 @@ export function Inspector({ view, nodes, flows, pages, close, back, navigate, dr
         onInteractOutside={event => { if (!compact) event.preventDefault() }}>
         {!compact && resizable && <ResizeHandle axis="width" label="Resize inspector" panelId="arch-inspector" />}
         <InspectorHeader title={title} label={label} icon={'node' in page && symbol(page.node)} back={pages.length > 1 ? back : undefined} closeButton={closeButton} />
-        <div className={'arch-details ' + inspectorStyles.body} key={pages.length + key}>{content}</div>
+        <div className={'arch-details ' + inspectorStyles.body} key={pages.length + key}>
+          {'node' in page && page.vertex && <Evidence {...page.vertex} />}
+          {content}
+        </div>
       </RadixDialog.Content>
     </Dialog>}
   </Dock>

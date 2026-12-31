@@ -1,7 +1,8 @@
-import { changeText, qualification, type Component, type Diagram, type Flow, type Group, type Message, type Scope, type Status, type View } from './model.ts'
+import { changeText, participants, qualification, type Component, type Diagram, type Flow, type Group, type Message, type Scope, type Status, type View } from './model.ts'
+import type { Vertex } from './workflow.ts'
 
 export type Scene = {
-  nodes: { id: string; label: string; kind: string; component?: string; group?: string; parent?: string }[]
+  nodes: { id: string; label: string; kind: string; component?: string; group?: string; parent?: string; vertex?: Vertex }[]
   edges: (Status & { from: string; to: string; label: string; kind: string; messages: Message[]; primary?: boolean; retry?: boolean; occurrence?: string })[]
   groups: { id: string; name: string; kind: string; parent?: string }[]
   workflow?: string
@@ -12,73 +13,75 @@ export function caption(m: Message) {
   return [changeText(m.change), qualification(m), cue, m.label, m.outcome, m.condition].filter(Boolean).join(' · ')
 }
 
+// Visit each group once, parent first, even when the file lists children first.
+function subtree(groups: Group[] = [], focus?: Group) {
+  const children = new Map<string | undefined, Group[]>()
+  for (const g of groups) {
+    const siblings = children.get(g.parent)
+    if (siblings) siblings.push(g)
+    else children.set(g.parent, [g])
+  }
+  const queue = focus ? [focus] : children.get(undefined) ?? []
+  for (const g of queue) for (const child of children.get(g.id) ?? []) queue.push(child)
+  return queue
+}
+
 export function members(doc: Diagram, scope?: Scope, focus?: Group): View {
   if (!scope) return doc
-  const ids = new Set(scope.nodes), links = new Set(scope.connections)
+  const ids = new Set(focus ? subtree(scope.groups, focus).flatMap(g => g.members) : scope.nodes)
+  const links = new Set(scope.connections)
   let connections = doc.connections.filter(c => links.has(c.id!))
   if (focus) {
-    const groups = new Map(scope.groups!.map(g => [g.id, g]))
-    ids.clear()
-    for (const g of groups.values()) {
-      let parent: Group | undefined = g
-      while (parent && parent !== focus) parent = groups.get(parent.parent!)
-      if (parent) for (const id of g.members) ids.add(id)
-    }
     connections = connections.filter(c => ids.has(c.from) || ids.has(c.to))
     for (const m of connections) { ids.add(m.from); ids.add(m.to) }
   }
   return { nodes: doc.nodes.filter(n => ids.has(n.id)), connections }
 }
 
-export function project(view: View, scope?: Scope, collapsed = new Set<string>(), focus?: Group): Scene {
+export function project(view: View, scope?: Scope, collapsed = new Set<string>(), focus?: Group, exporting = false): Scene {
   const scene: Scene = { nodes: [], edges: [], groups: [] }
-  const groups = new Map(scope?.groups?.map(g => [g.id, g]))
-  const owner = new Map<string, Group>()
-  for (const group of groups.values()) for (const id of group.members) owner.set(id, group)
-  const hidden = new Map<string, string>()
-  const visible = new Set<Group>()
-  const counts = new Map<Group, { size: number; internal: number }>()
-  for (const component of view.nodes) {
-    const { id, name } = component
-    const ancestors: Group[] = []
-    for (let group = owner.get(id); group; group = groups.get(group.parent!)) {
-      ancestors.unshift(group)
-      if (group === focus) break
-    }
-    if (focus && ancestors[0] !== focus) ancestors.length = 0
-    for (const group of ancestors) {
-      if (collapsed.has(group.id)) {
-        const count = counts.get(group) ?? { size: 0, internal: 0 }
-        count.size++
-        counts.set(group, count)
-        hidden.set(id, group.id)
-        break
-      }
-      visible.add(group)
-    }
-    if (!hidden.has(id)) scene.nodes.push({ id, label: name, component: id, kind: 'component', parent: ancestors.at(-1)?.id })
+  const owner = new Map<string, string>()
+  const hidden = new Map<string | undefined, Group>()
+  const counts = new Map<Group, { size: number; internal: number; flags: Set<string> }>()
+  for (const g of subtree(scope?.groups, focus)) {
+    const parent = g === focus ? undefined : g.parent
+    const aggregate = hidden.get(parent) ?? (collapsed.has(g.id) ? g : undefined)
+    if (aggregate) hidden.set(g.id, aggregate)
+    else scene.groups.push({ id: g.id, name: g.name, kind: g.kind, parent })
+    for (const id of g.members) owner.set(id, g.id)
   }
-  for (const g of visible) scene.groups.push({ id: g.id, name: g.name, kind: g.kind, parent: g === focus ? undefined : g.parent })
-  const deleted = new Set(view.nodes.filter(n => n.change === 'deleted').map(n => n.id))
+  for (const node of view.nodes) {
+    const parent = owner.get(node.id)
+    const aggregate = hidden.get(parent)
+    if (aggregate) {
+      const count = counts.get(aggregate) ?? { size: 0, internal: 0, flags: new Set<string>() }
+      count.size++
+      count.flags.add(qualification(node)).add(changeText(node.change))
+      counts.set(aggregate, count)
+    } else scene.nodes.push({ id: node.id, label: node.name, component: node.id, kind: 'component', parent })
+  }
   const pairs = new Map<string, Scene['edges'][number]>()
   const primary = new Set(scope?.primaryPath)
-  const endpoint = (id: string) => hidden.has(id) ? 'group:' + hidden.get(id) : id
+  const endpoint = (id: string, group?: Group) => group ? 'group:' + group.id : id
   for (const [i, m] of view.connections.entries()) {
-    const from = endpoint(m.from), to = endpoint(m.to)
-    if (from === to && hidden.has(m.from)) {
-      counts.get(groups.get(hidden.get(m.from)!)!)!.internal++
+    const source = hidden.get(owner.get(m.from)), target = hidden.get(owner.get(m.to))
+    if (source && source === target) {
+      const count = counts.get(source)!
+      count.internal++
+      count.flags.add(qualification(m)).add(changeText(m.change))
       continue
     }
-    const change = deleted.has(m.from) || deleted.has(m.to) ? 'deleted' : m.change
+    const from = endpoint(m.from, source), to = endpoint(m.to, target)
+    const { change } = m
     const kind = m.kind ?? (m.details?.mode === 'async' ? 'async' : 'call')
-    // Retain legacy operation bundles only for matching semantics and endpoints.
-    const key = JSON.stringify([m.from, m.to, kind, change, m.outcome, m.evidence, scope && i])
+    // Static readers cannot open the Inspector to unpack legacy bundles.
+    const key = scope || exporting ? String(i) : JSON.stringify([m.from, m.to, kind, change, m.outcome, m.evidence])
     const bundle = pairs.get(key)
     if (bundle) {
       bundle.messages.push(m)
       bundle.label = [changeText(change), kind === 'async' && 'Async', bundle.messages.length + ' operations'].filter(Boolean).join(' · ')
     } else {
-      const edge = { from, to, label: caption({ ...m, change }), messages: [m], kind, change, occurrence: m.id ?? 'edge:' + i,
+      const edge = { from, to, label: caption(m), messages: [m], kind, change, occurrence: m.id ?? 'edge:' + i,
         primary: m.primary || primary.has(m.id!) }
       pairs.set(key, edge)
       scene.edges.push(edge)
@@ -86,7 +89,7 @@ export function project(view: View, scope?: Scope, collapsed = new Set<string>()
   }
   for (const [g, count] of counts) scene.nodes.push({
     id: 'group:' + g.id, group: g.id, kind: 'group', parent: g === focus ? undefined : g.parent,
-    label: [g.name, g.kind, count.size + ' members', count.internal && count.internal + ' internal'].filter(Boolean).join(' · '),
+    label: [g.name, g.kind, count.size + ' members', count.internal && count.internal + ' internal', ...count.flags].filter(Boolean).join(' · '),
   })
   return scene
 }
@@ -104,7 +107,12 @@ export function locate(doc: Diagram, flows: Flow[], params: URLSearchParams): Lo
     if ((selector === 'overview' || selector === 'view:overview') && doc.schemaVersion === 1) return location
     if (selector.startsWith('workflow:')) {
       location.flow = flows.find(f => selector === 'workflow:' + f.id)
-      return location.flow ? location : undefined
+      if (!location.flow) return
+      if (location.flow.vertices) {
+        const ids = new Set(participants(location.flow))
+        location.view = { nodes: doc.nodes.filter(n => ids.has(n.id)), connections: location.flow.vertices.flatMap(v => v.message ?? []) }
+      }
+      return location
     }
     if (selector.startsWith('component:')) {
       for (const id of selector.slice('component:'.length).split('/')) {

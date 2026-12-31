@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"laytrace/internal/diagram"
 )
 
 func get(t *testing.T, path string) []byte {
@@ -23,6 +25,85 @@ func TestIdentity(t *testing.T) {
 	var snap snapshot
 	if snap.sameIdentity(record{"identifiers": []any{"primary-db"}}, record{"identifiers": []any{"primary-db-copy"}}) {
 		t.Fatal("distinct storage reused an ID")
+	}
+	snap.old.Files = map[string]string{"old.go": "abc:", "other.go": "abc:"}
+	snap.current.Files = map[string]string{"other.go": "abc:"}
+	before := record{"evidence": []any{record{"file": "old.go"}}}
+	after := record{"evidence": []any{record{"file": "other.go"}}}
+	if snap.sameIdentity(before, after) {
+		t.Fatal("mistook a preexisting duplicate for a rename")
+	}
+}
+
+func TestConflictingRoute(t *testing.T) {
+	p := project(t, false)
+	dir := filepath.Join(p.root, ".laytrace")
+	candidate := filepath.Join(dir, "local", "candidate.json")
+	write(t, dir, "local/candidate.json", sample)
+	if _, err := p.Publish(candidate, check(t, p).Revision); err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(sample, `"to":"b"`, `"to":"c"`, 1)
+	write(t, dir, shared, edited)
+	r, err := p.Publish(candidate, check(t, p).Revision)
+	if err == nil || !slices.Equal(r.Conflicts, []string{"connection:publish.to"}) {
+		t.Fatalf("marked an unsupported endpoint verified: %v %v", r, err)
+	}
+	if string(get(t, filepath.Join(dir, shared))) != edited || check(t, p).Reason != "definition-changed" {
+		t.Fatal("shared edit or unverified state lost")
+	}
+}
+
+func TestNewIgnoredEvidence(t *testing.T) {
+	p := project(t, true)
+	write(t, p.root, ".gitignore", "event.proto\n")
+	candidate := filepath.Join(p.root, ".laytrace", "local", "candidate.json")
+	write(t, p.root, ".laytrace/local/candidate.json", sample)
+	initial := check(t, p)
+	if slices.Contains(initial.Changed, "event.proto") {
+		t.Fatal("included undeclared ignored path")
+	}
+	if _, err := p.Publish(candidate, initial.Revision); err == nil {
+		t.Fatal("published unreviewed evidence")
+	}
+	review, err := p.Check(candidate)
+	if err != nil || !slices.Contains(review.Changed, "event.proto") {
+		t.Fatal(review, err)
+	}
+	write(t, p.root, "event.proto", "new")
+	if _, err := p.Publish(candidate, review.Revision); err == nil {
+		t.Fatal("published modified ignored evidence")
+	}
+	review, err = p.Check(candidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Publish(candidate, review.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if r := check(t, p); len(r.Reused) != 6 {
+		t.Fatal(r)
+	}
+	write(t, p.root, "event.proto", "updated")
+	if r := check(t, p); !slices.Equal(r.Reused, []string{"node:c"}) {
+		t.Fatal(r)
+	}
+}
+
+func TestLargeMergedDefinition(t *testing.T) {
+	var s snapshot
+	if _, conflicts := s.merge([]byte(sample)); len(conflicts) != 0 {
+		t.Fatal(conflicts)
+	}
+	s.old = s.current
+	s.old.Version = 1
+	s.raw = []byte(strings.Replace(sample, "Consumer", "Manual name", 1))
+	// Indentation alone would push this compact definition over the byte limit.
+	ids := strings.Repeat(`"id",`, 100000) + `"last"`
+	draft := strings.Replace(sample, `"id":"a"`, `"id":"a","identifiers":[`+ids+`]`, 1)
+	got, conflicts := s.merge([]byte(draft))
+	if len(conflicts) != 0 || len(got) > diagram.MaxBytes || !bytes.Contains(got, []byte("Manual name")) || !bytes.Contains(got, []byte(ids)) {
+		t.Fatal(len(got), conflicts)
 	}
 }
 

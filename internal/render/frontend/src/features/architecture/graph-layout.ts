@@ -43,25 +43,27 @@ async function arrange(request: ArchitectureRequest, direction: string, gap: num
     'elk.spacing.nodeNode': String(gap + (compact ? 4 : 12)), 'elk.layered.spacing.nodeNodeBetweenLayers': String(gap),
     'elk.spacing.edgeNode': edgeGap, 'elk.layered.spacing.edgeNodeBetweenLayers': edgeGap,
     'elk.spacing.edgeLabel': '7', 'elk.spacing.edgeEdge': compact ? '14' : '22',
+    'elk.spacing.portPort': compact ? '13' : '16',
     'elk.layered.wrapping.strategy': wrap ? 'MULTI_EDGE' : 'OFF',
   }
   const tree = new Map<string | undefined, ElkNode[]>([[undefined, []]])
   for (const n of nodes) if (n.kind === 'boundary') tree.set(n.id, [])
   for (const n of nodes) tree.get(n.parent)!.push({
     id: 'n:' + n.id, width: n.width, height: n.height,
-    ...(n.kind === 'boundary' && {
-      children: tree.get(n.id),
-      layoutOptions: {
-        ...options,
-        'elk.padding': `[top=${n.height + (compact ? 8 : 24)},left=${pad},bottom=${pad},right=${pad}]`,
-        'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-        'elk.nodeSize.minimum': '(' + n.width + ',' + (n.height + 48) + ')',
-      },
-    }),
+    children: tree.get(n.id),
+    layoutOptions: n.kind === 'boundary' ? {
+      ...options,
+      'elk.padding': `[top=${n.height + (compact ? 8 : 24)},left=${pad},bottom=${pad},right=${pad}]`,
+      'elk.nodeSize.constraints': 'MINIMUM_SIZE',
+      'elk.nodeSize.minimum': '(' + n.width + ',' + (n.height + 48) + ')',
+    } : {
+      'elk.nodeSize.constraints': '[PORTS, MINIMUM_SIZE]',
+      'elk.nodeSize.minimum': '(' + n.width + ',' + n.height + ')',
+    },
   })
-  // Keep the loop in wrapped layouts so ELK can choose a cut across it.
+  // Rank the first pass through a loop, restoring retry arrows after placement.
   const reverse = (edge: ArchitectureRequest['edges'][number]) =>
-    !!(edge.reply || edge.retry && !wrap) !== !!folded?.has(edge.reply ? edge.to : edge.from)
+    !!(edge.reply || edge.retry) !== !!folded?.has(edge.reply ? edge.to : edge.from)
   const result = await elk.layout<ElkNode>({
     id: 'root', layoutOptions: options, children: tree.get(undefined),
     edges: edges.map(({ from, to, label, width, height, primary, retry }, i) => ({
@@ -140,21 +142,20 @@ export async function layoutArchitecture(request: ArchitectureRequest): Promise<
     ? Math.max(layout.width + 24, (layout.height + 64) * aspect)
     : Math.max(layout.width, (layout.height + 100) * aspect)
   const wrap = workflow && nodes.length >= 5
+  const gap = request.compact ? (workflow ? 12 : 10) : 24
   const attempts = [
-    ...(request.compact ? [
-      [direction, 10, false, aspect, undefined] as const,
-      ...exportFolds(request).map(([axis, set]) => [axis, 10, false, aspect, set] as const),
-    ] : []),
-    [direction, 24, wrap, aspect],
-    [direction, 24, true, wrap ? aspect * 1.4 : aspect],
+    [direction, gap, wrap, aspect],
+    ...(request.compact && !workflow ? exportFolds(request).map(([axis, set]) =>
+      [axis, gap, false, aspect, set] as const) : [[direction, gap, true, wrap ? aspect * 1.6 : aspect] as const]),
+    [direction, 24, false, aspect],
     [direction, 58, false, aspect],
     ['DOWN', 40, false, aspect],
   ] as const
-  for (const [axis, gap, wrapLayers, ratio, folded] of attempts) {
-    if (request.compact && best && gap !== 10) break
+  for (const [axis, spacing, wrapLayers, ratio, folded] of attempts) {
+    if (best && spacing > gap) break
     if (wrapLayers && nodes.length < 4) continue
     try {
-      const scene = await arrange({ ...request, aspect: ratio }, axis, gap, wrapLayers, folded)
+      const scene = await arrange({ ...request, aspect: ratio }, axis, spacing, wrapLayers, folded)
       if (scene && (!best || extent(scene) < extent(best))) best = scene
       if (best && !request.compact && (workflow && wrapLayers || best.layout.width <= (best.layout.height + 120) * aspect * 1.18)) break
     } catch {

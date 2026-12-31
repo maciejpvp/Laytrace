@@ -41,6 +41,17 @@ test('compound boundaries, reverse calls and self loops preserve measured labels
   assert.equal(result.layout.positions.get('api')!.depth, 2)
 })
 
+test('parallel calls leave room for every 12px arrowhead on compact cards', async () => {
+  const { routes } = await check({
+    ...base, compact: true, nodes: ['client', 'api'].map(id => ({ ...node(id), height: 40 })),
+    edges: Array.from({ length: 8 }, (_, i) => edge('client', 'api', 'Request ' + i)),
+  })
+  const tips = routes.map(route => route!.points.at(-1)!)
+  for (const [i, a] of tips.entries()) {
+    for (const b of tips.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 12)
+  }
+})
+
 test('decision outcomes, parallel branches, joins and retries have complete paths', async () => {
   await check({
     ...base, workflow: true,

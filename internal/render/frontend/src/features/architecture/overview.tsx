@@ -57,19 +57,22 @@ export function Overview({ scene, toggle, nodes, card, inspect, selected, export
         {label} <span aria-hidden>{expanded ? '−' : '+'}</span>
       </Button>
   }
-  function face({ id, component, kind, label, group }: Scene['nodes'][number]) {
+  function face({ id, component, kind, label, group, vertex }: Scene['nodes'][number]) {
     if (kind === 'component') return card(component!, id)
     if (group) return heading(group, label, false)
     const content = <span>{label}</span>
-    return component ? <Button unstyled className="arch-shape" aria-pressed={!!selected && 'node' in selected && selected.occurrence === id}
-      onClick={() => inspect({ node: nodes.get(component)!, occurrence: id })}>{content}</Button> :
-      <div className="arch-shape">{content}</div>
+    const node = component && nodes.get(component)
+    if (!node && !vertex?.evidence?.length) return <div className="arch-shape">{content}</div>
+    const active = selected?.occurrence ? selected.occurrence === id : selected && 'node' in selected && selected.node === node
+    return <Button unstyled className="arch-shape" aria-pressed={!!active}
+      onClick={() => inspect(node ? { node, vertex, occurrence: id, method: node.functions?.find(fn => fn.id === vertex?.targetFunction) }
+        : { control: label, evidence: vertex?.evidence, occurrence: id })}>{content}</Button>
   }
   const names = new Map(scene.nodes.map(n => [n.id, n.label]))
-  const links = scene.edges.map(({ from, to, messages, kind, change, occurrence, primary, retry, label }) => {
-    const title = names.get(from) + ' → ' + names.get(to) + ' · ' + label
-    const active = !!selected && 'messages' in selected && (occurrence && selected.occurrence
-      ? selected.occurrence === occurrence : messages.includes(selected.messages[0]))
+  const links = scene.edges.map(({ from, to, messages, kind, change, occurrence, primary, retry, label, evidence }) => {
+    const title = names.get(from) + ' → ' + names.get(to) + (label ? ' · ' + label : '')
+    const active = !!selected && !('node' in selected) && (occurrence && selected.occurrence
+      ? selected.occurrence === occurrence : 'messages' in selected && messages.includes(selected.messages[0]))
     const paint = connectionPaint(change, kind !== 'reply')
     const control = kind === 'control'
     const dashed = control || kind === 'reply' || kind === 'event' || kind === 'async' || change === 'deleted'
@@ -82,7 +85,8 @@ export function Overview({ scene, toggle, nodes, card, inspect, selected, export
       title, active, wire, underlay: !dashed ? paint.underlay : undefined, stream: !dashed ? paint.stream : undefined,
       className: cn('arch-caption', control ? 'arch-control' : 'arch-label', primary && 'font-bold',
         change && 'change-' + changeKind[change]),
-      open: messages.length ? () => inspect({ messages, occurrence, workflow: scene.workflow }) : undefined,
+      open: messages.length ? () => inspect({ messages, occurrence, workflow: scene.workflow })
+        : evidence?.length && occurrence ? () => inspect({ control: title, evidence, occurrence }) : undefined,
     }
   })
   if (result?.scene !== scene || result.aspect !== aspect) return <>

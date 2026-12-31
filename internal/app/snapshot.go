@@ -58,9 +58,7 @@ func (a *App) Snapshot(ctx context.Context, input, output string, options Snapsh
 	if options.Workflow != "" {
 		var ids []string
 		for _, w := range doc.Workflows {
-			if doc.V2 == nil || w.Change == nil || *w.Change != "deleted" {
-				ids = append(ids, w.ID)
-			}
+			ids = append(ids, w.ID)
 		}
 		if !slices.Contains(ids, options.Workflow) {
 			if len(ids) == 0 {

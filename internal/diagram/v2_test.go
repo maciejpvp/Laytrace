@@ -25,7 +25,7 @@ func TestCatalog(t *testing.T) {
 	for _, tc := range []struct{ old, new, want string }{
 		{`"view:app"`, `"view:missing"`, "defaultView"},
 		{`"parent": "workers"`, `"parent":"billing"`, "parent"},
-		{`"operation": "jwt"`, `"operation":"jwt","message":{"from":"auth","to":"client","label":"call"}`, "operation"},
+		{`"operation": "tokenReturn"`, `"operation":"tokenReturn","message":{"from":"auth","to":"client","label":"call"}`, "operation"},
 		{`"targetFunction": "checkout"`, `"targetFunction":"unknown"`, "targetFunction"},
 		{`"outcome": "Invalid"`, `"outcome":"Valid"`, "outcome"},
 		{`"to": "deny"`, `"to":"done"`, "vertices"},
@@ -95,6 +95,7 @@ func TestHistoricalIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, input := range []string{
+		strings.Replace(string(data), `"view:review"`, `"workflow:direct"`, 1),
 		strings.Replace(string(data), `"operation":"read"`, `"operation":"always"`, 1),
 		strings.Replace(string(data), `"get","read","put","authorize"`, `"get","always","put","authorize"`, 1),
 	} {
@@ -105,12 +106,89 @@ func TestHistoricalIsolation(t *testing.T) {
 }
 
 func TestCredentialFields(t *testing.T) {
-	for _, input := range []string{`{"configuration":{"password":"dummyCanary"}}`, `{"sections":[{"text":"api_key=DummyCanary"}]}`, `{"source":"https://me:dummyCanary@host"}`, `{"code":"Authorization: Bearer dummyCanary"}`} {
+	for _, input := range []string{
+		`{"configuration":{"password":"dummyCanary"}}`,
+		`{"configuration":{"DB_PASSWORD":"dummyCanary"}}`,
+		`{"configuration":{"AWS_SECRET_ACCESS_KEY":"dummyCanary"}}`,
+		`{"configuration":{"refreshToken":"dummyCanary"}}`,
+		`{"configuration":{"Authorization":"Basic dummyCanary"}}`,
+		`{"sections":[{"text":"api_key=DummyCanary"}]}`,
+		`{"source":"https://me:dummyCanary@host"}`,
+		`{"code":"Authorization: Bearer dummyCanary"}`,
+		`{"code":"Authorization: Basic dummyCanary"}`,
+		`{"code":"{\"password\":\"dummyCanary\"}"}`,
+		`{"description":"-----BEGIN PKCS8 PRIVATE KEY----- dummyCanary"}`,
+	} {
 		if err := Safe([]byte(input)); err == nil || strings.Contains(err.Error(), "Canary") {
-			t.Fatal("unsafe credential or diagnostic")
+			t.Errorf("unsafe credential or diagnostic for %s", input)
 		}
 	}
-	if err := Safe([]byte(`{"label":"JWT access token","response":{"token":"string"}}`)); err != nil {
+	if err := Safe([]byte(`{"label":"JWT access token","authentication":"Bearer authentication","response":{"token":"string","refreshToken":"JWT","password":"String"}}`)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestIndependentBranches(t *testing.T) {
+	w := Process{
+		Vertices: []Vertex{
+			{ID: "start", Kind: "start"}, {ID: "split", Kind: "fork", Sync: "independent"},
+			{ID: "a", Kind: "action", Label: "Record"}, {ID: "b", Kind: "action", Label: "Notify"},
+			{ID: "done", Kind: "end"}, {ID: "sent", Kind: "end"},
+		},
+		Transitions: []Transition{
+			{ID: "1", From: "start", To: "split"}, {ID: "2", From: "split", To: "a"},
+			{ID: "3", From: "split", To: "b"}, {ID: "4", From: "a", To: "done"},
+			{ID: "5", From: "b", To: "sent"},
+		},
+	}
+	if err := w.validate(newReferences(), nil); err != nil {
+		t.Fatal(err)
+	}
+	w.Vertices = w.Vertices[:5]
+	w.Transitions[4].To = "a"
+	for _, retry := range []bool{false, true} {
+		w.Transitions[4].Retry = retry
+		w.Transitions[4].Outcome = "Recorded"
+		if err := w.validate(newReferences(), nil); err == nil {
+			t.Errorf("independent branch can enter its sibling (retry=%v)", retry)
+		}
+	}
+}
+
+func TestRetryAfterJoin(t *testing.T) {
+	w := Process{
+		Vertices: []Vertex{
+			{ID: "start", Kind: "start"}, {ID: "pending", Kind: "decision", Label: "More jobs?"},
+			{ID: "split", Kind: "fork", Sync: "all"}, {ID: "done", Kind: "end"},
+			{ID: "a", Kind: "action", Label: "Record"}, {ID: "b", Kind: "action", Label: "Notify"},
+			{ID: "both", Kind: "join", Sync: "all"},
+		},
+		Transitions: []Transition{
+			{ID: "1", From: "start", To: "pending"}, {ID: "2", From: "pending", To: "split", Outcome: "Yes"},
+			{ID: "3", From: "pending", To: "done", Outcome: "No"}, {ID: "4", From: "split", To: "a"},
+			{ID: "5", From: "split", To: "b"}, {ID: "6", From: "a", To: "both"},
+			{ID: "7", From: "b", To: "both"}, {ID: "8", From: "both", To: "pending", Retry: true, Outcome: "Next job"},
+		},
+	}
+	if err := w.validate(newReferences(), nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCurrentReferencesToRemovedFunctions(t *testing.T) {
+	const definition = `{"schemaVersion":2,"title":"Test","defaultView":"view:app",
+		"comparison":{"base":"before","target":"after","scope":"Test"},
+		"nodes":[{"id":"a","name":"API",%s}],
+		"connections":[],"workflows":[],"views":[{"id":"app","kind":"application","name":"App","nodes":["a"],"connections":[]}]}`
+	const removed = `"functions":[{"id":"old","name":"Old","change":"deleted"}]`
+	for _, fields := range []string{
+		removed + `,"endpoints":[{"endpoint":"/","targetFunction":"old"}]`,
+		`"internals":{"nodes":[{"id":"b","name":"Handler",` + removed + `}],
+		  "connections":[{"from":"b","to":"b","label":"Call","details":{"targetFunction":"old"}}]}`,
+	} {
+		input := fmt.Sprintf(definition, fields)
+		if _, err := Read(strings.NewReader(input), nil); err == nil || !strings.Contains(err.Error(), "historical") {
+			t.Errorf("expected historical target error, got %v", err)
+		}
 	}
 }

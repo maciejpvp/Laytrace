@@ -8,8 +8,10 @@ import { App } from './views/App'
 import { Architecture } from './features/architecture/architecture'
 import './theme.css'
 
-const data: EmbeddedGraph = JSON.parse(document.getElementById('laytrace-data')!.textContent!)
-const graph: Graph = { ...data, nodes: data.nodes ?? [], edges: data.edges ?? [] }
+function graph(): Graph {
+  const data: EmbeddedGraph = JSON.parse(document.getElementById('laytrace-data')!.textContent!)
+  return { ...data, nodes: data.nodes ?? [], edges: data.edges ?? [] }
+}
 const icons: ServiceIcons = JSON.parse(document.getElementById('laytrace-icons')!.textContent!)
 const diagram = document.getElementById('laytrace-diagram')
 const costData = document.getElementById('laytrace-costs')
@@ -23,8 +25,8 @@ for (const [name, value] of Object.entries(motionVariables)) {
 flushSync(() => root.render(
   <LazyMotion features={domMax} strict>
     <MotionConfig transition={motionPresets.content} reducedMotion="user">
-      {diagram ? <Architecture doc={JSON.parse(diagram.textContent!)} graph={graph} icons={icons} /> :
-        <App graph={graph} icons={icons} costs={costs} />}
+      {diagram ? <Architecture doc={JSON.parse(diagram.textContent!)} icons={icons} /> :
+        <App graph={graph()} icons={icons} costs={costs} />}
     </MotionConfig>
   </LazyMotion>,
 ))

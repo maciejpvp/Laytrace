@@ -205,10 +205,10 @@
       ]
     },
     {
-      "id": "jwt",
+      "id": "tokenReturn",
       "from": "auth",
       "to": "client",
-      "label": "JWT access token",
+      "label": "Access token",
       "kind": "reply",
       "evidence": [
         {
@@ -422,7 +422,7 @@
       ],
       "connections": [
         "token",
-        "jwt",
+        "tokenReturn",
         "post",
         "route",
         "start",
@@ -485,7 +485,7 @@
       ],
       "connections": [
         "token",
-        "jwt",
+        "tokenReturn",
         "post",
         "route",
         "start",
@@ -537,7 +537,7 @@
       ],
       "connections": [
         "token",
-        "jwt",
+        "tokenReturn",
         "start",
         "charge",
         "reserve",
@@ -622,7 +622,7 @@
         {
           "id": "b",
           "kind": "interaction",
-          "operation": "jwt"
+          "operation": "tokenReturn"
         },
         {
           "id": "c",

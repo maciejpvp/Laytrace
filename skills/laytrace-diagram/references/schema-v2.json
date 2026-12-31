@@ -774,7 +774,10 @@
           "$ref": "#/$defs/bool"
         },
         "change": {
-          "$ref": "#/$defs/change"
+          "$ref": "#/$defs/change",
+          "not": {
+            "const": "deleted"
+          }
         },
         "evidence": {
           "type": "array",
@@ -877,9 +880,54 @@
             "required": [
               "sync"
             ]
+          },
+          "else": {
+            "properties": {
+              "sync": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "join"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sync": {
+                "enum": [
+                  "all",
+                  "any"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "wait"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "ongoing": {
+                "const": false
+              }
+            }
           }
         }
-      ]
+      ],
+      "dependentRequired": {
+        "targetFunction": [
+          "component"
+        ]
+      }
     },
     "transition": {
       "type": "object",
@@ -904,7 +952,10 @@
           "$ref": "#/$defs/bool"
         },
         "change": {
-          "$ref": "#/$defs/change"
+          "$ref": "#/$defs/change",
+          "not": {
+            "const": "deleted"
+          }
         },
         "evidence": {
           "type": "array",
@@ -917,7 +968,22 @@
         "id",
         "from",
         "to"
-      ]
+      ],
+      "if": {
+        "required": [
+          "retry"
+        ],
+        "properties": {
+          "retry": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "outcome"
+        ]
+      }
     },
     "process": {
       "type": "object",

@@ -42,14 +42,23 @@ export function lower(flow: Flow) {
 }
 
 export function workflowScene(flow: Flow, components: Map<string, Component>): Scene {
-  const { vertices, transitions } = lower(flow)
+  let { vertices, transitions } = lower(flow)
   const scene: Scene = { nodes: [], edges: [], groups: [], workflow: flow.id }
   const ids = new Map(vertices.map(v => [v.id, v]))
   const occurrence = (id: string) => flow.id + ':' + id
   const exit = (id: string) => occurrence(id) + (ids.get(id)?.message ? ':to' : '')
-  const historical = (v: Vertex) => flow.change === 'deleted' || v.change === 'deleted' ||
-    v.message?.change === 'deleted' || (v.message &&
-      [v.message.from, v.message.to].some(id => components.get(id)?.change === 'deleted'))
+  function historical(v: Vertex) {
+    return flow.change === 'deleted' || v.change === 'deleted' || v.message?.change === 'deleted'
+  }
+  // Legacy steps can mix current and removed calls. Bypass history without losing a branch outcome.
+  if (!flow.vertices && flow.change !== 'deleted') {
+    const next = new Map(transitions.map(t => [t.from, t.to]))
+    transitions = transitions.filter(t => !historical(ids.get(t.from)!)).map(t => {
+      let to = t.to
+      while (historical(ids.get(to)!)) to = next.get(to)!
+      return { ...t, to }
+    })
+  }
 
   // Reuse a participant only along an unambiguous continuation. Every other
   // transition is control flow, never a new service-to-service message.
@@ -61,16 +70,16 @@ export function workflowScene(flow: Flow, components: Map<string, Component>): S
   }
   for (const t of transitions) {
     const a = ids.get(t.from)!, b = ids.get(t.to)!
-    if (flow.change !== 'deleted' && (historical(a) || historical(b))) continue
     const change = flow.change === 'deleted' ? 'deleted' : t.change
     if (a.message && b.message && a.message.to === b.message.from && !multiple.has(t.to) &&
-      !t.outcome && !t.retry && !t.change && !t.evidence?.length) {
+      !t.outcome && !t.retry && !t.change && !t.primary && !t.evidence?.length) {
       reuse.set(t.to, exit(t.from))
     } else {
+      const continuation = !change && !t.evidence?.length && (a.kind === 'start' || b.kind === 'end') ? '' : 'Then'
       scene.edges.push({
         from: exit(t.from), to: occurrence(t.to), messages: [], kind: 'control',
-        label: [changeText(change), qualification(t), t.retry && 'Retry', t.outcome ?? 'Then'].filter(Boolean).join(' · '),
-        primary: t.primary, retry: t.retry, change,
+        label: [changeText(change), qualification(t), t.retry && 'Retry', t.outcome || continuation].filter(Boolean).join(' · '),
+        primary: t.primary, retry: t.retry, change, evidence: t.evidence, occurrence: flow.id + '::' + t.id,
       })
     }
   }
@@ -79,17 +88,18 @@ export function workflowScene(flow: Flow, components: Map<string, Component>): S
     if (!m) {
       const component = v.component && components.get(v.component)
       const label = [changeText(v.change), qualification(v), component && qualification(component), component && component.name, v.label ?? v.kind,
-        v.targetFunction, v.condition, v.sync, v.ongoing && 'ongoing'].filter(Boolean).join(' · ')
-      scene.nodes.push({ id, label, kind: v.kind, component: v.component })
+        component && component.functions?.find(fn => fn.id === v.targetFunction)?.name, v.condition, v.sync, v.ongoing && 'ongoing'].filter(Boolean).join(' · ')
+      scene.nodes.push({ id, label, kind: v.kind, component: v.component, vertex: v })
       continue
     }
     const from = reuse.get(v.id) ?? id, to = exit(v.id)
     if (from === id) scene.nodes.push({ id, component: m.from, label: components.get(m.from)!.name, kind: 'component' })
     scene.nodes.push({ id: to, component: m.to, label: components.get(m.to)!.name, kind: 'component' })
     const change = historical(v) ? 'deleted' : v.change ?? m.change
-    const label = [qualification(v), caption({ ...m, change })].filter(Boolean).join(' · ')
+    const message = change === m.change ? m : { ...m, change }
+    const label = caption(message)
     scene.edges.push({ from, to, kind: m.kind ?? m.details?.mode ?? 'call', label, change,
-      primary: m.primary, messages: [m], occurrence: id })
+      primary: m.primary, messages: [message], occurrence: id })
   }
   return scene
 }

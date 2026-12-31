@@ -45,6 +45,18 @@
         {"id":"fill","from":"miss","to":"put"},
         {"id":"finish","from":"put","to":"loaded"}
       ]
+    },
+    {
+      "id":"direct","name":"Unconditional lookup","change":"deleted",
+      "vertices":[
+        {"id":"begin","kind":"start"},
+        {"id":"read","kind":"interaction","operation":"always"},
+        {"id":"return","kind":"end","label":"Return stored value"}
+      ],
+      "transitions":[
+        {"id":"load","from":"begin","to":"read"},
+        {"id":"finish","from":"read","to":"return"}
+      ]
     }
   ]
 }

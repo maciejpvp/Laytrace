@@ -349,9 +349,7 @@ func (d Document) Selectors() []string {
 		}
 	}
 	for _, w := range d.Workflows {
-		if !deleted(w.Change) || d.V2 == nil {
-			result = append(result, "workflow:"+w.ID)
-		}
+		result = append(result, "workflow:"+w.ID)
 	}
 	var walk func(string, View)
 	walk = func(prefix string, v View) {

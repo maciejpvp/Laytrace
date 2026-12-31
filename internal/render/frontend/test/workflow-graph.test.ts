@@ -24,6 +24,22 @@ test('terminal arms cannot continue into sibling', () => {
   assert.equal(vertices.filter(v => v.kind === 'end').length, 2)
   assert.deepEqual(transitions.filter(t => t.to.startsWith('end')).map(t => t.from), ['5', '10'])
 })
+
+test('legacy removed calls stay visible without breaking active paths or branch outcomes', () => {
+  const doc: Diagram = { schemaVersion: 1, title: 'Changes', nodes: [{ id: 'app', name: 'App' }],
+    connections: [{ id: 'old', from: 'app', to: 'app', label: 'Before', change: 'deleted' }],
+    workflows: [{ id: 'run', name: 'Run', steps: [
+      { operation: 'old' },
+      { decision: 'Retry?', yes: [{ operation: 'old' }, { from: 'app', to: 'app', label: 'Retry' }], no: [{ operation: 'old' }] },
+    ] }] }
+  const graph = workflowScene(workflows(doc)[0], new Map([['app', doc.nodes[0]]]))
+  const active = graph.edges.filter(e => e.change !== 'deleted')
+  assert.equal(graph.edges.length - active.length, 3)
+  assert.deepEqual(active.map(e => [e.from, e.to, e.label]), [
+    ['run:start','run:decision1',''], ['run:decision1','run:3','yes'],
+    ['run:decision1','run:end4','no'], ['run:3:to','run:end3',''], ['run:3','run:3:to','Retry'],
+  ])
+})
 test('parallel siblings are connected only by the explicit join, even with repeated self calls', () => {
   const doc: Diagram = { schemaVersion: 2, views: [], title: 'Tasks', defaultView: 'workflow:jobs',
     nodes: [{ id: 'api', name: 'API' }], connections: [{ id: 'save', from: 'api', to: 'api', label: 'Save' }],

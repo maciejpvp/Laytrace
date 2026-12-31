@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -57,12 +58,81 @@ func project(t *testing.T, withGit bool) *Project {
 }
 func check(t *testing.T, p *Project) Review {
 	t.Helper()
-	r, err := p.Check()
+	r, err := p.Check("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return r
 }
+
+func TestSettingsOutsideProject(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(t.TempDir(), "config")
+	if err := os.Symlink(root, link); err != nil {
+		t.Skip(err)
+	}
+	for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(key, link)
+	}
+	if _, err := Status(root); err == nil {
+		t.Fatal("repository could supply its own consent")
+	}
+}
+
+func TestMissingIgnoreAfterBranchSwitch(t *testing.T) {
+	p := project(t, true)
+	ignore := filepath.Join(p.root, ".laytrace", ".gitignore")
+	git(t, p.root, "add", "api.go")
+	git(t, p.root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+	git(t, p.root, "switch", "-qc", "knowledge")
+	git(t, p.root, "add", ".laytrace/.gitignore")
+	git(t, p.root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "ignore")
+	git(t, p.root, "switch", "-q", "--detach", "HEAD~")
+	if _, err := os.Stat(ignore); !os.IsNotExist(err) {
+		t.Fatal("expected ignore file to be absent on the base commit")
+	}
+	git(t, p.root, "check-ignore", "-q", "--", ".laytrace/local/candidate.json")
+	if r := check(t, p); r.Revision == "" {
+		t.Fatal(r)
+	}
+	git(t, p.root, "switch", "-q", "knowledge")
+}
+
+func TestIndirectContractChange(t *testing.T) {
+	// Only the operation references the contract. Both its endpoints depend on it.
+	doc := strings.ReplaceAll(sample, `,"dependsOn":["connection:publish"]`, "")
+	doc = strings.Replace(doc, `"kind":"event"`, `"kind":"event","dependsOn":["node:c"]`, 1)
+	c, err := catalog([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := snapshot{current: manifest{Files: map[string]string{"isolated.go": "changed"}}}
+	s.impact(index(c))
+	if len(s.Affected) != 6 || len(s.Reused) != 0 {
+		t.Fatal(s.Review)
+	}
+}
+
+func TestCorruptCache(t *testing.T) {
+	p := project(t, false)
+	write(t, p.root, ".laytrace/"+shared, sample)
+	for _, invalid := range []string{"null", `{"Version":1,"Files":`, `{"Version":1,"Files":{},"Fields":{},"Checksum":"wrong"}`} {
+		write(t, p.root, ".laytrace/"+cache, invalid)
+		if r := check(t, p); r.Reason != "missing-or-invalid-cache" || len(r.Reused) != 0 || len(r.Affected) != 6 {
+			t.Fatal(r)
+		}
+	}
+	// Even a self-consistent cache is untrusted when inventory fails.
+	m := manifest{Version: 1, Files: map[string]string{"password=CANARY": "hash"}, Fields: map[string]map[string]string{}}
+	m.Checksum = hashJSON(m)
+	data, _ := json.Marshal(m)
+	write(t, p.root, ".laytrace/"+cache, string(data))
+	write(t, p.root, "token=CANARY", "")
+	if r, err := p.Check(""); err == nil || strings.Contains(err.Error(), "CANARY") || len(r.Changed) != 0 {
+		t.Fatal("exposed unsafe cached path")
+	}
+}
+
 func TestInventory(t *testing.T) {
 	for _, gitRepo := range []bool{false, true} {
 		p := project(t, gitRepo)

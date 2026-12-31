@@ -56,6 +56,21 @@ func Status(dir string) (*Project, error) {
 			break
 		}
 	}
+	// A settings parent may be a symlink, even before the settings directory exists.
+	for parent := config; ; parent = filepath.Dir(parent) {
+		resolved, err := filepath.EvalSymlinks(parent)
+		if err == nil {
+			rest, err := filepath.Rel(parent, config)
+			if err != nil {
+				return nil, errors.New("invalid local settings path")
+			}
+			config = filepath.Join(resolved, rest)
+			break
+		}
+		if !errors.Is(err, os.ErrNotExist) || filepath.Dir(parent) == parent {
+			return nil, errors.New("local settings unavailable")
+		}
+	}
 	base := filepath.Join(config, "laytrace")
 	if rel, err := filepath.Rel(p.root, base); err == nil && filepath.IsLocal(rel) {
 		return nil, errors.New("knowledge settings must be outside the project")
@@ -174,10 +189,8 @@ func (p *Project) storage(init bool) (*os.Root, error) {
 	}
 	defer project.Close()
 	const base = ".laytrace"
-	if init {
-		if err := project.Mkdir(base, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-			return nil, err
-		}
+	if err := project.Mkdir(base, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return nil, err
 	}
 	if st, err := project.Lstat(base); err != nil || !st.IsDir() {
 		return nil, errors.New("unsafe or absent .laytrace directory")
@@ -213,15 +226,31 @@ func (p *Project) local(dir *os.Root, init bool) error {
 		if err != nil || len(tracked) > 0 {
 			return errors.New("cannot verify untracked local knowledge")
 		}
-		if _, err := p.runGit("check-ignore", "-q", "--", ".laytrace/local/"); err != nil {
-			return errors.New("local knowledge must be ignored")
-		}
 	}
 	if err := dir.Mkdir("local", 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	if st, err := dir.Lstat("local"); err != nil || !st.IsDir() {
 		return errors.New("unsafe or absent local knowledge directory")
+	}
+	if p.git {
+		// A branch switch can remove the shared rule while leaving the local cache.
+		const rule = "local/.gitignore"
+		b, err := read(filepath.Join(dir.Name(), rule), 1<<20)
+		if errors.Is(err, os.ErrNotExist) {
+			b = []byte("*\n")
+			err = replace(dir, rule, b)
+		}
+		if err != nil {
+			return errors.New("cannot protect local knowledge")
+		}
+		path := ".laytrace/local/"
+		if string(b) == "*\n" {
+			path += "manifest.json"
+		}
+		if _, err := p.runGit("check-ignore", "-q", "--", path); err != nil {
+			return errors.New("local knowledge must be ignored")
+		}
 	}
 	return nil
 }

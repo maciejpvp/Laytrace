@@ -139,3 +139,21 @@ func TestCatalogSelectorsAndPublication(t *testing.T) {
 		t.Fatal("replaced PNG")
 	}
 }
+
+func TestHistoricalWorkflowExport(t *testing.T) {
+	dir := t.TempDir()
+	input := "../../testdata/diagram/cache.json"
+	report := filepath.Join(dir, "cache.html")
+	var out, logs bytes.Buffer
+	cli := newTestCLI(&out, &logs, nil)
+	if cli.Run([]string{"diagram", input, "-o", report}) != 0 || !strings.Contains(out.String(), "workflow:direct") {
+		t.Fatal(out.String(), logs.String())
+	}
+	t.Setenv("LAYTRACE_BROWSER", filepath.Join(dir, "missing"))
+	for _, args := range [][]string{{"--workflow", "direct"}, {"--view", "workflow:direct"}} {
+		logs.Reset()
+		if cli.Run(append([]string{"snapshot", report, "-o", filepath.Join(dir, "out.png")}, args...)) == 0 || !strings.Contains(logs.String(), "LAYTRACE_BROWSER") {
+			t.Fatal(logs.String())
+		}
+	}
+}

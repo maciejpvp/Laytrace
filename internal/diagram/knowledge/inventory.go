@@ -93,8 +93,9 @@ func index(c *diagram.Catalog) dependencies {
 	for _, op := range c.Connections {
 		id := "connection:" + *op.ID
 		add(id, op.DependsOn, op.Evidence)
-		for _, e := range op.Evidence {
-			d.owners[e.File] = append(d.owners[e.File], "node:"+op.From, "node:"+op.To)
+		// Contract and routing dependencies affect both endpoints just like direct evidence.
+		for _, endpoint := range []string{"node:" + op.From, "node:" + op.To} {
+			add(endpoint, op.DependsOn, op.Evidence)
 		}
 		add(id, []string{"node:" + op.From, "node:" + op.To}, nil)
 	}
@@ -254,7 +255,7 @@ func (p *Project) inventory(known map[string][]string) (manifest, error) {
 			return m, err
 		}
 		h := sha256.New()
-		if len(known[path]) == 0 && strings.HasSuffix(path, ".html") {
+		if _, declared := known[path]; !declared && strings.HasSuffix(path, ".html") {
 			var header [1024]byte
 			n, _ := f.ReadAt(header[:], 0)
 			if bytes.Contains(header[:n], []byte("<title>Laytrace · ")) {
@@ -297,7 +298,16 @@ func catalog(data []byte) (*diagram.Catalog, error) {
 	return doc.V2, nil
 }
 
-func (p *Project) scan(dir *os.Root) (snapshot, error) {
+func readCandidate(path string) ([]byte, *diagram.Catalog, error) {
+	b, err := read(path, diagram.MaxBytes)
+	if err != nil {
+		return nil, nil, errors.New("cannot read knowledge candidate")
+	}
+	c, err := catalog(b)
+	return b, c, err
+}
+
+func (p *Project) scan(dir *os.Root, candidate *diagram.Catalog) (snapshot, error) {
 	var s snapshot
 	var err error
 	s.raw, err = read(filepath.Join(dir.Name(), shared), diagram.MaxBytes)
@@ -313,6 +323,12 @@ func (p *Project) scan(dir *os.Root) (snapshot, error) {
 	data, _ := read(filepath.Join(dir.Name(), cache), maxCache)
 	s.old = loadCache(data)
 	d := index(c)
+	// Newly referenced, ignored files must enter the reviewed revision before publication.
+	for path := range index(candidate).owners {
+		if _, known := d.owners[path]; !known {
+			d.owners[path] = nil
+		}
+	}
 	s.current, err = p.inventory(d.owners)
 	s.current.Definition = digest(s.raw)
 	switch {
@@ -328,21 +344,27 @@ func (p *Project) scan(dir *os.Root) (snapshot, error) {
 		s.Reason = "revision-changed"
 	}
 	s.impact(d)
+	if encoded, _ := json.Marshal(s.Changed); diagram.Safe(encoded) != nil {
+		return snapshot{}, errors.New("unsafe evidence paths")
+	}
 	if err == nil {
-		if encoded, _ := json.Marshal(s.Changed); diagram.Safe(encoded) != nil {
-			return snapshot{}, errors.New("unsafe evidence paths")
-		}
 		s.Revision = hashJSON([]any{s.current, digest(data)})
 	}
 	return s, nil
 }
 
-func (p *Project) Check() (Review, error) {
+func (p *Project) Check(path string) (Review, error) {
 	dir, err := p.storage(false)
 	if err != nil {
 		return Review{}, err
 	}
 	defer dir.Close()
-	s, err := p.scan(dir)
+	var candidate *diagram.Catalog
+	if path != "" {
+		if _, candidate, err = readCandidate(path); err != nil {
+			return Review{}, err
+		}
+	}
+	s, err := p.scan(dir, candidate)
 	return s.Review, err
 }

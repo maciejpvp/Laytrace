@@ -62,7 +62,7 @@ laytrace snapshot checkout.html --view workflow:auth --size 1920x1080 -o auth.pn
 laytrace snapshot payment.html --view component:payment -o internals.png
 ```
 
-Choose one returned `selectors` entry with `--view` or use `--workflow ID`. V1 also accepts `view:overview`. Browser links include `#view=group%3Aapp%2Fbilling`. Group exports include external endpoints. Use **Views → Expand all** to reveal members. Prefer focused views at narrow embedding widths.
+Choose one returned `selectors` entry with `--view` or use `--workflow ID`. An explicitly selected deleted workflow is labeled as historical. V1 also accepts `view:overview`. Browser links include `#view=group%3Aapp%2Fbilling`. Group exports include external endpoints. Use **Views → Expand all** to reveal members. Prefer focused views at narrow embedding widths.
 
 Give each interaction one operation ID or inline message. Use separate directed replies. Control transitions express execution order only. Give decisions distinct outcomes, loops a labeled retry, concurrent branches a fork and matching join with sync all or any, and independent endings a fork with sync independent. Document ongoing waits. Keep deleted operations in review and provide a comparison base, target and attribution scope for statuses. Without a reliable baseline use comparison.limitation and omit statuses. Record inferred evidence with a relative file and reason. Check all text manually for sensitive material before writing anything.
 
